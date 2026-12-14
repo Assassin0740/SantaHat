@@ -1,0 +1,9 @@
+{
+  "$schema": "../schemas/resources.schema.json",
+  "groups": {
+    "default": [
+      "**"
+    ]
+  },
+  "preload_groups": []
+}
