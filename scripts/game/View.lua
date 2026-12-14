@@ -409,8 +409,10 @@ function View.DrawPlayers(ents)
         -- 阵营色环（脚下一圈），区分敌我
         local c = Settings.CampColor[camp] or Settings.CampColor[3]
         local r = Settings.PlayerBody.Width * 0.5 * View.ppu
+        -- 圆心落在胶囊碰撞体底边：胶囊底 = 节点 + OffsetY - Height/2（世界，Y 向上）
+        local footY = sy + (Settings.PlayerBody.Height * 0.5 - Settings.PlayerBody.OffsetY) * View.ppu
         nvgBeginPath(ctx)
-        nvgCircle(ctx, sx, sy + Settings.PlayerBody.Height * 0.5 * View.ppu, r * 0.9)
+        nvgCircle(ctx, sx, footY, r * 0.9)
         nvgStrokeWidth(ctx, 3)
         nvgStrokeColor(ctx, nvgRGBA(
             math.floor(c[1] * 255), math.floor(c[2] * 255), math.floor(c[3] * 255), 220))
