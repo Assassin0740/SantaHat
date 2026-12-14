@@ -13,6 +13,12 @@ local ctx_ = nil
 local images_ = {}
 ---@type table<string, {w: integer, h: integer}>
 local sizes_ = {}
+---@type table<string, boolean>
+local warned_ = {}
+---@type table<string, boolean>
+local pending_ = {}
+---@type table<string, boolean>
+local ready_ = {}
 
 -- 贴图的世界尺寸（像素 / PPU），用于按世界单位绘制
 SpriteCache.WorldSize = {
@@ -34,60 +40,97 @@ SpriteCache.SnowballFrames = {
     { x = 143, y = 15, w = 34, h = 34 },
 }
 
+-- 已知像素尺寸：资源异步下载完成前 nvgImageSize 会返回 0，用它兜底算 pattern
+SpriteCache.PixelSize = {
+    ["image/character/Lazi.png"]  = { 1472, 32 },
+    ["image/character/Leizi.png"] = { 1472, 32 },
+    ["image/character/Qiezi.png"] = { 1472, 32 },
+    ["image/character/Taozi.png"] = { 1472, 32 },
+    ["image/game/SnowBall.png"]   = { 192, 64 },
+}
+
 ---@param context NVGContextWrapper
 function SpriteCache.Init(context)
     ctx_ = context
     images_ = {}
     sizes_ = {}
+    warned_ = {}
+    pending_ = {}
+    ready_ = {}
 end
 
---- 取（或首次加载）图片句柄
+--- 发起异步加载：等 DWP 真实纹理就绪后再建 NanoVG 句柄
+--- 贴图属于 DWP 媒体资源，未下载完成时 nvgCreateImage 只会拿到 16x16 占位纹理，
+--- 而句柄按「路径 + flags」共享并缓存尺寸 —— 建早了就永久锁死在占位上。
+---@param path string
+function SpriteCache.Load(path)
+    if ctx_ == nil then return end
+    if ready_[path] or pending_[path] or warned_[path] then return end
+    pending_[path] = true
+
+    cache:GetResourceAsync("Texture2D", path, function(resource)
+        pending_[path] = nil
+        if resource == nil then
+            warned_[path] = true
+            print("[SpriteCache] 资源加载失败: " .. path)
+            return
+        end
+
+        -- 原工程所有贴图都是 filterMode: 0（Point 点采样，像素风）。
+        -- 默认线性过滤会把像素贴图拉糊，这里必须用最近邻采样。
+        local h = nvgCreateImage(ctx_, path, NVG_IMAGE_NEAREST or 32)
+        if h == nil or h < 0 then
+            warned_[path] = true
+            print("[SpriteCache] nvgCreateImage 失败: " .. path)
+            return
+        end
+
+        local w, hh = nvgImageSize(ctx_, h)
+        images_[path] = h
+        sizes_[path] = { w = w or 0, h = hh or 0 }
+        ready_[path] = true
+        print(string.format("[SpriteCache] 就绪 %s (%dx%d)", path, sizes_[path].w, sizes_[path].h))
+    end)
+end
+
+--- 贴图是否已就绪（真实纹理已下载并建好句柄）
+---@param path string
+---@return boolean
+function SpriteCache.IsReady(path)
+    return ready_[path] == true
+end
+
+--- 取图片句柄；未就绪时返回 -1 并（首次）发起加载
 ---@param path string
 ---@return integer handle 失败为 -1
 function SpriteCache.Get(path)
     local h = images_[path]
-    if h ~= nil then return h end
-
-    if ctx_ == nil then
-        images_[path] = -1
-        return -1
-    end
-
-    -- 原工程所有贴图都是 filterMode: 0（Point 点采样，像素风）。
-    -- 默认线性过滤会把像素贴图拉糊，这里必须用最近邻采样。
-    h = nvgCreateImage(ctx_, path, NVG_IMAGE_NEAREST or 32)
-    if h == nil or h < 0 then
-        print("[SpriteCache] 加载失败: " .. path)
-        images_[path] = -1
-        return -1
-    end
-
-    local w, hh = nvgImageSize(ctx_, h)
-    images_[path] = h
-    sizes_[path] = { w = w, h = hh }
-    return h
+    if h ~= nil and h >= 0 then return h end
+    SpriteCache.Load(path)
+    return -1
 end
 
+--- 取图片像素尺寸；未就绪时用已知尺寸兜底（仅用于算 pattern，不会让占位纹理被画出来）
 ---@param path string
 ---@return integer w
 ---@return integer h
 function SpriteCache.Size(path)
+    local h = SpriteCache.Get(path)
+    if h < 0 then return 0, 0 end
     local s = sizes_[path]
-    if s == nil then
-        SpriteCache.Get(path)
-        s = sizes_[path]
-    end
-    if s == nil then return 0, 0 end
-    return s.w, s.h
+    if s ~= nil and s.w > 0 and s.h > 0 then return s.w, s.h end
+    local k = SpriteCache.PixelSize[path]
+    if k ~= nil then return k[1], k[2] end
+    return 0, 0
 end
 
 --- 预加载全部贴图，避免首帧卡顿
 function SpriteCache.Prewarm()
     for _, p in pairs(Settings.Textures) do
-        SpriteCache.Get(p)
+        SpriteCache.Load(p)
     end
     for _, id in ipairs(Settings.CharacterOrder) do
-        SpriteCache.Get(Settings.CharacterSheet.Path(id))
+        SpriteCache.Load(Settings.CharacterSheet.Path(id))
     end
 end
 
@@ -151,7 +194,7 @@ end
 ---@param worldW number 目标世界宽
 ---@param worldH number 目标世界高
 ---@param ppu number
----@param opts? table { alpha, flipX, rot }
+---@param opts? table { alpha, flipX, rot, tint }
 function SpriteCache.DrawRect(path, rect, sx, sy, worldW, worldH, ppu, opts)
     opts = opts or {}
     local img = SpriteCache.Get(path)
@@ -182,7 +225,14 @@ function SpriteCache.DrawRect(path, rect, sx, sy, worldW, worldH, ppu, opts)
     -- pattern 的原点要偏移到切片位置：整图缩放后减去切片左上角
     local ox = -dw * 0.5 - rect.x * scaleX
     local oy = -dh * 0.5 - srcTop * scaleY
-    local paint = nvgImagePattern(ctx_, ox, oy, iw * scaleX, ih * scaleY, 0, img, opts.alpha or 1.0)
+    local paint
+    if opts.tint then
+        local c = opts.tint
+        paint = nvgImagePatternTinted(ctx_, ox, oy, iw * scaleX, ih * scaleY, 0, img,
+            nvgRGBA(c[1], c[2], c[3], c[4] or 255))
+    else
+        paint = nvgImagePattern(ctx_, ox, oy, iw * scaleX, ih * scaleY, 0, img, opts.alpha or 1.0)
+    end
     nvgFillPaint(ctx_, paint)
     nvgFill(ctx_)
     nvgRestore(ctx_)

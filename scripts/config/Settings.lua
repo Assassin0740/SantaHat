@@ -213,12 +213,15 @@ Settings.Level = {
 -- 投掷点：ThrowPoint 相对角色的本地偏移（原场景 (-0.48, 0.08)）
 Settings.ThrowPoint = { x = -0.48, y = 0.08 }
 
--- 帽堆可视化（对应 GameBalance「帽子堆可视化」段）
+-- 帽堆可视化（对应 GameBalance「帽子堆可视化」段 + BaseHatPile.cs）
 Settings.Pile = {
     StepY = 0.32,
     ColumnCapacity = 14,
     ColumnSpacing = 0.95,
     MoveSpeed = 14.0,
+    BottomOffset = 0.55,   -- 第一顶帽子中心离基地底边的高度（约半个帽子高）
+    WallInset = 0.9,       -- 帽堆离后墙的距离
+    RefreshInterval = 0.12,
 }
 
 -- ----------------------------------------------------------------------------

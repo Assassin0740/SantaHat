@@ -218,15 +218,24 @@ end
 -- 开局布置
 -- ============================================================================
 
---- 双方基地各摆一摞帽子
+--- 双方基地各摆一摞帽子（直接按 BaseHatPile 的槽位摆放）
 function Sim:SpawnPiles()
+    local P = Settings.Pile
     for _, b in ipairs(World.bases) do
-        local n = Settings.Match.StartHatsPerBase
-        for i = 0, n - 1 do
-            local t = (i + 0.5) / n
-            local x = Util.Lerp(b.minX + 0.7, b.maxX - 0.7, t)
-            local y = b.minY + 0.6 + (i % 3) * 0.35
-            Entities.CreateHat(self, x, y, b.camp)
+        local blue = (b.camp == Settings.Camp.Blue)
+        local inward = blue and 1 or -1
+        local anchorX = blue and (b.minX + P.WallInset) or (b.maxX - P.WallInset)
+        local baseY = b.minY + P.BottomOffset
+
+        b.pileOrder = {}
+        b.pileTimer = 0
+        for i = 0, Settings.Match.StartHatsPerBase - 1 do
+            local col = math.floor(i / P.ColumnCapacity)
+            local row = i % P.ColumnCapacity
+            local hat = Entities.CreateHat(self,
+                anchorX + inward * col * P.ColumnSpacing,
+                baseY + row * P.StepY, b.camp)
+            table.insert(b.pileOrder, hat.id)
         end
     end
 end
@@ -350,6 +359,7 @@ function Sim:Update(dt)
 
     self:UpdatePlayers(dt)
     self:UpdateHats(dt)
+    self:UpdatePiles(dt)
     self:UpdateSnowballs(dt)
     self:UpdateJumpPads(dt)
     self:ScanBases(dt)
@@ -487,6 +497,102 @@ function Sim:UpdateHats(dt)
                 hat.node:SetPosition2D(0, 2)
                 hat.body.linearVelocity = Vector2(0, 0)
             end
+        end
+    end
+end
+
+-- ----------------------------------------------------------------------------
+-- 帽堆（对应 BaseHatPile.cs）
+-- ----------------------------------------------------------------------------
+
+--- 把基地里属于自己的帽子吸到靠墙一侧叠成一摞，堆得越高说明分数越高
+--- 只接管位置，不改计分规则：比分仍由 ScanBases 统计基地里的己方帽子
+---@param dt number
+function Sim:UpdatePiles(dt)
+    local P = Settings.Pile
+
+    for _, hat in pairs(Entities.Hats) do
+        hat.inPile = false
+    end
+
+    for _, b in ipairs(World.bases) do
+        b.pileOrder = b.pileOrder or {}
+        b.pileTimer = (b.pileTimer or 0) - dt
+
+        if b.pileTimer <= 0 then
+            b.pileTimer = P.RefreshInterval
+
+            -- 收集基地里属于该阵营、没被背着的帽子
+            local present = {}
+            for _, hat in pairs(Entities.Hats) do
+                if not hat.carried and hat.camp == b.camp and hat.node ~= nil then
+                    local pos = hat.node.position2D
+                    if pos.x >= b.minX and pos.x <= b.maxX
+                        and pos.y >= b.minY and pos.y <= b.maxY then
+                        present[hat.id] = true
+                    end
+                end
+            end
+
+            -- 已经不在基地 / 被抢走的移出队列
+            for i = #b.pileOrder, 1, -1 do
+                if not present[b.pileOrder[i]] then
+                    table.remove(b.pileOrder, i)
+                end
+            end
+
+            -- 新入库的排到队尾（= 堆顶）；按 id 升序保证顺序稳定
+            local fresh = {}
+            for id in pairs(present) do
+                local found = false
+                for _, v in ipairs(b.pileOrder) do
+                    if v == id then found = true break end
+                end
+                if not found then table.insert(fresh, id) end
+            end
+            table.sort(fresh)
+            for _, id in ipairs(fresh) do
+                table.insert(b.pileOrder, id)
+            end
+        end
+
+        local blue = (b.camp == Settings.Camp.Blue)
+        local inward = blue and 1 or -1
+        local anchorX = blue and (b.minX + P.WallInset) or (b.maxX - P.WallInset)
+        local baseY = b.minY + P.BottomOffset
+
+        for i, id in ipairs(b.pileOrder) do
+            local hat = Entities.Hats[id]
+            if hat ~= nil and hat.node ~= nil and not hat.carried then
+                local col = math.floor((i - 1) / P.ColumnCapacity)
+                local row = (i - 1) % P.ColumnCapacity
+                local tx = anchorX + inward * col * P.ColumnSpacing
+                local ty = baseY + row * P.StepY
+
+                local pos = hat.node.position2D
+                local dx, dy = tx - pos.x, ty - pos.y
+                local dist = math.sqrt(dx * dx + dy * dy)
+                -- 入库时"飞"进帽堆：离得远就快一点，贴近后收敛
+                local step = P.MoveSpeed * Util.Clamp(dist, 0.35, 1.6) * dt
+
+                hat.body.bodyType = BT_KINEMATIC
+                hat.body.linearVelocity = Vector2(0, 0)
+
+                if dist <= step or dist < 0.001 then
+                    hat.node:SetPosition2D(tx, ty)
+                else
+                    hat.node:SetPosition2D(pos.x + dx / dist * step, pos.y + dy / dist * step)
+                end
+                hat.inPile = true
+            end
+        end
+    end
+
+    -- 离开帽堆的帽子（被抢走 / 掉出基地）恢复动态刚体
+    for _, hat in pairs(Entities.Hats) do
+        if not hat.inPile and not hat.carried
+            and hat.body ~= nil and hat.body.bodyType == BT_KINEMATIC then
+            hat.body.bodyType = BT_DYNAMIC
         end
     end
 end

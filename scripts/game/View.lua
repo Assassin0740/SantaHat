@@ -231,8 +231,9 @@ function View.Draw(ents)
     View.DrawLevel()
     View.DrawJumpPads()
     View.DrawBases(ents)
-    View.DrawHats(ents)
+    -- 层级对齐原工程 sortingOrder：角色 0，帽子与雪球 1（画在角色之上）
     View.DrawPlayers(ents)
+    View.DrawHats(ents)
     View.DrawSnowballs(ents)
     View.DrawFloaters()
 
@@ -357,10 +358,8 @@ function View.DrawHats(ents)
         local golden = GetBool(n, Settings.VARS.Golden, false)
         local carried = GetBool(n, Settings.VARS.Carried, false)
 
-        local c = Settings.CampColor[camp] or Settings.CampColor[3]
-        local tint = golden
-            and { 255, 215, 64, 255 }
-            or { math.floor(c[1] * 255), math.floor(c[2] * 255), math.floor(c[3] * 255), 255 }
+        -- 原工程帽子不染色（保持红色圣诞帽原样），只有加时赛的金帽染金色便于辨识
+        local tint = golden and { 255, 215, 64, 255 } or nil
 
         SpriteCache.Draw(Settings.Textures.Hat, sx, sy, View.ppu, {
             tint = tint,
