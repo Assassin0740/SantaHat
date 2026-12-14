@@ -28,6 +28,14 @@ local lastState_ = -1
 -- VariantMap 容错读取（既兼容 VariantMap，也兼容普通 table）
 -- ============================================================================
 
+--- VariantMap 读出来的数字可能是 Double（1.0），拼节点名 / 做下标前必须取整，
+--- 否则 tostring(1.0) == "1.0"，匹配不上 "Player1" 这样的节点名。
+---@param v number
+---@return integer
+local function toInt(v)
+    return math.floor(v + 0.5)
+end
+
 ---@param map VariantMap|table|nil
 ---@param key string
 ---@param default number
@@ -82,13 +90,13 @@ function Client.Start()
     PlayerSessions.Client.Setup({
         scene = scene_,
         onApplySnapshot = function(data)
-            myPlayerId_ = MapNum(data, "PlayerId", 0)
-            myCamp_ = MapNum(data, "Camp", 0)
+            myPlayerId_ = toInt(MapNum(data, "PlayerId", 0))
+            myCamp_ = toInt(MapNum(data, "Camp", 0))
             print(string.format("[Client] 已激活：playerId=%d camp=%d", myPlayerId_, myCamp_))
         end,
         onFreshStart = function(data)
-            myPlayerId_ = MapNum(data, "PlayerId", 0)
-            myCamp_ = MapNum(data, "Camp", 0)
+            myPlayerId_ = toInt(MapNum(data, "PlayerId", 0))
+            myCamp_ = toInt(MapNum(data, "Camp", 0))
             print(string.format("[Client] 首次进入：playerId=%d camp=%d", myPlayerId_, myCamp_))
         end,
     })
@@ -134,8 +142,8 @@ function Client.RequestRestart()
 end
 
 function Client.HandleAssignPlayer(eventType, eventData)
-    myPlayerId_ = MapNum(eventData, "PlayerId", myPlayerId_)
-    myCamp_ = MapNum(eventData, "Camp", myCamp_)
+    myPlayerId_ = toInt(MapNum(eventData, "PlayerId", myPlayerId_))
+    myCamp_ = toInt(MapNum(eventData, "Camp", myCamp_))
 end
 
 function Client.HandleFx(eventType, eventData)
@@ -221,6 +229,12 @@ function Client.Update(dt)
 
     View.Update(dt)
     Hud.Update(dt)
+
+    -- 调试/自动化验证用的 tick 钩子（不要在别处再 SubscribeToEvent("Update")：
+    -- 全局事件只保留一个处理器，会把这里的 Update 顶掉）
+    if Client.onTick ~= nil then
+        Client.onTick(dt)
+    end
 end
 
 function Client.Render()

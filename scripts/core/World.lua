@@ -28,6 +28,8 @@ World.jumpPads = {}
 --- 创建场景与 Box2D 物理世界
 ---@param withPhysics boolean 是否创建物理（服务器/单机 true，客户端 false）
 function World.Create(withPhysics)
+    -- 客户端也必须自建 Scene：它是 Scene Replication 的同步媒介，
+    -- 由 PlayerSessions 在上报就绪前 assign 给服务器连接（connection.scene）。
     World.scene = Scene()
     World.scene:CreateComponent("Octree", LOCAL)
 

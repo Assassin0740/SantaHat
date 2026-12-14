@@ -170,19 +170,19 @@ function Hud.DrawTopBar(ctx, w, st)
     local bc = Settings.CampColor[1]
     local rc = Settings.CampColor[2]
 
-    -- 蓝方分数
+    -- 蓝方分数（Variant 读回来是 Double，必须取整再显示，否则会出现 "6.0"）
     nvgFontSize(ctx, 30)
     nvgFontFace(ctx, "sans")
     nvgTextAlign(ctx, NVG_ALIGN_RIGHT | NVG_ALIGN_MIDDLE)
     nvgFillColor(ctx, nvgRGBA(math.floor(bc[1] * 255), math.floor(bc[2] * 255),
         math.floor(bc[3] * 255), 255))
-    nvgText(ctx, cx - 78, barH * 0.5, tostring(st.blue), nil)
+    nvgText(ctx, cx - 78, barH * 0.5, tostring(math.floor(st.blue + 0.5)), nil)
 
     -- 红方分数
     nvgTextAlign(ctx, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE)
     nvgFillColor(ctx, nvgRGBA(math.floor(rc[1] * 255), math.floor(rc[2] * 255),
         math.floor(rc[3] * 255), 255))
-    nvgText(ctx, cx + 78, barH * 0.5, tostring(st.red), nil)
+    nvgText(ctx, cx + 78, barH * 0.5, tostring(math.floor(st.red + 0.5)), nil)
 
     -- 计时
     local secs = math.ceil(st.timeLeft)
@@ -251,7 +251,7 @@ function Hud.DrawGameOver(ctx, w, h, st)
     nvgFontSize(ctx, 26)
     nvgFillColor(ctx, nvgRGBA(255, 255, 255, 230))
     nvgText(ctx, w * 0.5, h * 0.52,
-        string.format("%d  :  %d", st.blue, st.red), nil)
+        string.format("%d  :  %d", math.floor(st.blue + 0.5), math.floor(st.red + 0.5)), nil)
 
     nvgFontSize(ctx, 18)
     nvgFillColor(ctx, nvgRGBA(200, 215, 235, 220))
