@@ -1,0 +1,594 @@
+-- ============================================================================
+-- Entities.lua — 玩家 / 帽子 / 雪球（权威模拟侧）
+-- 服务器与单机共用。所有物理组件两端都用 LOCAL 创建：服务器权威，客户端不跑物理。
+-- 状态通过节点 Vars 同步给客户端渲染。
+-- ============================================================================
+
+local Settings = require("config.Settings")
+local Util = require("core.Util")
+local World = require("core.World")
+
+local Entities = {}
+
+---@type table<integer, table>
+Entities.Players = {}
+---@type table<integer, table>
+Entities.Hats = {}
+---@type table<integer, table>
+Entities.Snowballs = {}
+
+local nextHatId_ = 1
+local nextBallId_ = 1
+
+-- 动画常量（对应 PlayerAnim）
+local ANIM = {
+    Idle = "Idle", Run = "Run", Jump = "Jump",
+    Fall = "Fall", Luodi = "Luodi", Set = "Set",
+}
+
+-- ============================================================================
+-- 玩家
+-- ============================================================================
+
+---@param sim table
+---@param opts table { id, camp, charId, isBot, slot }
+---@return table
+function Entities.CreatePlayer(sim, opts)
+    local G = Settings.Group
+    local P = Settings.Physics
+    local B = Settings.PlayerBody
+
+    local profile = Settings.GetCharacter(opts.charId)
+    local spawn = Settings.Level.TeamSpawns[opts.camp][opts.slot]
+        or Settings.Level.Spawns[opts.camp]
+
+    local node = sim.scene:CreateChild("Player" .. tostring(opts.id), sim.netMode)
+    node:SetPosition2D(spawn.x, spawn.y)
+
+    local body = node:CreateComponent("RigidBody2D", LOCAL)
+    body.bodyType = BT_DYNAMIC
+    body.fixedRotation = true
+    body.linearDamping = 0.0
+    body.angularDamping = 0.0
+    body.gravityScale = P.PlayerGravityScale
+    body.bullet = false
+
+    -- 原工程是胶囊体（0.823 x 1.178）。引擎没有 2D 胶囊，用两个圆拼出等尺寸胶囊：
+    -- 半径 = 宽/2，上下圆心相距 = 高 - 2r
+    local r = B.Width * 0.5
+    local halfSpan = (B.Height - 2 * r) * 0.5
+    for _, cy in ipairs({ B.OffsetY + halfSpan, B.OffsetY - halfSpan }) do
+        local shape = node:CreateComponent("CollisionCircle2D", LOCAL)
+        shape.radius = r
+        shape.center = Vector2(B.OffsetX, cy)
+        shape.density = 1.0
+        shape.friction = 0.0
+        shape.restitution = 0.0
+        shape.categoryBits = G.Player
+        shape.maskBits = G.World + G.Player + G.Snowball
+    end
+
+    -- 脚底传感器：只与地形碰撞，用于着地判定
+    local foot = node:CreateComponent("CollisionCircle2D", LOCAL)
+    foot.radius = r * 0.7
+    foot.center = Vector2(B.OffsetX, B.OffsetY - B.Height * 0.5 + r * 0.35)
+    foot.trigger = true
+    foot.categoryBits = G.Foot
+    foot.maskBits = G.World
+
+    local p = {
+        id = opts.id,
+        camp = opts.camp,
+        charId = opts.charId,
+        profile = profile,
+        isBot = opts.isBot or false,
+        slot = opts.slot or 1,
+        node = node,
+        body = body,
+
+        -- 输入（由网络 controls 或本地键盘/AI 写入）
+        input = { moveX = 0, jumpHeld = false, chargeHeld = false, aimX = 0, aimY = 0 },
+
+        -- 运动
+        moveSpeed = Settings.Carry.BaseMoveSpeed * profile.moveMultiplier,
+        isGrounded = false,
+        groundContacts = 0,
+        jumpsLeft = 1 + profile.extraJumps,
+        jumpHeldPrev = false,
+        facing = 1,
+
+        -- 雪球
+        isCharging = false,
+        chargeTime = 0,
+        hasSnowball = false,
+        nextThrowTime = 0,
+        throwSpeedOverride = -1,
+
+        -- 受击
+        isStunned = false,
+        stunTimer = 0,
+
+        -- 帽子
+        wornHats = {},
+        pickUpTimer = 0,
+
+        -- 动画
+        anim = ANIM.Idle,
+        animLocked = false,
+        animTime = 0,
+        wasFalling = false,
+    }
+
+    -- 节点变量：客户端渲染依据
+    node:SetVar(Settings.VARS.Camp, Variant(opts.camp))
+    node:SetVar(Settings.VARS.CharId, Variant(opts.charId))
+    node:SetVar("IsBot", Variant(p.isBot))
+    node:SetVar("PlayerId", Variant(opts.id))
+
+    p.sync = {}
+    Entities.Players[opts.id] = p
+    sim:RegisterFootShape(foot, p)
+    return p
+end
+
+---@param p table
+---@return integer
+function Entities.MaxJumps(p)
+    return 1 + p.profile.extraJumps
+end
+
+--- 当前实际移动速度（含帽子减速、蓄力惩罚、角色系数）
+---@param p table
+---@return number
+function Entities.EffectiveSpeed(p)
+    local speed = p.moveSpeed
+    if p.isCharging then
+        speed = speed * (1 - Settings.Snowball.ChargeMovePenalty)
+    end
+    return speed
+end
+
+--- 蓄力进度 0~1
+---@param p table
+---@return number
+function Entities.ChargeRatio(p)
+    return Util.Clamp01(p.chargeTime / Settings.Snowball.MaxChargeTime)
+end
+
+--- 投掷点世界坐标（ThrowPoint 是子节点，随朝向镜像）
+---@param p table
+---@return number x
+---@return number y
+function Entities.ThrowPoint(p)
+    local pos = p.node.position2D
+    return pos.x + Settings.ThrowPoint.x * p.facing, pos.y + Settings.ThrowPoint.y
+end
+
+--- 瞄准方向：输入无效时默认朝面朝方向斜上
+---@param p table
+---@return number x
+---@return number y
+function Entities.AimDirection(p)
+    local ax, ay = p.input.aimX, p.input.aimY
+    if ax * ax + ay * ay < 0.04 then
+        ax, ay = p.facing, 0.35
+    end
+    local len = math.sqrt(ax * ax + ay * ay)
+    if len < 1e-5 then return p.facing, 0 end
+    return ax / len, ay / len
+end
+
+--- 当前投掷速度
+---@param p table
+---@return number
+function Entities.ThrowSpeed(p)
+    if p.throwSpeedOverride > 0 then return p.throwSpeedOverride end
+    return Util.Lerp(Settings.Snowball.BaseThrowSpeed, Settings.Snowball.MaxThrowSpeed,
+        Entities.ChargeRatio(p))
+end
+
+---@param p table
+function Entities.UpdateMoveSpeed(p)
+    local resist = Util.Clamp01(p.profile.carryResist)
+    local perHat = Settings.Carry.SpeedReducePerHat * (1 - resist)
+    local target = Settings.Carry.BaseMoveSpeed * p.profile.moveMultiplier
+        - #p.wornHats * perHat
+    p.moveSpeed = math.max(target, Settings.Carry.MinMoveSpeed)
+end
+
+-- ----------------------------------------------------------------------------
+-- 动画状态机（对应 PlayerAnim）
+-- ----------------------------------------------------------------------------
+
+---@param p table
+---@param name string
+---@param lock boolean
+function Entities.PlayAnim(p, name, lock)
+    if p.anim == name and (not lock or p.animLocked) then return end
+    p.anim = name
+    p.animLocked = lock
+    p.animTime = 0
+end
+
+---@param p table
+---@param dt number
+function Entities.UpdateAnim(p, dt)
+    p.animTime = p.animTime + dt
+
+    local frames = Settings.Animations[p.anim]
+    if p.animLocked and frames then
+        local dur = #frames / (Settings.AnimFps[p.anim] or 10)
+        if p.animTime >= dur then
+            p.animLocked = false
+            if p.anim == ANIM.Luodi or p.anim == ANIM.Set then
+                local vx = p.body.linearVelocity.x
+                if math.abs(vx) > 0.01 and not p.isStunned then
+                    Entities.PlayAnim(p, ANIM.Run, false)
+                else
+                    Entities.PlayAnim(p, ANIM.Idle, false)
+                end
+            end
+        end
+    end
+
+    if p.animLocked then return end
+
+    -- 落地检测：从下落转为着地时播落地动画
+    local vy = p.body.linearVelocity.y
+    local falling = (not p.isGrounded) and vy < -0.1
+    if p.wasFalling and p.isGrounded then
+        Entities.PlayAnim(p, ANIM.Luodi, true)
+    end
+    p.wasFalling = falling
+
+    if p.isCharging then
+        Entities.PlayAnim(p, ANIM.Set, true)
+    elseif not p.isGrounded then
+        if vy > 0.1 then
+            Entities.PlayAnim(p, ANIM.Jump, false)
+        else
+            Entities.PlayAnim(p, ANIM.Fall, false)
+        end
+    elseif math.abs(p.input.moveX) > 0.01 then
+        Entities.PlayAnim(p, ANIM.Run, false)
+    else
+        Entities.PlayAnim(p, ANIM.Idle, false)
+    end
+end
+
+-- ----------------------------------------------------------------------------
+-- 雪球：蓄力 / 投掷
+-- ----------------------------------------------------------------------------
+
+---@param sim table
+---@param p table
+function Entities.BeginCharge(sim, p)
+    if p.isCharging or p.isStunned or not sim:CanControl() then return end
+    if sim.time < p.nextThrowTime then return end
+
+    p.isCharging = true
+    p.chargeTime = 0
+    p.hasSnowball = false
+    sim:Emit("ChargeStart", { playerId = p.id })
+end
+
+---@param sim table
+---@param p table
+function Entities.EndCharge(sim, p)
+    if not p.isCharging then return end
+    p.isCharging = false
+
+    if p.chargeTime >= Settings.Snowball.MinChargeTime and p.hasSnowball then
+        local ax, ay = Entities.AimDirection(p)
+        local speed = Entities.ThrowSpeed(p)
+        local tx, ty = Entities.ThrowPoint(p)
+        Entities.CreateSnowball(sim, {
+            x = tx, y = ty,
+            vx = ax * speed, vy = ay * speed,
+            owner = p,
+            chargeTime = p.chargeTime,
+            ratio = Entities.ChargeRatio(p),
+        })
+        sim:Emit("Throw", { playerId = p.id })
+    end
+
+    p.nextThrowTime = sim.time + Settings.Snowball.ThrowCooldown
+    p.chargeTime = 0
+    p.hasSnowball = false
+    p.throwSpeedOverride = -1
+end
+
+---@param sim table
+---@param p table
+function Entities.CancelCharge(sim, p)
+    if not p.isCharging then return end
+    p.isCharging = false
+    p.chargeTime = 0
+    p.hasSnowball = false
+    p.throwSpeedOverride = -1
+end
+
+-- ----------------------------------------------------------------------------
+-- 帽子：拾取 / 堆叠 / 掉落
+-- ----------------------------------------------------------------------------
+
+---@param p table
+---@param hat table
+---@return boolean
+function Entities.CanPickUpHat(p, hat)
+    if hat.carried or hat.cooldown > 0 then return false end
+    -- 自己阵营的帽子不捡（基地里的、己方掉落的）
+    if hat.camp == p.camp then return false end
+    if #p.wornHats >= Settings.Carry.CarrySoftLimit then return false end
+    return true
+end
+
+---@param sim table
+---@param p table
+---@param hat table
+function Entities.PickUpHat(sim, p, hat)
+    hat.carried = true
+    hat.owner = p.id
+    hat.camp = Settings.Camp.Middle
+    hat.cooldown = 0
+    hat.everPicked = true
+
+    -- 被背上后脱离物理
+    hat.body.bodyType = BT_KINEMATIC
+    hat.body.linearVelocity = Vector2(0, 0)
+    hat.shape.maskBits = 0
+    hat.shape.categoryBits = 0
+
+    table.insert(p.wornHats, hat)
+    sim:Emit("Pick", { playerId = p.id })
+end
+
+--- 把身上的帽子摆到背上（对应 LockAllHatsTransform）
+---@param p table
+function Entities.LockHats(p)
+    local pos = p.node.position2D
+    for i, hat in ipairs(p.wornHats) do
+        local y = pos.y + 1.0 + Settings.Carry.StackOffsetY * i + 0.2
+        hat.node:SetPosition2D(pos.x, y)
+    end
+end
+
+---@param sim table
+---@param p table
+---@param hat table
+---@param spreadX number
+---@param upSpeed number
+local function ReleaseHat(sim, hat, spreadX, upSpeed)
+    hat.carried = false
+    hat.owner = 0
+    hat.camp = Settings.Camp.Middle
+    -- 掉落后 1.2s 内谁都不能捡（对应 TriggerDropCoolDown）
+    hat.cooldown = Settings.Hit.RepickupLock
+
+    hat.body.bodyType = BT_DYNAMIC
+    hat.body.gravityScale = 1.0
+    hat.body.fixedRotation = true
+    hat.shape.categoryBits = Settings.Group.Hat
+    hat.shape.maskBits = Settings.Group.World + Settings.Group.Hat
+    hat.body.linearVelocity = Vector2(Util.Random(-spreadX, spreadX), upSpeed)
+    hat.body.awake = true
+end
+
+---@param sim table
+---@param p table
+function Entities.DropAllHats(sim, p)
+    if #p.wornHats == 0 then return 0 end
+    local snapshot = p.wornHats
+    p.wornHats = {}
+    for _, hat in ipairs(snapshot) do
+        ReleaseHat(sim, hat, 3.0, 1.0 * 1.6)
+    end
+    Entities.UpdateMoveSpeed(p)
+    return #snapshot
+end
+
+---@param sim table
+---@param p table
+function Entities.DropTopHat(sim, p)
+    if #p.wornHats == 0 then return 0 end
+    local hat = table.remove(p.wornHats)
+    ReleaseHat(sim, hat, 2.0, 3.0)
+    Entities.UpdateMoveSpeed(p)
+    return 1
+end
+
+-- ----------------------------------------------------------------------------
+-- 受击
+-- ----------------------------------------------------------------------------
+
+---@param sim table
+---@param p table
+---@param duration number
+function Entities.Stun(sim, p, duration)
+    if p.isStunned then return end
+    p.isStunned = true
+    p.stunTimer = math.max(0.1, duration)
+    Entities.CancelCharge(sim, p)
+    Entities.PlayAnim(p, ANIM.Idle, true)
+end
+
+---@param sim table
+---@param p table
+---@param stunTime number
+---@return integer dropped
+function Entities.OnHitBySnowball(sim, p, stunTime)
+    Entities.Stun(sim, p, stunTime * p.profile.stunTakenMultiplier)
+    if p.profile.dropOnlyTopOnHit then
+        return Entities.DropTopHat(sim, p)
+    end
+    return Entities.DropAllHats(sim, p)
+end
+
+-- ----------------------------------------------------------------------------
+-- 跳板
+-- ----------------------------------------------------------------------------
+
+--- 弹起：给定竖直初速度，返还空中跳跃次数
+---@param p table
+---@param verticalSpeed number
+function Entities.Launch(p, verticalSpeed)
+    local v = p.body.linearVelocity
+    p.body.linearVelocity = Vector2(v.x, verticalSpeed)
+    p.body.awake = true
+    p.isGrounded = false
+    p.groundContacts = 0
+    p.jumpsLeft = Entities.MaxJumps(p)
+end
+
+--- 按「想要的高度」反算初速度
+---@param height number
+---@return number
+function Entities.LaunchSpeedForHeight(height)
+    local g = Settings.Physics.Gravity * Settings.Physics.PlayerGravityScale
+    return math.sqrt(2 * g * math.max(0.1, height))
+end
+
+-- ============================================================================
+-- 帽子
+-- ============================================================================
+
+---@param sim table
+---@param x number
+---@param y number
+---@param camp integer
+---@param opts? table { golden }
+---@return table
+function Entities.CreateHat(sim, x, y, camp, opts)
+    opts = opts or {}
+    local G = Settings.Group
+    local id = nextHatId_
+    nextHatId_ = nextHatId_ + 1
+
+    local node = sim.scene:CreateChild("Hat" .. tostring(id), sim.netMode)
+    node:SetPosition2D(x, y)
+
+    local body = node:CreateComponent("RigidBody2D", LOCAL)
+    body.bodyType = BT_DYNAMIC
+    body.gravityScale = 1.0
+    body.fixedRotation = true
+    body.linearDamping = 0.0
+
+    local shape = node:CreateComponent("CollisionCircle2D", LOCAL)
+    shape.radius = Settings.HatBody.ColliderHalf
+    shape.density = 1.0
+    shape.friction = 0.6
+    shape.restitution = 0.0
+    -- 帽子不挡人、不挡雪球：靠范围拾取
+    shape.categoryBits = G.Hat
+    shape.maskBits = G.World + G.Hat
+
+    local hat = {
+        id = id,
+        node = node,
+        body = body,
+        shape = shape,
+        camp = camp,
+        carried = false,
+        owner = 0,
+        cooldown = 0,
+        everPicked = false,
+        golden = opts.golden or false,
+    }
+
+    node:SetVar("EntityType", Variant("hat"))
+    node:SetVar("HatId", Variant(id))
+    node:SetVar(Settings.VARS.Golden, Variant(hat.golden))
+    hat.sync = {}
+
+    Entities.Hats[id] = hat
+    return hat
+end
+
+---@param sim table
+---@param hat table
+function Entities.RemoveHat(sim, hat)
+    if hat.node then
+        hat.node:Dispose()
+        hat.node = nil
+    end
+    Entities.Hats[hat.id] = nil
+end
+
+-- ============================================================================
+-- 雪球
+-- ============================================================================
+
+---@param sim table
+---@param opts table { x, y, vx, vy, owner, chargeTime, ratio }
+---@return table
+function Entities.CreateSnowball(sim, opts)
+    local G = Settings.Group
+    local id = nextBallId_
+    nextBallId_ = nextBallId_ + 1
+
+    local node = sim.scene:CreateChild("Snowball" .. tostring(id), sim.netMode)
+    node:SetPosition2D(opts.x, opts.y)
+
+    local body = node:CreateComponent("RigidBody2D", LOCAL)
+    body.bodyType = BT_DYNAMIC
+    body.gravityScale = Settings.Snowball.GravityScale
+    body.fixedRotation = true
+    body.bullet = true
+    body.linearVelocity = Vector2(opts.vx, opts.vy)
+
+    local shape = node:CreateComponent("CollisionCircle2D", LOCAL)
+    shape.radius = Settings.SnowballBody.Radius
+    shape.density = 1.0
+    shape.friction = 0.0
+    shape.restitution = 0.0
+    -- 出手瞬间不与玩家碰撞，避免打到自己；0.12s 后再放开
+    shape.categoryBits = G.Snowball
+    shape.maskBits = G.World
+
+    local ball = {
+        id = id,
+        node = node,
+        body = body,
+        shape = shape,
+        ownerId = opts.owner and opts.owner.id or 0,
+        ownerCamp = opts.owner and opts.owner.camp or 0,
+        chargeTime = opts.chargeTime or 0,
+        ratio = opts.ratio or 0,
+        age = 0,
+        hasHit = false,
+        armTimer = 0.12,
+    }
+
+    node:SetVar("EntityType", Variant("snowball"))
+    node:SetVar("BallId", Variant(id))
+    node:SetVar("Ratio", Variant(ball.ratio))
+    node:SetVar("Owner", Variant(ball.ownerId))
+
+    Entities.Snowballs[id] = ball
+    return ball
+end
+
+---@param sim table
+---@param ball table
+function Entities.RemoveSnowball(sim, ball)
+    if ball.node then
+        ball.node:Dispose()
+        ball.node = nil
+    end
+    Entities.Snowballs[ball.id] = nil
+end
+
+--- 雪球命中玩家的眩晕时长（按蓄力比例插值）
+---@param ball table
+---@return number
+function Entities.SnowballStun(ball)
+    local S = Settings.Snowball
+    local H = Settings.Hit
+    local ratio = Util.Clamp01(
+        (ball.chargeTime - S.MinChargeTime) / math.max(0.01, S.MaxChargeTime - S.MinChargeTime))
+    return Util.Lerp(H.MinStun, H.MaxStun, ratio)
+end
+
+Entities.ANIM = ANIM
+
+return Entities

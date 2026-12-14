@@ -1,0 +1,175 @@
+-- ============================================================================
+-- Standalone.lua — 单机模式：本地跑权威 Sim + 渲染
+-- 3v3，本地玩家操控蓝方 1 号位，其余 5 个席位由 AI 补满。
+-- ============================================================================
+
+local Settings = require("config.Settings")
+local Util = require("core.Util")
+local World = require("core.World")
+local Entities = require("game.Entities")
+local Sim = require("game.Sim")
+local View = require("game.View")
+local Input = require("core.Input")
+local Hud = require("ui.Hud")
+local Menu = require("ui.Menu")
+
+local Standalone = {}
+
+---@type table
+local sim_ = nil
+---@type Scene
+local scene_ = nil
+---@type NVGContextWrapper|nil
+local nvg_ = nil
+local localPlayer_ = nil
+
+-- ============================================================================
+-- 启动
+-- ============================================================================
+
+function Standalone.Start()
+    Util.Seed(20261225)
+
+    nvg_ = nvgCreate(1)
+    if nvg_ == nil then
+        print("[Standalone] 无法创建 NanoVG 上下文")
+        return
+    end
+    nvgCreateFont(nvg_, "sans", "Fonts/MiSans-Regular.ttf")
+
+    -- 单机不需要同步：全部 LOCAL
+    scene_ = World.Create(true)
+    sim_ = Sim.Create({ netMode = LOCAL, scene = scene_ })
+
+    -- 3v3：蓝方 1 号位是本地玩家，其余 AI
+    localPlayer_ = sim_:AddPlayer(Settings.Camp.Blue, "lazi", false, 1)
+    sim_:AddPlayer(Settings.Camp.Blue, "qiezi", true, 2)
+    sim_:AddPlayer(Settings.Camp.Blue, "taozi", true, 3)
+    sim_:AddPlayer(Settings.Camp.Red, "leizi", true, 1)
+    sim_:AddPlayer(Settings.Camp.Red, "lazi", true, 2)
+    sim_:AddPlayer(Settings.Camp.Red, "qiezi", true, 3)
+
+    View.Init(nvg_, scene_)
+    Hud.Init(sim_, localPlayer_, function(charId)
+        Standalone.StartMatch(charId)
+    end, function()
+        Standalone.Restart()
+    end)
+    Menu.Init(function(charId)
+        Standalone.StartMatch(charId)
+    end, function()
+        Standalone.Restart()
+    end)
+    Menu.SetState(sim_.state)
+    Input.Init()
+
+    SubscribeToEvent("Update", function(_, eventData)
+        Standalone.Update(eventData["TimeStep"]:GetFloat())
+    end)
+    SubscribeToEvent(nvg_, "NanoVGRender", function()
+        Standalone.Render()
+    end)
+
+    print("[Standalone] 雪帽大作战（单机 3v3）已启动")
+end
+
+function Standalone.Stop()
+    Input.Shutdown()
+    Menu.Shutdown()
+    Hud.Shutdown()
+    if nvg_ ~= nil then
+        nvgDelete(nvg_)
+        nvg_ = nil
+    end
+end
+
+-- ============================================================================
+-- 流程
+-- ============================================================================
+
+---@param charId string
+function Standalone.StartMatch(charId)
+    if sim_.state ~= Sim.STATE.Selecting then return end
+
+    local assignments = {}
+    for _, p in pairs(Entities.Players) do
+        if p.id == localPlayer_.id then
+            assignments[p.id] = charId
+        else
+            assignments[p.id] = Util.Pick(Settings.CharacterOrder)
+        end
+    end
+    sim_:StartMatch(assignments)
+    Hud.OnMatchStart()
+    Menu.SetState(sim_.state)
+end
+
+function Standalone.Restart()
+    if sim_.state ~= Sim.STATE.GameOver then return end
+    sim_:ResetMatch()
+    Hud.OnMatchReset()
+    Menu.SetState(sim_.state)
+end
+
+-- ============================================================================
+-- 主循环
+-- ============================================================================
+
+---@param dt number
+function Standalone.Update(dt)
+    local g = GetGraphics()
+    View.Resize(g:GetWidth(), g:GetHeight())
+
+    -- 本地输入
+    if localPlayer_ ~= nil then
+        local pp = localPlayer_.node.position2D
+        local inp = Input.Read(View, pp.x, pp.y)
+        localPlayer_.input.moveX = inp.moveX
+        localPlayer_.input.jumpHeld = inp.jumpHeld
+        localPlayer_.input.chargeHeld = inp.chargeHeld
+        localPlayer_.input.aimX = inp.aimX
+        localPlayer_.input.aimY = inp.aimY
+    end
+
+    sim_:Update(dt)
+
+    -- 表现事件
+    for _, ev in ipairs(sim_:DrainEvents()) do
+        View.OnEvent(ev)
+        Hud.OnEvent(ev)
+        if ev.event == "GameOver" then
+            Menu.SetState(sim_.state)
+        end
+    end
+
+    -- 相机跟随本地玩家
+    if localPlayer_ ~= nil then
+        View.FollowCamera(localPlayer_.node.position2D.x, dt)
+    end
+    View.Update(dt)
+    Hud.Update(dt)
+end
+
+function Standalone.Render()
+    if nvg_ == nil then return end
+    local g = GetGraphics()
+    local w, h = g:GetWidth(), g:GetHeight()
+    View.Resize(w, h)
+
+    nvgBeginFrame(nvg_, w, h, 1.0)
+
+    local ents = View.Collect()
+    View.Draw(ents)
+
+    -- 本地玩家的抛物线预览
+    if localPlayer_ ~= nil and localPlayer_.node ~= nil then
+        View.DrawTrajectory(localPlayer_.node)
+    end
+
+    Hud.Draw(nvg_, w, h)
+    Input.Draw(nvg_, w, h)
+
+    nvgEndFrame(nvg_)
+end
+
+return Standalone

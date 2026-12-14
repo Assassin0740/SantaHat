@@ -1,0 +1,206 @@
+-- ============================================================================
+-- SpriteCache.lua — NanoVG 图片句柄缓存与贴图绘制
+-- 客户端与单机共用。资源路径相对 assets/。
+-- ============================================================================
+
+local Settings = require("config.Settings")
+
+local SpriteCache = {}
+
+---@type NVGContextWrapper|nil
+local ctx_ = nil
+---@type table<string, integer>
+local images_ = {}
+---@type table<string, {w: integer, h: integer}>
+local sizes_ = {}
+
+-- 贴图的世界尺寸（像素 / PPU），用于按世界单位绘制
+SpriteCache.WorldSize = {
+    ["image/game/Hat.png"]           = { 32 / 38, 32 / 38 },
+    ["image/game/SnowBall.png"]      = { 192 / 12, 64 / 12 },
+    ["image/game/Snow.png"]          = { 48 / 100, 16 / 100 },
+    ["image/game/BlueBase.png"]      = { 60 / 12, 31 / 12 },
+    ["image/game/RedBase.png"]       = { 60 / 12, 31 / 12 },
+    ["image/game/Background.png"]    = { 192 / 10, 108 / 10 },
+    ["image/game/BackGroundBack.png"] = { 1024 / 12, 228 / 12 },
+    ["image/game/Left.png"]          = { 42 / 12, 22 / 12 },
+    ["image/game/Down.png"]          = { 514 / 12, 8 / 12 },
+}
+
+-- 雪球贴图三帧切片（原 meta：x/y/w/h，y 轴自下而上）
+SpriteCache.SnowballFrames = {
+    { x = 27,  y = 27, w = 10, h = 10 },
+    { x = 86,  y = 22, w = 20, h = 20 },
+    { x = 143, y = 15, w = 34, h = 34 },
+}
+
+---@param context NVGContextWrapper
+function SpriteCache.Init(context)
+    ctx_ = context
+    images_ = {}
+    sizes_ = {}
+end
+
+--- 取（或首次加载）图片句柄
+---@param path string
+---@return integer handle 失败为 -1
+function SpriteCache.Get(path)
+    local h = images_[path]
+    if h ~= nil then return h end
+
+    if ctx_ == nil then
+        images_[path] = -1
+        return -1
+    end
+
+    -- 原工程所有贴图都是 filterMode: 0（Point 点采样，像素风）。
+    -- 默认线性过滤会把像素贴图拉糊，这里必须用最近邻采样。
+    h = nvgCreateImage(ctx_, path, NVG_IMAGE_NEAREST or 32)
+    if h == nil or h < 0 then
+        print("[SpriteCache] 加载失败: " .. path)
+        images_[path] = -1
+        return -1
+    end
+
+    local w, hh = nvgImageSize(ctx_, h)
+    images_[path] = h
+    sizes_[path] = { w = w, h = hh }
+    return h
+end
+
+---@param path string
+---@return integer w
+---@return integer h
+function SpriteCache.Size(path)
+    local s = sizes_[path]
+    if s == nil then
+        SpriteCache.Get(path)
+        s = sizes_[path]
+    end
+    if s == nil then return 0, 0 end
+    return s.w, s.h
+end
+
+--- 预加载全部贴图，避免首帧卡顿
+function SpriteCache.Prewarm()
+    for _, p in pairs(Settings.Textures) do
+        SpriteCache.Get(p)
+    end
+    for _, id in ipairs(Settings.CharacterOrder) do
+        SpriteCache.Get(Settings.CharacterSheet.Path(id))
+    end
+end
+
+-- ----------------------------------------------------------------------------
+-- 绘制
+-- ----------------------------------------------------------------------------
+
+--- 以世界坐标为中心画整张贴图
+---@param path string
+---@param sx number 屏幕 x（中心）
+---@param sy number 屏幕 y（中心）
+---@param ppu number 每世界单位的像素数
+---@param opts? table { alpha, flipX, rot, scale, tint }
+function SpriteCache.Draw(path, sx, sy, ppu, opts)
+    opts = opts or {}
+    local img = SpriteCache.Get(path)
+    if img < 0 then return end
+
+    local ws = SpriteCache.WorldSize[path]
+    local w, h
+    if ws then
+        w, h = ws[1] * ppu, ws[2] * ppu
+    else
+        local pw, ph = SpriteCache.Size(path)
+        w, h = pw, ph
+    end
+
+    local scale = opts.scale or 1.0
+    w, h = w * scale, h * scale
+
+    nvgSave(ctx_)
+    nvgTranslate(ctx_, sx, sy)
+    if opts.rot and opts.rot ~= 0 then
+        nvgRotate(ctx_, opts.rot)
+    end
+    if opts.flipX then
+        nvgScale(ctx_, -1, 1)
+    end
+
+    nvgBeginPath(ctx_)
+    nvgRect(ctx_, -w * 0.5, -h * 0.5, w, h)
+
+    local paint
+    if opts.tint then
+        local c = opts.tint
+        paint = nvgImagePatternTinted(ctx_, -w * 0.5, -h * 0.5, w, h, 0, img,
+            nvgRGBA(c[1], c[2], c[3], c[4] or 255))
+    else
+        paint = nvgImagePattern(ctx_, -w * 0.5, -h * 0.5, w, h, 0, img, opts.alpha or 1.0)
+    end
+    nvgFillPaint(ctx_, paint)
+    nvgFill(ctx_)
+    nvgRestore(ctx_)
+end
+
+--- 画贴图的一个切片（源矩形以像素计，y 轴自下而上，与 Unity meta 一致）
+---@param path string
+---@param rect table { x, y, w, h } 源矩形
+---@param sx number 屏幕中心 x
+---@param sy number 屏幕中心 y
+---@param worldW number 目标世界宽
+---@param worldH number 目标世界高
+---@param ppu number
+---@param opts? table { alpha, flipX, rot }
+function SpriteCache.DrawRect(path, rect, sx, sy, worldW, worldH, ppu, opts)
+    opts = opts or {}
+    local img = SpriteCache.Get(path)
+    if img < 0 then return end
+
+    local iw, ih = SpriteCache.Size(path)
+    if iw == 0 then return end
+
+    local dw, dh = worldW * ppu, worldH * ppu
+    local scaleX = dw / rect.w
+    local scaleY = dh / rect.h
+
+    -- Unity 的 rect.y 自下而上，图片像素自上而下
+    local srcTop = ih - (rect.y + rect.h)
+
+    nvgSave(ctx_)
+    nvgTranslate(ctx_, sx, sy)
+    if opts.rot and opts.rot ~= 0 then
+        nvgRotate(ctx_, opts.rot)
+    end
+    if opts.flipX then
+        nvgScale(ctx_, -1, 1)
+    end
+
+    nvgBeginPath(ctx_)
+    nvgRect(ctx_, -dw * 0.5, -dh * 0.5, dw, dh)
+
+    -- pattern 的原点要偏移到切片位置：整图缩放后减去切片左上角
+    local ox = -dw * 0.5 - rect.x * scaleX
+    local oy = -dh * 0.5 - srcTop * scaleY
+    local paint = nvgImagePattern(ctx_, ox, oy, iw * scaleX, ih * scaleY, 0, img, opts.alpha or 1.0)
+    nvgFillPaint(ctx_, paint)
+    nvgFill(ctx_)
+    nvgRestore(ctx_)
+end
+
+--- 画角色图集的一帧
+---@param charId string
+---@param frameIndex integer 0..45
+---@param sx number
+---@param sy number
+---@param ppu number
+---@param opts? table { alpha, flipX, tint }
+function SpriteCache.DrawCharacterFrame(charId, frameIndex, sx, sy, ppu, opts)
+    local path = Settings.CharacterSheet.Path(charId)
+    local fs = Settings.CharacterSheet.FrameSize
+    local world = Settings.CharacterSheet.WorldSize
+    local rect = { x = frameIndex * fs, y = 0, w = fs, h = fs }
+    SpriteCache.DrawRect(path, rect, sx, sy, world, world, ppu, opts)
+end
+
+return SpriteCache

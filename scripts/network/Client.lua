@@ -1,0 +1,252 @@
+-- ============================================================================
+-- Client.lua — 联网客户端：渲染 + 输入
+-- 不跑物理、不做规则判定。所有状态来自服务器同步的节点位置与 Vars。
+-- ============================================================================
+
+local Settings = require("config.Settings")
+local Util = require("core.Util")
+local World = require("core.World")
+local View = require("game.View")
+local Input = require("core.Input")
+local Hud = require("ui.Hud")
+local Menu = require("ui.Menu")
+local Shared = require("network.Shared")
+local PlayerSessions = require("urhox-libs.Network.PlayerSessions")
+
+local Client = {}
+
+---@type Scene
+local scene_ = nil
+---@type NVGContextWrapper|nil
+local nvg_ = nil
+local myPlayerId_ = 0
+local myCamp_ = 0
+local matchNode_ = nil
+local lastState_ = -1
+
+-- ============================================================================
+-- VariantMap 容错读取（既兼容 VariantMap，也兼容普通 table）
+-- ============================================================================
+
+---@param map VariantMap|table|nil
+---@param key string
+---@param default number
+---@return number
+local function MapNum(map, key, default)
+    if map == nil then return default end
+    local v = map[key]
+    if type(v) == "number" then return v end
+    return Util.VariantNum(v, default)
+end
+
+---@param map VariantMap|table|nil
+---@param key string
+---@param default string
+---@return string
+local function MapStr(map, key, default)
+    if map == nil then return default end
+    local v = map[key]
+    if type(v) == "string" then return v end
+    return Util.VariantStr(v, default)
+end
+
+-- ============================================================================
+-- 启动
+-- ============================================================================
+
+function Client.Start()
+    nvg_ = nvgCreate(1)
+    if nvg_ == nil then
+        print("[Client] 无法创建 NanoVG 上下文")
+        return
+    end
+    nvgCreateFont(nvg_, "sans", "Fonts/MiSans-Regular.ttf")
+
+    -- 客户端不建物理：只拿静态几何用于渲染
+    scene_ = World.Create(false)
+
+    View.Init(nvg_, scene_)
+    Hud.Init(nil, nil, nil, nil)
+    Menu.Init(function(charId)
+        Client.StartMatch(charId)
+    end, function()
+        Client.RequestRestart()
+    end)
+    Input.Init()
+
+    Shared.RegisterClientEvents()
+    SubscribeToEvent(Shared.EVENTS.ASSIGN_PLAYER, Client.HandleAssignPlayer)
+    SubscribeToEvent(Shared.EVENTS.FX, Client.HandleFx)
+    SubscribeToEvent(Shared.EVENTS.MATCH_EVENT, Client.HandleMatchEvent)
+
+    PlayerSessions.Client.Setup({
+        scene = scene_,
+        onApplySnapshot = function(data)
+            myPlayerId_ = MapNum(data, "PlayerId", 0)
+            myCamp_ = MapNum(data, "Camp", 0)
+            print(string.format("[Client] 已激活：playerId=%d camp=%d", myPlayerId_, myCamp_))
+        end,
+        onFreshStart = function(data)
+            myPlayerId_ = MapNum(data, "PlayerId", 0)
+            myCamp_ = MapNum(data, "Camp", 0)
+            print(string.format("[Client] 首次进入：playerId=%d camp=%d", myPlayerId_, myCamp_))
+        end,
+    })
+
+    SubscribeToEvent("Update", function(_, eventData)
+        Client.Update(eventData["TimeStep"]:GetFloat())
+    end)
+    SubscribeToEvent(nvg_, "NanoVGRender", function()
+        Client.Render()
+    end)
+
+    print("[Client] 雪帽大作战客户端已启动")
+end
+
+function Client.Stop()
+    PlayerSessions.Client.Shutdown()
+    Input.Shutdown()
+    Menu.Shutdown()
+    Hud.Shutdown()
+    if nvg_ ~= nil then
+        nvgDelete(nvg_)
+        nvg_ = nil
+    end
+end
+
+-- ============================================================================
+-- 与服务器交互
+-- ============================================================================
+
+---@param charId string
+function Client.StartMatch(charId)
+    local conn = network:GetServerConnection()
+    if conn == nil then return end
+    local vm = VariantMap()
+    vm["CharId"] = Variant(charId)
+    conn:SendRemoteEvent(Shared.EVENTS.START_MATCH, true, vm)
+end
+
+function Client.RequestRestart()
+    local conn = network:GetServerConnection()
+    if conn == nil then return end
+    conn:SendRemoteEvent(Shared.EVENTS.REQUEST_RESTART, true, VariantMap())
+end
+
+function Client.HandleAssignPlayer(eventType, eventData)
+    myPlayerId_ = MapNum(eventData, "PlayerId", myPlayerId_)
+    myCamp_ = MapNum(eventData, "Camp", myCamp_)
+end
+
+function Client.HandleFx(eventType, eventData)
+    local ev = {
+        event = MapStr(eventData, "Event", ""),
+        x = MapNum(eventData, "X", 0),
+        y = MapNum(eventData, "Y", 0),
+        camp = MapNum(eventData, "Camp", 0),
+        delta = MapNum(eventData, "Delta", 0),
+        dropped = MapNum(eventData, "Dropped", 0),
+        playerId = MapNum(eventData, "PlayerId", 0),
+        targetId = MapNum(eventData, "TargetId", 0),
+        winner = MapNum(eventData, "Winner", 0),
+        reason = MapNum(eventData, "Reason", 0),
+    }
+    View.OnEvent(ev)
+    Hud.OnEvent(ev)
+end
+
+function Client.HandleMatchEvent(eventType, eventData)
+    local name = MapStr(eventData, "Event", "")
+    if name == "MatchStart" then
+        Hud.OnMatchStart()
+        Menu.SetState(1)
+    elseif name == "MatchReset" then
+        Hud.OnMatchReset()
+        Menu.SetState(0)
+    end
+end
+
+-- ============================================================================
+-- 主循环
+-- ============================================================================
+
+--- 找到本地玩家的节点
+---@return Node|nil
+local function FindMyNode()
+    if myPlayerId_ == 0 or scene_ == nil then return nil end
+    local children = scene_:GetChildren(false)
+    for i = 1, #children do
+        local n = children[i]
+        if n.name == "Player" .. tostring(myPlayerId_) then return n end
+    end
+    return nil
+end
+
+---@param dt number
+function Client.Update(dt)
+    local g = GetGraphics()
+    View.Resize(g:GetWidth(), g:GetHeight())
+
+    local conn = network:GetServerConnection()
+    local myNode = FindMyNode()
+
+    -- 上报输入
+    if conn ~= nil then
+        local px, py = 0, 0
+        if myNode ~= nil then
+            px, py = myNode.position2D.x, myNode.position2D.y
+        end
+        local inp = Input.Read(View, px, py)
+        conn.controls.yaw = inp.moveX
+        local buttons = 0
+        if inp.jumpHeld then buttons = buttons + Shared.CTRL.JUMP end
+        if inp.chargeHeld then buttons = buttons + Shared.CTRL.CHARGE end
+        conn.controls.buttons = buttons
+        conn.controls.pitch = math.atan2(inp.aimY, inp.aimX)
+    end
+
+    -- 相机跟随自己
+    if myNode ~= nil then
+        View.FollowCamera(myNode.position2D.x, dt)
+    end
+
+    -- 菜单状态跟随服务器对局状态
+    if matchNode_ ~= nil then
+        local st = Util.VariantNum(matchNode_:GetVar("State"), -1)
+        if st >= 0 and st ~= lastState_ then
+            lastState_ = st
+            Menu.SetState(st)
+        end
+    end
+
+    View.Update(dt)
+    Hud.Update(dt)
+end
+
+function Client.Render()
+    if nvg_ == nil then return end
+    local g = GetGraphics()
+    local w, h = g:GetWidth(), g:GetHeight()
+    View.Resize(w, h)
+
+    nvgBeginFrame(nvg_, w, h, 1.0)
+
+    local ents = View.Collect()
+    View.Draw(ents)
+
+    -- 对局状态节点可能晚于首帧同步到，用它驱动 HUD
+    if ents.match ~= nil and matchNode_ ~= ents.match then
+        matchNode_ = ents.match
+        Hud.SetMatchNode(matchNode_)
+    end
+
+    local myNode = FindMyNode()
+    if myNode ~= nil then
+        View.DrawTrajectory(myNode)
+    end
+
+    Hud.Draw(nvg_, w, h)
+    nvgEndFrame(nvg_)
+end
+
+return Client

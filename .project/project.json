@@ -1,0 +1,10 @@
+{
+  "$schema": "../schemas/project.schema.json",
+  "project_id": "snow-hat-rush",
+  "name": "圣诞帽大作战",
+  "author": {
+    "id": "local"
+  },
+  "entry": "main.lua",
+  "version": "1.0.0"
+}
