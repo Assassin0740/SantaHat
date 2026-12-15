@@ -59,6 +59,10 @@ Settings.Hit = {
     ShakeAmplitude = 0.22,
     ShakeDuration = 0.18,
     HitStopDuration = 0.06,
+    -- 以下为移植时补的打击感参数
+    Knockback = 5.5,            -- 被砸中的水平击退速度
+    KnockbackUp = 3.2,          -- 击退附带的上抛，让受击有"被打飞"的弧线
+    InvulnerableTime = 1.2,     -- 受击后的无敌时间，防止被连环砸到起不来
 }
 
 -- ----------------------------------------------------------------------------
@@ -81,6 +85,15 @@ Settings.Physics = {
     PlayerMass = 5.0,           -- 原场景 Rigidbody2D m_Mass = 5
     PlayerJumpSpeed = 13.6,     -- jumpForce=68 冲量 / mass=5 → Δv = 13.6
     GroundFriction = 0.3,
+
+    -- 手感（原工程是瞬时设速度，这里补上过渡，避免操作发"硬"）
+    GroundAccel = 62.0,         -- 地面加速度：约 0.08s 到满速
+    GroundDecel = 78.0,         -- 松手后的减速：约 0.06s 停住，不打滑
+    TurnBoost = 1.7,            -- 反向时加速度倍率，转向更跟手
+    AirAccel = 24.0,            -- 空中加速度：明显弱于地面，起跳后不能随意变向
+    JumpBuffer = 0.12,          -- 跳跃缓冲：落地前这么久内按的跳，落地瞬间自动起跳
+    JumpCutFactor = 0.45,       -- 可变跳高：上升途中松开跳跃键，竖直速度乘这个系数
+    StunDecel = 14.0,           -- 眩晕时的水平减速：很慢，让击退能滑出一段距离
 }
 
 -- 玩家碰撞体：原场景 CapsuleCollider2D size/offset（世界单位）

@@ -181,6 +181,8 @@ function Server.Update(dt)
             vm["TargetId"] = Variant(ev.targetId or 0)
             vm["Winner"] = Variant(ev.winner or 0)
             vm["Reason"] = Variant(ev.reason or 0)
+            vm["Power"] = Variant(ev.power or 0)
+            vm["N"] = Variant(ev.n or 0)
             network:BroadcastRemoteEvent(Shared.EVENTS.FX, true, vm)
         end
     end

@@ -10,6 +10,7 @@ local View = require("game.View")
 local Input = require("core.Input")
 local Hud = require("ui.Hud")
 local Menu = require("ui.Menu")
+local Sfx = require("core.Sfx")
 local Shared = require("network.Shared")
 local PlayerSessions = require("urhox-libs.Network.PlayerSessions")
 
@@ -74,6 +75,7 @@ function Client.Start()
     scene_ = World.Create(false)
 
     View.Init(nvg_, scene_)
+    Sfx.Init(scene_)
     Hud.Init(nil, nil, nil, nil)
     Menu.Init(function(charId)
         Client.StartMatch(charId)
@@ -92,11 +94,13 @@ function Client.Start()
         onApplySnapshot = function(data)
             myPlayerId_ = toInt(MapNum(data, "PlayerId", 0))
             myCamp_ = toInt(MapNum(data, "Camp", 0))
+            View.localPlayerId = myPlayerId_
             print(string.format("[Client] 已激活：playerId=%d camp=%d", myPlayerId_, myCamp_))
         end,
         onFreshStart = function(data)
             myPlayerId_ = toInt(MapNum(data, "PlayerId", 0))
             myCamp_ = toInt(MapNum(data, "Camp", 0))
+            View.localPlayerId = myPlayerId_
             print(string.format("[Client] 首次进入：playerId=%d camp=%d", myPlayerId_, myCamp_))
         end,
     })
@@ -116,6 +120,7 @@ function Client.Stop()
     Input.Shutdown()
     Menu.Shutdown()
     Hud.Shutdown()
+    Sfx.Shutdown()
     if nvg_ ~= nil then
         nvgDelete(nvg_)
         nvg_ = nil
@@ -144,6 +149,7 @@ end
 function Client.HandleAssignPlayer(eventType, eventData)
     myPlayerId_ = toInt(MapNum(eventData, "PlayerId", myPlayerId_))
     myCamp_ = toInt(MapNum(eventData, "Camp", myCamp_))
+    View.localPlayerId = myPlayerId_
 end
 
 function Client.HandleFx(eventType, eventData)
@@ -158,9 +164,12 @@ function Client.HandleFx(eventType, eventData)
         targetId = MapNum(eventData, "TargetId", 0),
         winner = MapNum(eventData, "Winner", 0),
         reason = MapNum(eventData, "Reason", 0),
+        power = MapNum(eventData, "Power", 0),
+        n = MapNum(eventData, "N", 0),
     }
     View.OnEvent(ev)
     Hud.OnEvent(ev)
+    Sfx.OnEvent(ev)
 end
 
 function Client.HandleMatchEvent(eventType, eventData)
@@ -211,6 +220,11 @@ function Client.Update(dt)
         if inp.chargeHeld then buttons = buttons + Shared.CTRL.CHARGE end
         conn.controls.buttons = buttons
         conn.controls.pitch = math.atan2(inp.aimY, inp.aimX)
+    end
+
+    -- 结算后按 R 快速重开
+    if lastState_ == 3 and input:GetKeyPress(KEY_R) then
+        Client.RequestRestart()
     end
 
     -- 相机跟随自己

@@ -97,6 +97,19 @@ function Util.Approach(current, target, speed, dt)
     return current + (target - current) * k
 end
 
+--- 线性趋近：每步最多移动 maxDelta（用于加速度，不会像指数趋近那样越近越慢）
+---@param current number
+---@param target number
+---@param maxDelta number
+---@return number
+function Util.MoveTowards(current, target, maxDelta)
+    if maxDelta <= 0 then return current end
+    if current < target then
+        return math.min(current + maxDelta, target)
+    end
+    return math.max(current - maxDelta, target)
+end
+
 --- 确定性随机：服务器与单机用同一个种子序列，避免依赖全局 math.random 状态
 local seed_ = 20261225
 

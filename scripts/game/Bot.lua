@@ -1,6 +1,12 @@
 -- ============================================================================
--- Bot.lua — AI 决策（移植自 AIPlayer.cs）
+-- Bot.lua — AI 决策（移植自 AIPlayer.cs，并补上队伍协作）
 -- 只产出输入（移动 / 跳跃 / 蓄力 / 瞄准），其余逻辑全部复用 Entities 的玩家实现。
+--
+-- 相对原工程的补充：
+--   1. 分工：按席位分「进攻 / 防守」，防守位优先回防而不是无脑冲
+--   2. 目标去重：队友已经在追的帽子降权，避免三个人扎堆抢同一顶
+--   3. 躲雪球：预判来袭雪球，提前起跳
+--   4. 攻击优先级：优先砸背着帽子的人
 -- ============================================================================
 
 local Settings = require("config.Settings")
@@ -11,20 +17,29 @@ local Entities = require("game.Entities")
 local Bot = {}
 
 local CHECK_DISTANCE = 10.0
-local JUMP_TRIGGER_DISTANCE = 1.0
 local STOP_DISTANCE = 0.3
 
 local BALLISTIC_ANGLES = { 30, 38, 45, 55, 65 }
 
+-- 防守位只有在这些条件下才会离开基地去抢帽子
+local DEFEND_LEAVE_HATS = 4      -- 己方基地帽子数达到这个值才放心出门
+
 ---@param p table
+---@param opts? table { role }
 ---@return table
-function Bot.Create(p)
+function Bot.Create(p, opts)
+    opts = opts or {}
+    -- 3 号位默认防守；单机 / 联机的真人席位不算在内
+    local role = opts.role or ((p.slot == 3) and "Defender" or "Attacker")
     return {
         player = p,
+        role = role,
         state = "Steal",
         targetX = 0,
         targetY = 0,
         hasTarget = false,
+        targetHatId = 0,
+        targetPlayerId = 0,
         thinkTimer = 0,
         targetRefreshTimer = 0,
         chargeUntil = 0,
@@ -34,6 +49,7 @@ function Bot.Create(p)
         lastY = 0,
         jumpWanted = false,
         jumpHeld = false,
+        dodgeCooldown = 0,
     }
 end
 
@@ -74,6 +90,63 @@ local function ComputeBallistic(bot, tx, ty)
 end
 
 -- ----------------------------------------------------------------------------
+-- 局势查询
+-- ----------------------------------------------------------------------------
+
+--- 基地里属于某阵营、没被背着的帽子数
+---@param camp integer
+---@return integer
+local function CountBaseHats(camp)
+    local n = 0
+    for _, hat in pairs(Entities.Hats) do
+        if not hat.carried and hat.camp == camp then n = n + 1 end
+    end
+    return n
+end
+
+--- 找闯进己方基地的敌人
+---@param p table
+---@return table|nil
+local function FindIntruder(p)
+    local base = World.GetBase(p.camp)
+    if base == nil then return nil end
+    local best, bestD = nil, math.huge
+    for _, other in pairs(Entities.Players) do
+        if other.camp ~= p.camp and not other.isStunned then
+            local pos = other.node.position2D
+            if pos.x >= base.minX - 1.5 and pos.x <= base.maxX + 1.5
+                and pos.y >= base.minY and pos.y <= base.maxY then
+                local d = math.abs(pos.x - p.node.position2D.x)
+                if d < bestD then bestD = d; best = other end
+            end
+        end
+    end
+    return best
+end
+
+--- 有没有敌方雪球正朝自己飞过来
+---@param p table
+---@return boolean
+local function IncomingSnowball(p)
+    local pos = p.node.position2D
+    local g = Settings.Physics.Gravity * Settings.Snowball.GravityScale
+    for _, ball in pairs(Entities.Snowballs) do
+        if ball.ownerCamp ~= p.camp and not ball.hasHit then
+            local bp = ball.node.position2D
+            local bv = ball.body.linearVelocity
+            for t = 0.1, 0.6, 0.1 do
+                local x = bp.x + bv.x * t
+                local y = bp.y + bv.y * t - 0.5 * g * t * t
+                if math.abs(x - pos.x) < 0.8 and math.abs(y - pos.y) < 0.95 then
+                    return true
+                end
+            end
+        end
+    end
+    return false
+end
+
+-- ----------------------------------------------------------------------------
 -- 目标选择
 -- ----------------------------------------------------------------------------
 
@@ -81,11 +154,15 @@ end
 ---@param bot table
 local function ChooseTarget(sim, bot)
     local p = bot.player
+    local px, py = p.node.position2D.x, p.node.position2D.y
+    local enemyCamp = p.camp == Settings.Camp.Blue and Settings.Camp.Red or Settings.Camp.Blue
 
     -- 1) 背够了就回家入库
     local carryGoal = sim.suddenDeath and 1 or 2
     if #p.wornHats >= carryGoal then
         bot.state = "Return"
+        bot.targetHatId = 0
+        bot.targetPlayerId = 0
         local base = World.GetBase(p.camp)
         if base then
             bot.targetX = (base.minX + base.maxX) * 0.5
@@ -95,17 +172,57 @@ local function ChooseTarget(sim, bot)
         return
     end
 
-    -- 2) 找最近的「能抢的帽子」：敌方帽子 + 中立帽
+    -- 2) 防守位：基地里有敌人先回防；基地帽子够多才出门
+    if bot.role == "Defender" then
+        local intruder = FindIntruder(p)
+        if intruder then
+            bot.state = "Guard"
+            bot.targetHatId = 0
+            bot.targetPlayerId = intruder.id
+            local ip = intruder.node.position2D
+            bot.targetX = ip.x
+            bot.targetY = ip.y
+            bot.hasTarget = true
+            return
+        end
+
+        local mine = CountBaseHats(p.camp)
+        if mine < DEFEND_LEAVE_HATS then
+            -- 守在基地门口，等帽子刷新 / 等队友搬回来
+            bot.state = "Guard"
+            bot.targetHatId = 0
+            bot.targetPlayerId = 0
+            local base = World.GetBase(p.camp)
+            if base then
+                local inward = p.camp == Settings.Camp.Blue and 1 or -1
+                bot.targetX = (base.minX + base.maxX) * 0.5 + inward * 2.2
+                bot.targetY = base.minY + 1.0
+                bot.hasTarget = true
+                return
+            end
+        end
+    end
+
+    -- 3) 找最值得抢的帽子：敌方帽子优先，队友已在追的降权
     local best, bestScore = nil, math.huge
-    local px, py = p.node.position2D.x, p.node.position2D.y
     for _, hat in pairs(Entities.Hats) do
         if not hat.carried and hat.cooldown <= 0 and hat.camp ~= p.camp then
             local hx, hy = hat.node.position2D.x, hat.node.position2D.y
-            local d = Util.Dist(px, py, hx, hy)
+            local score = Util.Dist(px, py, hx, hy)
             -- 中立帽加一点折扣，优先抢对面基地里的
-            if hat.camp == Settings.Camp.Middle then d = d + 4.0 end
-            if d < bestScore then
-                bestScore = d
+            if hat.camp == Settings.Camp.Middle then score = score + 4.0 end
+            -- 加时赛金帽最优先
+            if hat.golden then score = score - 12.0 end
+            -- 队友已经盯上的帽子降权，避免扎堆
+            for _, other in pairs(sim.bots) do
+                if other ~= bot and other.player.camp == p.camp
+                    and other.targetHatId == hat.id then
+                    score = score + 6.0
+                    break
+                end
+            end
+            if score < bestScore then
+                bestScore = score
                 best = hat
             end
         end
@@ -113,15 +230,18 @@ local function ChooseTarget(sim, bot)
 
     if best then
         bot.state = "Steal"
+        bot.targetHatId = best.id
+        bot.targetPlayerId = 0
         bot.targetX = best.node.position2D.x
         bot.targetY = best.node.position2D.y
         bot.hasTarget = true
         return
     end
 
-    -- 3) 场上没帽子可抢：去对面基地门口蹲着
-    local enemyCamp = p.camp == Settings.Camp.Blue and Settings.Camp.Red or Settings.Camp.Blue
+    -- 4) 场上没帽子可抢：去对面基地门口蹲着
     local enemyBase = World.GetBase(enemyCamp)
+    bot.targetHatId = 0
+    bot.targetPlayerId = 0
     if enemyBase then
         bot.state = "Hunt"
         bot.targetX = (enemyBase.minX + enemyBase.maxX) * 0.5
@@ -206,25 +326,29 @@ local function TryAttack(sim, bot)
     if p.isCharging or p.isStunned then return end
     if sim.time < bot.nextAttackTime then return end
 
-    -- 找最近的敌方玩家
-    local target, bestDist = nil, math.huge
+    -- 选目标：优先砸背着帽子的人，其次看距离
+    local target, bestScore = nil, math.huge
     local px, py = p.node.position2D.x, p.node.position2D.y
     for _, other in pairs(Entities.Players) do
         if other.camp ~= p.camp and not other.isStunned then
             local d = Util.Dist(px, py, other.node.position2D.x, other.node.position2D.y)
-            if d < bestDist then
-                bestDist = d
-                target = other
+            if d <= CHECK_DISTANCE then
+                local score = d
+                if #other.wornHats > 0 then score = score - 4.0 end
+                if other.id == bot.targetPlayerId then score = score - 3.0 end
+                if score < bestScore then
+                    bestScore = score
+                    target = other
+                end
             end
         end
     end
 
     if not target then return end
-    if bestDist > CHECK_DISTANCE then return end
-    -- 离太近不扔（会糊自己脸上）
-    if bestDist < 1.2 then return end
-
     local tp = target.node.position2D
+    -- 离太近不扔（会糊自己脸上）
+    if Util.Dist(px, py, tp.x, tp.y) < 1.2 then return end
+
     if not ComputeBallistic(bot, tp.x, tp.y) then
         bot.nextAttackTime = sim.time + 0.4
         return
@@ -278,6 +402,15 @@ function Bot.Update(sim, bot, dt)
 
     TryAttack(sim, bot)
     DetectStuck(bot, dt)
+
+    -- 躲雪球：有敌方雪球正朝自己飞来就起跳（带冷却，避免乱跳）
+    bot.dodgeCooldown = math.max(0, bot.dodgeCooldown - dt)
+    if bot.dodgeCooldown <= 0 and p.isGrounded and not p.isCharging then
+        if IncomingSnowball(p) then
+            bot.jumpWanted = true
+            bot.dodgeCooldown = 0.8
+        end
+    end
 
     -- 跳跃：按下瞬间触发一次
     local pressed = bot.jumpWanted

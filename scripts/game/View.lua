@@ -25,6 +25,12 @@ View.time = 0
 -- 飘字
 View.floaters = {}
 
+-- 粒子（雪花爆散）
+View.particles = {}
+
+-- 本地玩家 id：用于高亮「自己」和画屏幕外指向箭头（0 = 未指定）
+View.localPlayerId = 0
+
 -- ----------------------------------------------------------------------------
 -- 初始化
 -- ----------------------------------------------------------------------------
@@ -37,6 +43,7 @@ function View.Init(ctx, scene)
     SpriteCache.Init(ctx)
     SpriteCache.Prewarm()
     View.floaters = {}
+    View.particles = {}
     View.EnsureSize()
 end
 
@@ -156,9 +163,17 @@ end
 function View.OnEvent(ev)
     local name = ev.event
     if name == "HitPlayer" then
-        View.shake = Settings.Hit.ShakeAmplitude
+        local power = ev.power or 0.5
+        View.shake = Settings.Hit.ShakeAmplitude * (0.7 + 0.6 * power)
         View.shakeTime = Settings.Hit.ShakeDuration
-        View.flash = 0.35
+        View.flash = 0.25 + 0.2 * power
+        -- 雪花爆散：蓄力越满炸得越开
+        View.Burst(ev.x, ev.y + 0.4, math.floor(14 + power * 16), {
+            speed = 4.5 + power * 4.5,
+            up = 2.6 + power * 1.8,
+            size = 0.11 + power * 0.06,
+            life = 0.62,
+        })
         local text = ev.dropped and ev.dropped > 0
             and ("-" .. tostring(ev.dropped) .. " 顶帽子") or "命中!"
         View.AddFloater(ev.x, ev.y + 2.0, text,
@@ -166,15 +181,47 @@ function View.OnEvent(ev)
     elseif name == "HitGround" then
         View.shake = 0.06
         View.shakeTime = 0.08
+        View.Burst(ev.x, ev.y, 8, { speed = 2.4, up = 1.6, size = 0.09, life = 0.45 })
     elseif name == "Score" then
         local base = World.GetBase(ev.camp)
         if base then
             local c = Settings.CampColor[ev.camp]
-            View.AddFloater(base.cx, base.cy + 2.0, "+" .. tostring(ev.delta) .. " 入库",
-                { math.floor(c[1] * 255), math.floor(c[2] * 255), math.floor(c[3] * 255) }, 42)
+            local col = { math.floor(c[1] * 255), math.floor(c[2] * 255), math.floor(c[3] * 255) }
+            View.AddFloater(base.cx, base.cy + 2.0, "+" .. tostring(ev.delta) .. " 入库", col, 42)
+            View.Burst(base.cx, base.cy, 10 + ev.delta * 4, {
+                speed = 4.0, up = 4.2, size = 0.1, life = 0.7, color = col,
+            })
         end
+    elseif name == "Boing" then
+        View.Burst(ev.x, ev.y + 0.4, 6, { speed = 2.2, up = 3.4, size = 0.08, life = 0.4 })
     elseif name == "Throw" then
-        -- 预留：投掷音效
+        -- 出手瞬间的小雪花
+        if ev.x ~= nil then
+            View.Burst(ev.x, ev.y, 4, { speed = 1.6, up = 1.0, size = 0.07, life = 0.3 })
+        end
+    end
+end
+
+--- 雪花爆散
+---@param wx number
+---@param wy number
+---@param count integer
+---@param opts? table { speed, up, size, life, color }
+function View.Burst(wx, wy, count, opts)
+    opts = opts or {}
+    local speed = opts.speed or 5.0
+    for _ = 1, count do
+        local a = Util.Random(0, math.pi * 2)
+        local s = speed * (0.35 + 0.65 * Util.Random())
+        table.insert(View.particles, {
+            x = wx, y = wy,
+            vx = math.cos(a) * s,
+            vy = math.sin(a) * s + (opts.up or 2.0),
+            size = (opts.size or 0.12) * (0.6 + 0.8 * Util.Random()),
+            color = opts.color or { 255, 255, 255 },
+            t = 0,
+            life = (opts.life or 0.6) * (0.7 + 0.6 * Util.Random()),
+        })
     end
 end
 
@@ -210,6 +257,18 @@ function View.Update(dt)
         f.t = f.t + dt
         if f.t >= f.life then table.remove(View.floaters, i) end
     end
+
+    for i = #View.particles, 1, -1 do
+        local pt = View.particles[i]
+        pt.t = pt.t + dt
+        if pt.t >= pt.life then
+            table.remove(View.particles, i)
+        else
+            pt.vy = pt.vy - 14.0 * dt
+            pt.x = pt.x + pt.vx * dt
+            pt.y = pt.y + pt.vy * dt
+        end
+    end
 end
 
 ---@param ents table
@@ -235,6 +294,7 @@ function View.Draw(ents)
     View.DrawPlayers(ents)
     View.DrawHats(ents)
     View.DrawSnowballs(ents)
+    View.DrawParticles()
     View.DrawFloaters()
 
     nvgRestore(ctx)
@@ -246,6 +306,8 @@ function View.Draw(ents)
         nvgFillColor(ctx, nvgRGBA(255, 255, 255, math.floor(View.flash * 255)))
         nvgFill(ctx)
     end
+
+    View.DrawGuides(ents)
 end
 
 function View.DrawBackground()
@@ -281,7 +343,7 @@ function View.DrawLevel()
             { scale = p.spriteW / (42 / 12) })
     end
 
-    -- 挡墙（半透明，表示不可越过）
+    -- 挡墙：原场景里是没有贴图的隐形碰撞体，这里只画一道很淡的冰棱提示边界
     for _, wl in ipairs(L.Walls) do
         local wx = View.ToScreenX(wl.x)
         local wy = View.ToScreenY(wl.y)
@@ -289,7 +351,11 @@ function View.DrawLevel()
         local wh = wl.h * View.ppu
         nvgBeginPath(ctx)
         nvgRect(ctx, wx - ww * 0.5, wy - wh * 0.5, ww, wh)
-        nvgFillColor(ctx, nvgRGBA(150, 170, 200, 90))
+        nvgFillColor(ctx, nvgRGBA(120, 160, 210, 34))
+        nvgFill(ctx)
+        nvgBeginPath(ctx)
+        nvgRect(ctx, wx - ww * 0.5, wy - wh * 0.5, 2, wh)
+        nvgFillColor(ctx, nvgRGBA(200, 225, 255, 60))
         nvgFill(ctx)
     end
 end
@@ -394,32 +460,52 @@ function View.DrawPlayers(ents)
         local idx = math.floor(View.time * fps) % #frames + 1
         local frameIndex = frames[idx]
 
-        -- 眩晕时压暗
+        -- 眩晕时压暗；无敌帧内闪烁
         local tint = nil
         if stunned then
             tint = { 140, 153, 184, 255 }
         end
+        local invuln = GetBool(n, "Invuln", false)
+        local blinkSkip = invuln and (math.floor(View.time * 14) % 2 == 0)
 
-        SpriteCache.DrawCharacterFrame(charId, frameIndex, sx, sy, View.ppu, {
-            flipX = facing < 0,
-            tint = tint,
-        })
+        if not blinkSkip then
+            SpriteCache.DrawCharacterFrame(charId, frameIndex, sx, sy, View.ppu, {
+                flipX = facing < 0,
+                tint = tint,
+            })
+        end
 
         -- 阵营色环（脚下一圈），区分敌我
         local c = Settings.CampColor[camp] or Settings.CampColor[3]
         local r = Settings.PlayerBody.Width * 0.5 * View.ppu
         -- 圆心落在胶囊碰撞体底边：胶囊底 = 节点 + OffsetY - Height/2（世界，Y 向上）
         local footY = sy + (Settings.PlayerBody.Height * 0.5 - Settings.PlayerBody.OffsetY) * View.ppu
+        local isMe = View.localPlayerId ~= 0 and playerId == View.localPlayerId
         nvgBeginPath(ctx)
-        nvgCircle(ctx, sx, footY, r * 0.9)
-        nvgStrokeWidth(ctx, 3)
+        nvgCircle(ctx, sx, footY, r * (isMe and 1.15 or 0.9))
+        nvgStrokeWidth(ctx, isMe and 5 or 3)
         nvgStrokeColor(ctx, nvgRGBA(
-            math.floor(c[1] * 255), math.floor(c[2] * 255), math.floor(c[3] * 255), 220))
+            math.floor(c[1] * 255), math.floor(c[2] * 255), math.floor(c[3] * 255),
+            isMe and 255 or 220))
         nvgStroke(ctx)
 
-        -- 头顶标记：AI 标小字，真人标箭头
+        -- 头顶标记：自己标「你」，AI 标小字，其他真人标箭头
         local headY = sy - sheet.WorldSize * 0.5 * View.ppu - 10
-        if isBot then
+        if isMe then
+            nvgFontSize(ctx, 15)
+            nvgFontFace(ctx, "sans")
+            nvgTextAlign(ctx, NVG_ALIGN_CENTER | NVG_ALIGN_BOTTOM)
+            nvgFillColor(ctx, nvgRGBA(0, 0, 0, 150))
+            nvgText(ctx, sx + 1, headY - 9, "你", nil)
+            nvgFillColor(ctx, nvgRGBA(255, 230, 90, 255))
+            nvgText(ctx, sx, headY - 10, "你", nil)
+            nvgBeginPath(ctx)
+            nvgMoveTo(ctx, sx - 6, headY - 9)
+            nvgLineTo(ctx, sx + 6, headY - 9)
+            nvgLineTo(ctx, sx, headY - 1)
+            nvgClosePath(ctx)
+            nvgFill(ctx)
+        elseif isBot then
             nvgFontSize(ctx, 12)
             nvgFontFace(ctx, "sans")
             nvgTextAlign(ctx, NVG_ALIGN_CENTER | NVG_ALIGN_BOTTOM)
@@ -477,6 +563,19 @@ function View.DrawSnowballs(ents)
     end
 end
 
+function View.DrawParticles()
+    local ctx = View.ctx
+    for _, pt in ipairs(View.particles) do
+        local k = pt.t / pt.life
+        local alpha = math.floor(255 * (1 - k * k))
+        nvgBeginPath(ctx)
+        nvgCircle(ctx, View.ToScreenX(pt.x), View.ToScreenY(pt.y),
+            pt.size * View.ppu * (1 - k * 0.35))
+        nvgFillColor(ctx, nvgRGBA(pt.color[1], pt.color[2], pt.color[3], alpha))
+        nvgFill(ctx)
+    end
+end
+
 function View.DrawFloaters()
     local ctx = View.ctx
     for _, f in ipairs(View.floaters) do
@@ -492,6 +591,88 @@ function View.DrawFloaters()
         nvgFillColor(ctx, nvgRGBA(f.color[1], f.color[2], f.color[3], alpha))
         nvgText(ctx, sx, sy, f.text, nil)
     end
+end
+
+--- 引导：顶栏下方的目标提示 + 屏幕外目标的指向箭头
+--- 只在对局中、且知道本地玩家是谁时才画
+---@param ents table
+function View.DrawGuides(ents)
+    local ctx = View.ctx
+    if ctx == nil or ents.match == nil then return end
+    if GetNum(ents.match, "State", 0) ~= 2 then return end
+    if View.localPlayerId == 0 then return end
+
+    local me = nil
+    for _, n in ipairs(ents.players) do
+        if GetNum(n, "PlayerId", 0) == View.localPlayerId then me = n break end
+    end
+    if me == nil then return end
+
+    local pos = me.position2D
+    local camp = GetNum(me, Settings.VARS.Camp, 1)
+    local hats = GetNum(me, Settings.VARS.Hats, 0)
+
+    local tx, ty, color, label
+    if hats > 0 then
+        local base = World.GetBase(camp)
+        if base == nil then return end
+        tx, ty = base.cx, base.cy
+        color = Settings.CampColor[camp]
+        label = "回基地"
+    else
+        local best, bestD = nil, math.huge
+        for _, n in ipairs(ents.hats) do
+            if not GetBool(n, Settings.VARS.Carried, false) then
+                local hc = GetNum(n, Settings.VARS.HatCamp, Settings.Camp.Middle)
+                if hc ~= camp then
+                    local hp = n.position2D
+                    local d = Util.Dist(pos.x, pos.y, hp.x, hp.y)
+                    if d < bestD then bestD = d; best = n end
+                end
+            end
+        end
+        if best == nil then return end
+        tx, ty = best.position2D.x, best.position2D.y
+        color = { 1.0, 0.82, 0.30 }
+        label = "抢帽子"
+    end
+
+    local col = { math.floor(color[1] * 255), math.floor(color[2] * 255), math.floor(color[3] * 255) }
+
+    -- 目标提示（顶栏下方居中）
+    local hint = (hats > 0) and "把帽子带回你的基地！" or "去抢对面的帽子！"
+    nvgFontSize(ctx, 20)
+    nvgFontFace(ctx, "sans")
+    nvgTextAlign(ctx, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE)
+    nvgFillColor(ctx, nvgRGBA(0, 0, 0, 150))
+    nvgText(ctx, View.screenW * 0.5 + 2, 86, hint, nil)
+    nvgFillColor(ctx, nvgRGBA(255, 255, 255, 235))
+    nvgText(ctx, View.screenW * 0.5, 84, hint, nil)
+
+    -- 目标在屏幕内就不用画箭头
+    local sx = View.ToScreenX(tx)
+    if sx >= 0 and sx <= View.screenW then return end
+
+    local left = sx < 0
+    local ex = left and 44 or (View.screenW - 44)
+    local ey = Util.Clamp(View.ToScreenY(ty), 120, View.screenH - 160)
+    local dir = left and -1 or 1
+
+    nvgBeginPath(ctx)
+    nvgMoveTo(ctx, ex + dir * 16, ey)
+    nvgLineTo(ctx, ex - dir * 8, ey - 13)
+    nvgLineTo(ctx, ex - dir * 8, ey + 13)
+    nvgClosePath(ctx)
+    nvgFillColor(ctx, nvgRGBA(col[1], col[2], col[3], 235))
+    nvgFill(ctx)
+
+    nvgFontSize(ctx, 16)
+    nvgTextAlign(ctx, left and (NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE)
+        or (NVG_ALIGN_RIGHT | NVG_ALIGN_MIDDLE))
+    nvgFillColor(ctx, nvgRGBA(0, 0, 0, 140))
+    nvgText(ctx, ex - dir * 19, ey + 1, label, nil)
+    nvgFillColor(ctx, nvgRGBA(255, 255, 255, 235))
+    nvgText(ctx, ex - dir * 20, ey, label, nil)
 end
 
 --- 蓄力时的抛物线预览（与投掷完全同一套公式）

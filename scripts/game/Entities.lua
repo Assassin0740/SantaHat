@@ -95,6 +95,8 @@ function Entities.CreatePlayer(sim, opts)
         groundContacts = 0,
         jumpsLeft = 1 + profile.extraJumps,
         jumpHeldPrev = false,
+        jumpBuffer = 0,          -- 跳跃缓冲剩余时间
+        jumpCut = false,         -- 本次起跳是否还能靠松手压低
         facing = 1,
 
         -- 雪球
@@ -107,6 +109,7 @@ function Entities.CreatePlayer(sim, opts)
         -- 受击
         isStunned = false,
         stunTimer = 0,
+        invulnTimer = 0,        -- 受击后的无敌剩余时间
 
         -- 帽子
         wornHats = {},
@@ -117,6 +120,9 @@ function Entities.CreatePlayer(sim, opts)
         animLocked = false,
         animTime = 0,
         wasFalling = false,
+
+        -- 战绩（结算排行用）
+        stats = { stolen = 0, deposited = 0, hits = 0, hitTaken = 0 },
     }
 
     -- 节点变量：客户端渲染依据
@@ -289,7 +295,7 @@ function Entities.EndCharge(sim, p)
             chargeTime = p.chargeTime,
             ratio = Entities.ChargeRatio(p),
         })
-        sim:Emit("Throw", { playerId = p.id })
+        sim:Emit("Throw", { playerId = p.id, x = tx, y = ty })
     end
 
     p.nextThrowTime = sim.time + Settings.Snowball.ThrowCooldown
@@ -340,6 +346,7 @@ function Entities.PickUpHat(sim, p, hat)
     hat.shape.categoryBits = 0
 
     table.insert(p.wornHats, hat)
+    p.stats.stolen = p.stats.stolen + 1
     sim:Emit("Pick", { playerId = p.id })
 end
 
@@ -438,6 +445,7 @@ function Entities.Launch(p, verticalSpeed)
     p.isGrounded = false
     p.groundContacts = 0
     p.jumpsLeft = Entities.MaxJumps(p)
+    p.jumpCut = false            -- 弹射不参与可变跳高
 end
 
 --- 按「想要的高度」反算初速度

@@ -46,6 +46,7 @@ function Sim.Create(opts)
 
     self.neutralTimer = Settings.Match.NeutralSpawnInterval
     self.baseScanTimer = 0
+    self.hitStop = 0
 
     self.bots = {}
     self.footShapes = {}     -- shape -> player
@@ -279,10 +280,14 @@ function Sim:ResetMatch()
         p.hasSnowball = false
         p.isStunned = false
         p.stunTimer = 0
+        p.invulnTimer = 0
+        p.stats = { stolen = 0, deposited = 0, hits = 0, hitTaken = 0 }
         p.nextThrowTime = 0
         p.jumpsLeft = Entities.MaxJumps(p)
         p.groundContacts = 0
         p.isGrounded = false
+        p.jumpBuffer = 0
+        p.jumpCut = false
         p.input.moveX = 0
         p.input.jumpHeld = false
         p.input.chargeHeld = false
@@ -327,20 +332,55 @@ function Sim:SyncState(force)
     n:SetVar("WinnerText", Variant(self.winnerText))
 end
 
+--- 战绩同步：每 0.5 秒把所有人的数据打成一条字符串放进节点 Vars
+--- 客户端不跑逻辑，只能靠这个渲染结算排行
+---@param force? boolean
+function Sim:SyncStats(force)
+    if not force then
+        self.statsTimer = (self.statsTimer or 0) - self.lastDt
+        if self.statsTimer > 0 then return end
+    end
+    self.statsTimer = 0.5
+
+    local n = self.stateNode
+    if n == nil then return end
+
+    local parts = {}
+    for id, p in pairs(Entities.Players) do
+        local s = p.stats
+        parts[#parts + 1] = string.format("%d,%s,%d,%d,%d,%d,%d,%d",
+            id, p.charId, p.camp, p.isBot and 1 or 0,
+            s.stolen, s.deposited, s.hits, s.hitTaken)
+    end
+    table.sort(parts)
+    n:SetVar("Stats", Variant(table.concat(parts, ";")))
+end
+
 -- ============================================================================
 -- 主循环
 -- ============================================================================
 
 ---@param dt number
 function Sim:Update(dt)
+    -- 命中顿帧：短暂冻结整个模拟（对应原工程 GameManager.HitStop 的 timeScale = 0.05）
+    if self.hitStop > 0 then
+        self.hitStop = self.hitStop - dt
+        return
+    end
+
     self.time = self.time + dt
+    self.lastDt = dt
 
     if self.state == STATE.Countdown then
+        local before = math.ceil(self.countdown)
         self.countdown = self.countdown - dt
+        local after = math.ceil(self.countdown)
         if self.countdown <= 0 then
             self.state = STATE.Playing
             self.countdown = 0
             self:Emit("Go", {})
+        elseif after ~= before and after > 0 then
+            self:Emit("CountdownTick", { n = after })
         end
     elseif self.state == STATE.Playing then
         self.elapsed = self.elapsed + dt
@@ -365,6 +405,7 @@ function Sim:Update(dt)
     self:ScanBases(dt)
     self:SyncPlayers()
     self:SyncState(false)
+    self:SyncStats(false)
 end
 
 -- ----------------------------------------------------------------------------
@@ -384,6 +425,7 @@ function Sim:UpdatePlayer(p, dt)
             Entities.UpdateMoveSpeed(p)
         end
     end
+    if p.invulnTimer > 0 then p.invulnTimer = p.invulnTimer - dt end
 
     -- 蓄力推进
     if p.isCharging then
@@ -406,28 +448,63 @@ function Sim:UpdatePlayer(p, dt)
         Entities.CancelCharge(self, p)
     end
 
-    -- 移动：速度控制（保持竖直速度）
+    -- 移动：带加速度的速度控制（保持竖直速度）
+    local P = Settings.Physics
     local v = p.body.linearVelocity
     if controllable then
         local h = Util.Clamp(p.input.moveX, -1, 1)
-        p.body.linearVelocity = Vector2(h * Entities.EffectiveSpeed(p), v.y)
+        local target = h * Entities.EffectiveSpeed(p)
+        local accel
+        if not p.isGrounded then
+            accel = P.AirAccel                       -- 空中控制力弱
+        elseif math.abs(h) < 0.01 then
+            accel = P.GroundDecel                    -- 松手：快速刹停
+        elseif h * v.x < -0.01 then
+            accel = P.GroundAccel * P.TurnBoost      -- 反向：加速掉头
+        else
+            accel = P.GroundAccel
+        end
+        p.body.linearVelocity = Vector2(Util.MoveTowards(v.x, target, accel * dt), v.y)
         if math.abs(h) > 0.01 then p.facing = Util.Sign(h) end
 
-        -- 跳跃：按下瞬间触发
+        -- 跳跃：按下瞬间触发；带缓冲，落地前按的也算数
         local jump = p.input.jumpHeld
-        if jump and not p.jumpHeldPrev and p.jumpsLeft > 0 then
+        if jump and not p.jumpHeldPrev then
+            p.jumpBuffer = P.JumpBuffer
+        else
+            p.jumpBuffer = math.max(0, p.jumpBuffer - dt)
+        end
+        p.jumpHeldPrev = jump
+
+        if p.jumpBuffer > 0 and p.jumpsLeft > 0 then
             local cur = p.body.linearVelocity
-            p.body.linearVelocity = Vector2(cur.x, Settings.Physics.PlayerJumpSpeed)
+            p.body.linearVelocity = Vector2(cur.x, P.PlayerJumpSpeed)
             p.body.awake = true
             p.jumpsLeft = p.jumpsLeft - 1
             p.isGrounded = false
             p.groundContacts = 0
+            p.jumpBuffer = 0
+            p.jumpCut = true
             self:Emit("Jump", { playerId = p.id })
         end
-        p.jumpHeldPrev = jump
+
+        -- 可变跳高：上升途中松开跳跃键就把上升速度压低，小跳更跟手
+        if p.jumpCut then
+            local cur = p.body.linearVelocity
+            if cur.y <= 0 then
+                p.jumpCut = false                      -- 过了最高点，不再截断
+            elseif not jump then
+                p.body.linearVelocity = Vector2(cur.x, cur.y * P.JumpCutFactor)
+                p.jumpCut = false
+            end
+        end
     else
-        p.body.linearVelocity = Vector2(0, v.y)
+        -- 眩晕 / 非对局阶段：平滑刹停。眩晕时减速很慢，让击退能滑出一段
+        local decel = p.isStunned and P.StunDecel or P.GroundDecel
+        p.body.linearVelocity = Vector2(Util.MoveTowards(v.x, 0, decel * dt), v.y)
         p.jumpHeldPrev = false
+        p.jumpBuffer = 0
+        p.jumpCut = false
     end
 
     -- 范围拾取
@@ -441,8 +518,9 @@ function Sim:UpdatePlayer(p, dt)
     if controllable and #p.wornHats > 0 then
         local pos = p.node.position2D
         if World.BaseCampAt(pos.x, pos.y) == p.camp then
-            Entities.DropAllHats(self, p)
-            self:Emit("Deposit", { playerId = p.id })
+            local n = Entities.DropAllHats(self, p)
+            p.stats.deposited = p.stats.deposited + n
+            self:Emit("Deposit", { playerId = p.id, dropped = n })
         end
     end
 
@@ -632,15 +710,39 @@ function Sim:OnSnowballContact(ball, otherNode)
 
     local target = self:FindPlayerByNode(otherNode)
     if target and target.id ~= ball.ownerId then
+        local H = Settings.Hit
+
+        -- 无敌帧内：雪球只是碎掉，不会把人砸到起不来
+        if target.invulnTimer > 0 then
+            local bp0 = ball.node.position2D
+            self:Emit("HitGround", { x = bp0.x, y = bp0.y })
+            return
+        end
+
         local stun = Entities.SnowballStun(ball)
         local dropped = Entities.OnHitBySnowball(self, target, stun)
+        target.invulnTimer = H.InvulnerableTime
+        target.stats.hitTaken = target.stats.hitTaken + 1
+        local owner = Entities.Players[ball.ownerId]
+        if owner then owner.stats.hits = owner.stats.hits + 1 end
+
+        -- 击退：沿雪球飞行方向把人打飞
+        local bv = ball.body.linearVelocity
+        local len = math.sqrt(bv.x * bv.x + bv.y * bv.y)
+        local kx = len > 0.01 and (bv.x / len) or (target.facing * -1)
+        target.body.linearVelocity = Vector2(kx * H.Knockback, H.KnockbackUp)
+        target.body.awake = true
+
         local tp = target.node.position2D
         self:Emit("HitPlayer", {
             x = tp.x, y = tp.y,
             targetId = target.id,
+            playerId = ball.ownerId,
             dropped = dropped,
             camp = target.camp,
+            power = Util.Clamp01(ball.ratio or 0),
         })
+        self.hitStop = H.HitStopDuration
         return
     end
 
@@ -807,6 +909,7 @@ function Sim:EndGame(winner, reason)
         self.winnerText = camp .. "获胜！"
     end
     self:Emit("GameOver", { winner = winner, reason = reason })
+    self:SyncStats(true)
 end
 
 -- ----------------------------------------------------------------------------
@@ -828,6 +931,11 @@ function Sim:SyncPlayers()
         if p.sync.stunned ~= p.isStunned then
             p.sync.stunned = p.isStunned
             n:SetVar(V.Stunned, Variant(p.isStunned))
+        end
+        local inv = p.invulnTimer > 0
+        if p.sync.invuln ~= inv then
+            p.sync.invuln = inv
+            n:SetVar("Invuln", Variant(inv))
         end
         if p.sync.charging ~= p.isCharging then
             p.sync.charging = p.isCharging

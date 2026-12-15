@@ -12,6 +12,7 @@ local View = require("game.View")
 local Input = require("core.Input")
 local Hud = require("ui.Hud")
 local Menu = require("ui.Menu")
+local Sfx = require("core.Sfx")
 
 local Standalone = {}
 
@@ -50,6 +51,8 @@ function Standalone.Start()
     sim_:AddPlayer(Settings.Camp.Red, "qiezi", true, 3)
 
     View.Init(nvg_, scene_)
+    View.localPlayerId = localPlayer_.id
+    Sfx.Init(scene_)
     Hud.Init(sim_, localPlayer_, function(charId)
         Standalone.StartMatch(charId)
     end, function()
@@ -77,6 +80,7 @@ function Standalone.Stop()
     Input.Shutdown()
     Menu.Shutdown()
     Hud.Shutdown()
+    Sfx.Shutdown()
     if nvg_ ~= nil then
         nvgDelete(nvg_)
         nvg_ = nil
@@ -111,6 +115,14 @@ function Standalone.Restart()
     Menu.SetState(sim_.state)
 end
 
+--- 调试用：强制结算（自动化验证 / 快速看结算面板）
+---@param winner integer
+function Standalone.ForceEnd(winner)
+    if sim_ == nil then return end
+    sim_:EndGame(winner or Settings.Camp.Blue, 1)
+    Menu.SetState(sim_.state)
+end
+
 -- ============================================================================
 -- 主循环
 -- ============================================================================
@@ -131,12 +143,18 @@ function Standalone.Update(dt)
         localPlayer_.input.aimY = inp.aimY
     end
 
+    -- 结算后按 R 快速重开
+    if sim_.state == Sim.STATE.GameOver and input:GetKeyPress(KEY_R) then
+        Standalone.Restart()
+    end
+
     sim_:Update(dt)
 
     -- 表现事件
     for _, ev in ipairs(sim_:DrainEvents()) do
         View.OnEvent(ev)
         Hud.OnEvent(ev)
+        Sfx.OnEvent(ev)
         if ev.event == "GameOver" then
             Menu.SetState(sim_.state)
         end
@@ -148,6 +166,12 @@ function Standalone.Update(dt)
     end
     View.Update(dt)
     Hud.Update(dt)
+
+    -- 调试/自动化验证用的 tick 钩子（不要在别处再 SubscribeToEvent("Update")：
+    -- 全局事件只保留一个处理器，会把这里的 Update 顶掉）
+    if Standalone.onTick ~= nil then
+        Standalone.onTick(dt)
+    end
 end
 
 function Standalone.Render()
