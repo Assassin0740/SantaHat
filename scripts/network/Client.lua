@@ -7,6 +7,7 @@ local Settings = require("config.Settings")
 local Util = require("core.Util")
 local World = require("core.World")
 local View = require("game.View")
+local PixelCamera = require("game.PixelCamera")
 local Input = require("core.Input")
 local Hud = require("ui.Hud")
 local Menu = require("ui.Menu")
@@ -122,6 +123,7 @@ function Client.Stop()
     Hud.Shutdown()
     Sfx.Shutdown()
     if nvg_ ~= nil then
+        PixelCamera.Destroy()
         nvgDelete(nvg_)
         nvg_ = nil
     end
@@ -255,12 +257,18 @@ function Client.Render()
     if nvg_ == nil then return end
     local g = GetGraphics()
     local w, h = g:GetWidth(), g:GetHeight()
-    View.Resize(w, h)
-
-    nvgBeginFrame(nvg_, w, h, 1.0)
-
     local ents = View.Collect()
-    View.Draw(ents)
+
+    -- 像素摄像机：世界渲染到低分辨率纹理
+    PixelCamera.DrawWorld(nvg_, w, h, function(lw, lh)
+        View.Resize(lw, lh)
+        View.Draw(ents)
+    end)
+
+    -- 全分辨率一层：放大世界 → 浮字/标注/引导 → HUD
+    View.Resize(w, h)
+    nvgBeginFrame(nvg_, w, h, 1.0)
+    PixelCamera.Blit(nvg_, w, h)
 
     -- 对局状态节点可能晚于首帧同步到，用它驱动 HUD
     if ents.match ~= nil and matchNode_ ~= ents.match then
@@ -268,6 +276,7 @@ function Client.Render()
         Hud.SetMatchNode(matchNode_)
     end
 
+    View.DrawOverlay(ents)
     local myNode = FindMyNode()
     if myNode ~= nil then
         View.DrawTrajectory(myNode)

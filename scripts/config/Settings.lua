@@ -264,12 +264,14 @@ Settings.Textures = {
     Down = "image/game/Down.png",
 }
 
--- 角色图集：1472x32，46 帧，每帧 32x32，横排；PPU 22 → 单帧世界尺寸 1.4545
+-- 角色图集：1472x32，46 帧，每帧 32x32，横排。
+-- PPU 22.5 → 单帧世界尺寸 1.4222：像素摄像机 360p（45 px/世界单位）下每帧正好 64 像素 = 2 倍整数放大，
+-- 540p（67.5 px/世界单位）下 96 像素 = 3 倍，像素块大小均匀不发虚。
 Settings.CharacterSheet = {
     FrameSize = 32,
     FrameCount = 46,
-    Ppu = 22,
-    WorldSize = 32 / 22,
+    Ppu = 22.5,
+    WorldSize = 32 / 22.5,
     Path = function(id) return "image/character/" .. id:gsub("^%l", string.upper) .. ".png" end,
 }
 

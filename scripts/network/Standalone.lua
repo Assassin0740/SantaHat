@@ -9,6 +9,7 @@ local World = require("core.World")
 local Entities = require("game.Entities")
 local Sim = require("game.Sim")
 local View = require("game.View")
+local PixelCamera = require("game.PixelCamera")
 local Input = require("core.Input")
 local Hud = require("ui.Hud")
 local Menu = require("ui.Menu")
@@ -82,6 +83,7 @@ function Standalone.Stop()
     Hud.Shutdown()
     Sfx.Shutdown()
     if nvg_ ~= nil then
+        PixelCamera.Destroy()
         nvgDelete(nvg_)
         nvg_ = nil
     end
@@ -197,13 +199,20 @@ function Standalone.Render()
     if nvg_ == nil then return end
     local g = GetGraphics()
     local w, h = g:GetWidth(), g:GetHeight()
-    View.Resize(w, h)
-
-    nvgBeginFrame(nvg_, w, h, 1.0)
-
     local ents = View.Collect()
-    View.Draw(ents)
 
+    -- 像素摄像机：世界（背景/地面/角色/特效）渲染到约 640x360 的低分辨率纹理
+    PixelCamera.DrawWorld(nvg_, w, h, function(lw, lh)
+        View.Resize(lw, lh)
+        View.Draw(ents)
+    end)
+
+    -- 全分辨率一层：最近邻放大世界 → 清晰的浮字/标注/引导 → HUD → 虚拟控件
+    View.Resize(w, h)
+    nvgBeginFrame(nvg_, w, h, 1.0)
+    PixelCamera.Blit(nvg_, w, h)
+
+    View.DrawOverlay(ents)
     -- 本地玩家的抛物线预览
     if localPlayer_ ~= nil and localPlayer_.node ~= nil then
         View.DrawTrajectory(localPlayer_.node)

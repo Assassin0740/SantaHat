@@ -48,6 +48,7 @@ SpriteCache.PixelSize = {
     ["image/character/Qiezi.png"] = { 1472, 32 },
     ["image/character/Taozi.png"] = { 1472, 32 },
     ["image/game/SnowBall.png"]   = { 192, 64 },
+    ["image/game/BackdropWinter.png"] = { 738, 415 },
 }
 
 ---@param context NVGContextWrapper
