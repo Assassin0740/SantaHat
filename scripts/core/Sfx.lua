@@ -126,6 +126,14 @@ SoundSynth.Define("sh_jump", {
     end,
 })
 
+-- 加时赛：三音紧张上行，区别于跳板音
+SoundSynth.Define("sh_sudden", {
+    sampleRate = 32000, variants = 1, peak = 0.65,
+    build = function(ctx)
+        return Tone(ctx.toolbox, ctx.sampleRate, 0.42, { 392, 523, 659 })
+    end,
+})
+
 -- 结算：四音上行
 SoundSynth.Define("sh_win", {
     sampleRate = 32000, variants = 1, peak = 0.6,
@@ -146,6 +154,7 @@ local REGISTRY = {
     sh_go    = { max = 2, priority = 8, gain = 0.9 },
     sh_boing = { max = 3, priority = 5, gain = 0.85 },
     sh_jump  = { max = 3, priority = 1, gain = 0.6 },
+    sh_sudden = { max = 1, priority = 9, gain = 1.0 },
     sh_win   = { max = 1, priority = 9, gain = 1.0 },
 }
 
@@ -218,7 +227,7 @@ function Sfx.OnEvent(ev)
     elseif n == "CountdownTick" then
         Sfx.Play("sh_beep")
     elseif n == "SuddenDeath" then
-        Sfx.Play("sh_boing")
+        Sfx.Play("sh_sudden")
     elseif n == "GameOver" then
         Sfx.Play("sh_win")
     end

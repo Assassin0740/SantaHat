@@ -14,8 +14,11 @@ local selectPanel_ = nil
 local overPanel_ = nil
 local onStart_ = nil
 local onRestart_ = nil
+local onDifficulty_ = nil
 local selected_ = "lazi"
+local difficulty_ = nil
 local charButtons_ = {}
+local difficultyButton_ = nil
 
 -- ----------------------------------------------------------------------------
 -- 初始化
@@ -23,9 +26,13 @@ local charButtons_ = {}
 
 ---@param onStart fun(charId: string)
 ---@param onRestart fun()
-function Menu.Init(onStart, onRestart)
+---@param onDifficulty? fun(level: integer) 传入后显示单机 AI 难度切换按钮
+---@param initialDifficulty? integer
+function Menu.Init(onStart, onRestart, onDifficulty, initialDifficulty)
     onStart_ = onStart
     onRestart_ = onRestart
+    onDifficulty_ = onDifficulty
+    difficulty_ = initialDifficulty or Settings.Difficulty.Normal
     selected_ = Settings.CharacterOrder[1]
 
     UI.Init({
@@ -44,6 +51,13 @@ function Menu.Shutdown()
     selectPanel_ = nil
     overPanel_ = nil
     charButtons_ = {}
+    difficultyButton_ = nil
+end
+
+---@return string
+function Menu.DifficultyText()
+    local d = Settings.Difficulties[difficulty_] or Settings.Difficulties[Settings.Difficulty.Normal]
+    return "AI 难度：" .. d.name .. "（点击切换）"
 end
 
 -- ----------------------------------------------------------------------------
@@ -71,6 +85,60 @@ function Menu.Build()
         table.insert(cards, CharCard(id))
     end
 
+    local childList = {
+        UI.Label {
+            text = "雪帽大作战",
+            fontSize = 26,
+            fontColor = { 255, 255, 255, 255 },
+            textAlign = "center",
+        },
+        UI.Label {
+            text = "3v3 抢帽对战 · 90 秒 · 基地里帽子多的一方获胜",
+            fontSize = 13,
+            fontColor = { 170, 190, 220, 220 },
+            textAlign = "center",
+        },
+        UI.Panel {
+            gap = 8,
+            marginTop = 8,
+            children = cards,
+        },
+    }
+    if onDifficulty_ ~= nil then
+        difficultyButton_ = UI.Button {
+            text = Menu.DifficultyText(),
+            variant = "secondary",
+            marginTop = 8,
+            onClick = function()
+                local order = Settings.DifficultyOrder
+                local idx = 1
+                for i, d in ipairs(order) do
+                    if d == difficulty_ then idx = i end
+                end
+                difficulty_ = order[(idx % #order) + 1]
+                if difficultyButton_ then
+                    difficultyButton_:SetText(Menu.DifficultyText())
+                end
+                if onDifficulty_ then onDifficulty_(difficulty_) end
+            end,
+        }
+        table.insert(childList, difficultyButton_)
+    end
+    table.insert(childList, UI.Button {
+        text = "开始对局",
+        variant = "primary",
+        marginTop = 8,
+        onClick = function()
+            if onStart_ then onStart_(selected_) end
+        end,
+    })
+    table.insert(childList, UI.Label {
+        text = "移动 WASD/摇杆 · 跳跃 空格 · 蓄力投掷 J",
+        fontSize = 12,
+        fontColor = { 140, 160, 195, 200 },
+        textAlign = "center",
+    })
+
     selectPanel_ = UI.Panel {
         id = "selectPanel",
         position = "absolute",
@@ -90,39 +158,7 @@ function Menu.Build()
                 borderWidth = 1,
                 borderColor = { 90, 110, 150, 120 },
                 alignItems = "stretch",
-                children = {
-                    UI.Label {
-                        text = "雪帽大作战",
-                        fontSize = 26,
-                        fontColor = { 255, 255, 255, 255 },
-                        textAlign = "center",
-                    },
-                    UI.Label {
-                        text = "3v3 抢帽对战 · 90 秒 · 基地里帽子多的一方获胜",
-                        fontSize = 13,
-                        fontColor = { 170, 190, 220, 220 },
-                        textAlign = "center",
-                    },
-                    UI.Panel {
-                        gap = 8,
-                        marginTop = 8,
-                        children = cards,
-                    },
-                    UI.Button {
-                        text = "开始对局",
-                        variant = "primary",
-                        marginTop = 8,
-                        onClick = function()
-                            if onStart_ then onStart_(selected_) end
-                        end,
-                    },
-                    UI.Label {
-                        text = "移动 WASD/摇杆 · 跳跃 空格 · 蓄力投掷 J",
-                        fontSize = 12,
-                        fontColor = { 140, 160, 195, 200 },
-                        textAlign = "center",
-                    },
-                },
+                children = childList,
             },
         },
     }
@@ -162,7 +198,8 @@ function Menu.RefreshSelection()
     for cid, btn in pairs(charButtons_) do
         local c = Settings.GetCharacter(cid)
         local prefix = (cid == selected_) and "▶ " or "   "
-        btn:SetText(prefix .. c.displayName .. " · " .. c.role)
+        local desc = c.trait and (" — " .. c.trait) or ""
+        btn:SetText(prefix .. c.displayName .. " · " .. c.role .. desc)
     end
 end
 

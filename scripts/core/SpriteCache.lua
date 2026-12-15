@@ -20,16 +20,18 @@ local pending_ = {}
 ---@type table<string, boolean>
 local ready_ = {}
 
--- 贴图的世界尺寸（像素 / PPU），用于按世界单位绘制
+-- 贴图的世界尺寸（像素 / PPU），用于按世界单位绘制。
+-- 像素风贴图统一取「源像素 × 整数倍 / PixelPpu(45)」，360p 低分辨率画布上像素块为整数倍：
+-- 角色 2x（在 CharacterSheet 里定义）、帽子 1x、基地 4x、背景 738x415 正好 1:1。
 SpriteCache.WorldSize = {
-    ["image/game/Hat.png"]           = { 32 / 38, 32 / 38 },
+    ["image/game/Hat.png"]           = { 32 / Settings.PixelPpu, 32 / Settings.PixelPpu },
     ["image/game/SnowBall.png"]      = { 192 / 12, 64 / 12 },
     ["image/game/Snow.png"]          = { 48 / 100, 16 / 100 },
-    ["image/game/BlueBase.png"]      = { 60 / 12, 31 / 12 },
-    ["image/game/RedBase.png"]       = { 60 / 12, 31 / 12 },
+    ["image/game/BlueBase.png"]      = { 240 / Settings.PixelPpu, 124 / Settings.PixelPpu },
+    ["image/game/RedBase.png"]       = { 240 / Settings.PixelPpu, 124 / Settings.PixelPpu },
     ["image/game/Background.png"]    = { 192 / 10, 108 / 10 },
     ["image/game/BackGroundBack.png"] = { 1024 / 12, 228 / 12 },
-    ["image/game/BackdropWinter.png"] = { 16.4, 9.225 },
+    ["image/game/BackdropWinter.png"] = { 738 / Settings.PixelPpu, 415 / Settings.PixelPpu },
     ["image/game/Left.png"]          = { 42 / 12, 22 / 12 },
     ["image/game/Down.png"]          = { 514 / 12, 8 / 12 },
 }

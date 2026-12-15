@@ -8,6 +8,7 @@ local Util = require("core.Util")
 local World = require("core.World")
 local Entities = require("game.Entities")
 local Sim = require("game.Sim")
+local Bot = require("game.Bot")
 local View = require("game.View")
 local PixelCamera = require("game.PixelCamera")
 local Input = require("core.Input")
@@ -24,6 +25,7 @@ local scene_ = nil
 ---@type NVGContextWrapper|nil
 local nvg_ = nil
 local localPlayer_ = nil
+local difficulty_ = Settings.Difficulty.Normal
 
 -- ============================================================================
 -- 启动
@@ -31,6 +33,7 @@ local localPlayer_ = nil
 
 function Standalone.Start()
     Util.Seed(20261225)
+    Bot.SetDifficulty(difficulty_)
 
     nvg_ = nvgCreate(1)
     if nvg_ == nil then
@@ -59,11 +62,14 @@ function Standalone.Start()
     end, function()
         Standalone.Restart()
     end)
+    Hud.SetDifficulty(difficulty_)
     Menu.Init(function(charId)
         Standalone.StartMatch(charId)
     end, function()
         Standalone.Restart()
-    end)
+    end, function(level)
+        Standalone.SetDifficulty(level)
+    end, difficulty_)
     Menu.SetState(sim_.state)
     Input.Init()
 
@@ -115,6 +121,20 @@ function Standalone.Restart()
     sim_:ResetMatch()
     Hud.OnMatchReset()
     Menu.SetState(sim_.state)
+end
+
+--- 切换单机 AI 难度（Settings.Difficulty.Easy/Normal/Hard）
+---@param level integer
+function Standalone.SetDifficulty(level)
+    if Settings.Difficulties[level] == nil then level = Settings.Difficulty.Normal end
+    difficulty_ = level
+    Bot.SetDifficulty(level)
+    Hud.SetDifficulty(level)
+end
+
+---@return integer
+function Standalone.GetDifficulty()
+    return difficulty_
 end
 
 --- 调试用：强制结算（自动化验证 / 快速看结算面板）

@@ -16,6 +16,19 @@ local Entities = require("game.Entities")
 
 local Bot = {}
 
+-- 难度配置（模块级，Bot.Update 每帧读取；单机由 Standalone 切换，联机默认普通）
+local diff_ = Settings.Difficulties[Settings.Difficulty.Normal]
+
+---@param level integer Settings.Difficulty
+function Bot.SetDifficulty(level)
+    diff_ = Settings.Difficulties[level] or Settings.Difficulties[Settings.Difficulty.Normal]
+end
+
+---@return table
+function Bot.GetDifficulty()
+    return diff_
+end
+
 local CHECK_DISTANCE = 10.0
 local STOP_DISTANCE = 0.3
 
@@ -55,6 +68,9 @@ function Bot.Create(p, opts)
         lastY = 0,
         jumpWanted = false,
         jumpHeld = false,
+        heldJump = false,
+        jumpHoldTimer = 0,
+        dodgeJump = false,
         dodgeCooldown = 0,
     }
 end
@@ -413,17 +429,21 @@ local function TryAttack(sim, bot)
     -- 离太近不扔（会糊自己脸上）
     if Util.Dist(px, py, tp.x, tp.y) < 1.2 then return end
 
-    if not ComputeBallistic(bot, tp.x, tp.y) then
-        bot.nextAttackTime = sim.time + 0.4
+    -- 难度影响瞄准误差：简单档偏得明显，困难档几乎精确
+    local err = diff_.aimError or 0
+    local tx = tp.x + Util.Random(-err, err)
+    local ty = tp.y + Util.Random(-err * 0.4, err * 0.4)
+    if not ComputeBallistic(bot, tx, ty) then
+        bot.nextAttackTime = sim.time + 0.4 * (diff_.cooldownScale or 1)
         return
     end
 
     Entities.BeginCharge(sim, p)
     if not p.isCharging then
-        bot.nextAttackTime = sim.time + 0.5
+        bot.nextAttackTime = sim.time + 0.5 * (diff_.cooldownScale or 1)
         return
     end
-    bot.chargeUntil = sim.time + Util.Random(0.5, 0.95)
+    bot.chargeUntil = sim.time + Util.Random(diff_.chargeMin or 0.5, diff_.chargeMax or 0.95)
 end
 
 -- ----------------------------------------------------------------------------
@@ -441,6 +461,10 @@ function Bot.Update(sim, bot, dt)
         p.input.jumpHeld = false
         p.input.chargeHeld = false
         bot.jumpWanted = false
+        bot.jumpHeld = false
+        bot.heldJump = false
+        bot.jumpHoldTimer = 0
+        bot.dodgeJump = false
         return
     end
 
@@ -449,7 +473,7 @@ function Bot.Update(sim, bot, dt)
 
     bot.targetRefreshTimer = bot.targetRefreshTimer - dt
     if bot.targetRefreshTimer <= 0 then
-        bot.targetRefreshTimer = 0.25
+        bot.targetRefreshTimer = diff_.thinkInterval or 0.25
         ChooseTarget(sim, bot)
     end
 
@@ -457,7 +481,7 @@ function Bot.Update(sim, bot, dt)
     if p.isCharging then
         if sim.time >= bot.chargeUntil then
             Entities.EndCharge(sim, p)
-            bot.nextAttackTime = sim.time + Util.Random(0.5, 1.2)
+            bot.nextAttackTime = sim.time + Util.Random(0.5, 1.2) * (diff_.cooldownScale or 1)
         end
     end
 
@@ -470,20 +494,29 @@ function Bot.Update(sim, bot, dt)
     TryAttack(sim, bot)
     DetectStuck(bot, dt)
 
-    -- 躲雪球：有敌方雪球正朝自己飞来就起跳（带冷却，避免乱跳）
+    -- 躲雪球：有敌方雪球正朝自己飞来就起跳（受难度躲球率影响）
     bot.dodgeCooldown = math.max(0, bot.dodgeCooldown - dt)
     if bot.dodgeCooldown <= 0 and p.isGrounded and not p.isCharging then
-        if IncomingSnowball(p) then
+        if IncomingSnowball(p) and Util.Random() < (diff_.dodgeChance or 0.75) then
             bot.jumpWanted = true
+            bot.dodgeJump = true
             bot.dodgeCooldown = 0.8
         end
     end
 
-    -- 跳跃：按下瞬间触发一次
-    local pressed = bot.jumpWanted
-    bot.jumpHeld = pressed
-    if pressed then bot.jumpWanted = false end
-    p.input.jumpHeld = pressed
+    -- 跳跃：按住一小段时间再松开，否则可变跳高会把起跳速度直接砍到 45%，
+    -- AI 只能小跳、上不了高处也蹦不过障碍；躲雪球用小跳（短按）保持灵活
+    bot.jumpHoldTimer = math.max(0, bot.jumpHoldTimer - dt)
+    if bot.jumpHoldTimer <= 0 then bot.heldJump = false end
+    if bot.jumpWanted and not bot.heldJump then
+        bot.jumpWanted = false
+        bot.heldJump = true
+        bot.jumpHoldTimer = bot.dodgeJump and 0.12 or 0.44
+        bot.dodgeJump = false
+    end
+    if not bot.jumpWanted then bot.dodgeJump = false end
+    bot.jumpHeld = bot.heldJump
+    p.input.jumpHeld = bot.jumpHeld
 
     p.input.chargeHeld = p.isCharging
 end

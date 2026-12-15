@@ -283,11 +283,14 @@ function View.OnEvent(ev)
             View.Burst(ev.x, ev.y, 5, { speed = 1.8, up = 1.0, size = 0.07, life = 0.3 })
         end
     elseif name == "Pick" then
-        -- 捡起帽子：头顶冒一点亮晶晶
+        -- 捡起帽子：头顶冒一点亮晶晶；本地玩家再给个 +1 飘字
         if ev.x ~= nil then
             View.Burst(ev.x, ev.y + 0.7, 5, {
                 speed = 1.6, up = 1.8, size = 0.06, life = 0.38, color = { 255, 236, 170 },
             })
+            if View.localPlayerId ~= 0 and ev.playerId == View.localPlayerId then
+                View.AddFloater(ev.x, ev.y + 1.8, "+1 帽子", { 255, 236, 170 }, 28)
+            end
         end
     elseif name == "Jump" then
         -- 起跳：脚下踢起一小撮雪
@@ -576,6 +579,44 @@ local function FillRect(ctx, x, y, w, h, r, g, b, a)
     nvgFill(ctx)
 end
 
+--- 像素圆环：用整像素横条拼出无抗锯齿的阶梯圆环（低分辨率世界画布上再整数放大）
+---@param ctx NVGContextWrapper
+---@param cx number 中心 x（低分辨率像素）
+---@param cy number 中心 y（低分辨率像素）
+---@param radius number 外半径（像素）
+---@param thickness number 环宽（像素）
+---@param r number
+---@param g number
+---@param b number
+---@param a number 0-255
+local function DrawPixelRing(ctx, cx, cy, radius, thickness, r, g, b, a)
+    if radius <= 0 or thickness <= 0 or a <= 0 then return end
+    local icx = math.floor(cx + 0.5)
+    local icy = math.floor(cy + 0.5)
+    local ri = math.max(0, radius - thickness)
+    local rows = math.ceil(radius)
+    nvgBeginPath(ctx)
+    for dy = -rows, rows - 1 do
+        local yo = dy + 0.5
+        local out2 = radius * radius - yo * yo
+        if out2 > 0 then
+            local no = math.floor(math.sqrt(out2) + 0.5)
+            if no > 0 then
+                local in2 = ri * ri - yo * yo
+                local ni = in2 > 0 and math.floor(math.sqrt(in2) + 0.5) or 0
+                if ni > no then ni = no end
+                if no > ni then
+                    local y = icy + dy
+                    nvgRect(ctx, icx - no, y, no - ni, 1)
+                    nvgRect(ctx, icx + ni, y, no - ni, 1)
+                end
+            end
+        end
+    end
+    nvgFillColor(ctx, nvgRGBA(r, g, b, a))
+    nvgFill(ctx)
+end
+
 function View.DrawBackground()
     local ctx = View.ctx
     local w, h = View.screenW, View.screenH
@@ -595,12 +636,17 @@ function View.DrawBackground()
     nvgFill(ctx)
 
     -- 冬夜全景背景：已预先烘焙成 738x415 的低分辨率像素画（来自 Asset Store 免费包改色拼接），
-    -- 画到低分辨率世界画布上近似 1:1 采样，放大后是均匀的像素块；带极轻微视差
+    -- 画到低分辨率世界画布上正好 1:1 采样，放大后是均匀的像素块；带极轻微视差。
+    -- 把贴图左上角吸附到整像素再画：奇数高度 415 若按中心取整会偏移半个像素，
+    -- 最近邻采样下会出现行重复/丢失。
     local b = Settings.Level.Backdrop
     local px = b.parallax or 0
     local wx = View.cameraX * (1 - px)
+    local bw, bh = b.w * View.ppu, b.h * View.ppu
+    local x0 = math.floor(View.ToScreenX(wx) - bw * 0.5 + 0.5)
+    local y0 = math.floor(View.ToScreenY(b.y) - bh * 0.5 + 0.5)
     SpriteCache.Draw(Settings.Textures.BackdropWinter,
-        math.floor(View.ToScreenX(wx) + 0.5), math.floor(View.ToScreenY(b.y) + 0.5), View.ppu)
+        x0 + bw * 0.5, y0 + bh * 0.5, View.ppu)
 end
 
 function View.DrawLevel()
@@ -836,10 +882,14 @@ end
 function View.DrawHats(ents)
     local ctx = View.ctx
     local ps = PxScale()
+    -- 帽子视觉按 1 倍整数像素绘制（32/45 世界单位），比物理圆（半径 0.42）略小；
+    -- 绘制时下移两者半径差，让帽底仍贴地/贴帽堆底，不悬空
+    local drop = math.floor(
+        (Settings.HatBody.ColliderHalf - Settings.HatBody.Size * 0.5) * View.ppu + 0.5)
     for _, n in ipairs(ents.hats) do
         local pos = n.position2D
         local sx = math.floor(View.ToScreenX(pos.x) + 0.5)
-        local sy = math.floor(View.ToScreenY(pos.y) + 0.5)
+        local sy = math.floor(View.ToScreenY(pos.y) + 0.5) + drop
         local camp = GetNum(n, Settings.VARS.HatCamp, Settings.Camp.Middle)
         local golden = GetBool(n, Settings.VARS.Golden, false)
         local carried = GetBool(n, Settings.VARS.Carried, false)
@@ -933,26 +983,21 @@ function View.DrawPlayers(ents)
             })
         end
 
-        -- 阵营色环（脚下一圈），区分敌我
+        -- 阵营色环（脚下一圈），区分敌我：整像素阶梯像素环，与角色像素块统一、无抗锯齿
         local c = Settings.CampColor[camp] or Settings.CampColor[3]
+        local cr = math.floor(c[1] * 255)
+        local cg = math.floor(c[2] * 255)
+        local cb = math.floor(c[3] * 255)
         local r = Settings.PlayerBody.Width * 0.5 * View.ppu
         local isMe = View.localPlayerId ~= 0 and playerId == View.localPlayerId
-        nvgBeginPath(ctx)
-        nvgCircle(ctx, sx, footY, r * (isMe and 1.15 or 0.9))
-        nvgStrokeWidth(ctx, math.max(1, (isMe and 5 or 3) * ps))
-        nvgStrokeColor(ctx, nvgRGBA(
-            math.floor(c[1] * 255), math.floor(c[2] * 255), math.floor(c[3] * 255),
-            isMe and 255 or 220))
-        nvgStroke(ctx)
+        DrawPixelRing(ctx, sx, footY, r * (isMe and 1.15 or 0.9), 2,
+            cr, cg, cb, isMe and 255 or 220)
 
-        -- 自己脚下再加一圈呼吸的金色光环，人群里一眼找到自己
+        -- 自己脚下再加一圈呼吸的金色像素光环，人群里一眼找到自己
         if isMe then
             local pr = 0.5 + 0.5 * math.sin(View.time * 5)
-            nvgBeginPath(ctx)
-            nvgCircle(ctx, sx, footY, r * (1.34 + 0.10 * pr))
-            nvgStrokeWidth(ctx, math.max(1, 2 * ps))
-            nvgStrokeColor(ctx, nvgRGBA(255, 236, 130, math.floor(55 + 120 * pr)))
-            nvgStroke(ctx)
+            DrawPixelRing(ctx, sx, footY, r * (1.34 + 0.10 * pr), 1,
+                255, 236, 130, math.floor(55 + 120 * pr))
         end
 
         -- 眩晕：头顶绕三颗小星星
@@ -1021,6 +1066,27 @@ function View.DrawPlayerLabels(ents)
             nvgClosePath(ctx)
             nvgFillColor(ctx, nvgRGBA(255, 230, 90, 255))
             nvgFill(ctx)
+        end
+
+        -- 本地玩家背着帽子：头顶显示数量，让「抢到了几顶 / 该回基地了」一目了然
+        local hats = GetNum(n, Settings.VARS.Hats, 0)
+        if isMe and hats > 0 then
+            local by = charging and (headY - 60) or (headY - 44)
+            local text = "背帽 " .. tostring(hats)
+            nvgFontSize(ctx, 14)
+            nvgFontFace(ctx, "sans")
+            nvgTextAlign(ctx, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE)
+            local adv = nvgTextBounds(ctx, 0, 0, text, nil) or (#text * 14)
+            local pw, ph = adv + 18, 22
+            nvgBeginPath(ctx)
+            nvgRoundedRect(ctx, sx - pw * 0.5, by - ph * 0.5, pw, ph, ph * 0.5)
+            nvgFillColor(ctx, nvgRGBA(255, 220, 110, 38))
+            nvgFill(ctx)
+            nvgStrokeWidth(ctx, 1)
+            nvgStrokeColor(ctx, nvgRGBA(255, 226, 130, 170))
+            nvgStroke(ctx)
+            nvgFillColor(ctx, nvgRGBA(255, 240, 180, 255))
+            nvgText(ctx, sx, by, text, nil)
         end
 
         -- 蓄力条

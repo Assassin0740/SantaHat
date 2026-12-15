@@ -20,6 +20,10 @@ local mouseAim_ = false
 local lastAimX_ = 1
 local lastAimY_ = 0.35
 
+-- 自动化验证钩子：非 nil 时直接作为采集结果返回（结构与 Input.Read 返回值一致），
+-- 正式运行保持 nil，不影响真实键鼠/摇杆输入。
+Input.override = nil
+
 -- ----------------------------------------------------------------------------
 -- 初始化
 -- ----------------------------------------------------------------------------
@@ -95,6 +99,17 @@ end
 ---@param py number 本地玩家世界 y
 ---@return table { moveX, jumpHeld, chargeHeld, aimX, aimY }
 function Input.Read(view, px, py)
+    if Input.override ~= nil then
+        local o = Input.override
+        return {
+            moveX = o.moveX or 0,
+            jumpHeld = o.jumpHeld or false,
+            chargeHeld = o.chargeHeld or false,
+            aimX = o.aimX or 0,
+            aimY = o.aimY or 0,
+        }
+    end
+
     local out = { moveX = 0, jumpHeld = false, chargeHeld = false, aimX = 0, aimY = 0 }
 
     if joystick_ then

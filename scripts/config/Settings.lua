@@ -109,9 +109,17 @@ Settings.SnowballBody = {
     Radius = 0.41666666,
 }
 
--- 帽子：贴图 32x32 / PPU 38 = 0.842，场景实例缩放 1.3465 → 约 1.134
+-- ----------------------------------------------------------------------------
+-- 像素风基准：PixelCamera 的低分辨率世界（360p，高 360 像素）下每世界单位 45 像素
+-- （相机高 orthoSize * 2 = 8）。贴图世界尺寸统一取「源像素 × 整数倍 / 45」，
+-- 每个源像素在低分辨率画布上正好占整数个像素块，最近邻放大 3 倍后块大小均匀。
+-- ----------------------------------------------------------------------------
+Settings.PixelPpu = 45
+
+-- 帽子：贴图 32x32，按 1 倍整数像素绘制（32/45 世界单位 → 360p 下正好 32 像素）。
+-- 物理碰撞半径沿用原工程设置，不随视觉缩放变化。
 Settings.HatBody = {
-    Size = 1.134,
+    Size = 32 / Settings.PixelPpu,
     ColliderHalf = 0.42,
 }
 
@@ -133,19 +141,38 @@ Settings.CampName = {
 Settings.TeamSize = 3           -- 3v3
 
 -- ----------------------------------------------------------------------------
+-- 单机 AI 难度：只调整 Bot 的决策质量（反应、准度、节奏、躲球率），
+-- 不改玩家数值和物理规则，联机默认使用普通。
+-- ----------------------------------------------------------------------------
+Settings.Difficulty = { Easy = 1, Normal = 2, Hard = 3 }
+Settings.DifficultyOrder = { 1, 2, 3 }
+Settings.Difficulties = {
+    [1] = { name = "简单", thinkInterval = 0.45, cooldownScale = 1.55, aimError = 0.95,
+            dodgeChance = 0.35, chargeMin = 0.35, chargeMax = 0.70 },
+    [2] = { name = "普通", thinkInterval = 0.25, cooldownScale = 1.00, aimError = 0.20,
+            dodgeChance = 0.90, chargeMin = 0.50, chargeMax = 0.95 },
+    [3] = { name = "困难", thinkInterval = 0.15, cooldownScale = 0.72, aimError = 0.05,
+            dodgeChance = 1.00, chargeMin = 0.60, chargeMax = 1.00 },
+}
+
+-- ----------------------------------------------------------------------------
 -- 角色表（对应 CharacterTable.cs）
 -- ----------------------------------------------------------------------------
 Settings.Characters = {
     { id = "lazi",   displayName = "辣椒", role = "均衡",
+      trait = "均衡稳健",
       moveMultiplier = 1.00, chargeMultiplier = 1.00, stunTakenMultiplier = 1.00,
       carryResist = 0.0, extraJumps = 0, dropOnlyTopOnHit = false },
     { id = "leizi",  displayName = "雷子", role = "重炮",
+      trait = "蓄力快·球更沉",
       moveMultiplier = 0.92, chargeMultiplier = 1.25, stunTakenMultiplier = 1.00,
       carryResist = 0.0, extraJumps = 0, dropOnlyTopOnHit = false },
     { id = "qiezi",  displayName = "茄子", role = "游击",
+      trait = "最快·二段跳",
       moveMultiplier = 1.12, chargeMultiplier = 1.15, stunTakenMultiplier = 0.85,
       carryResist = 0.0, extraJumps = 1, dropOnlyTopOnHit = false },
     { id = "taozi",  displayName = "桃子", role = "搬运",
+      trait = "背帽稳·只掉顶",
       moveMultiplier = 1.00, chargeMultiplier = 0.85, stunTakenMultiplier = 1.00,
       carryResist = 0.5, extraJumps = 0, dropOnlyTopOnHit = true },
 }
@@ -175,11 +202,14 @@ Settings.Level = {
         { x =  4.400, y = 0.074, w = 2.450, h = 0.634, spriteY = -0.250, spriteW = 2.450, spriteH = 1.283 },
     },
 
-    -- 基地：贴图 5.0 x 2.583；触发器盒按原场景 BoxCollider2D 的 size/offset 折算
+    -- 基地：贴图 60x31，按 4 倍整数像素绘制（240x124 / 45 世界单位）；
+    -- 触发器盒仍按原场景 BoxCollider2D 的 size/offset 折算
     Bases = {
-        { camp = 1, x = -18.622, y = -1.216, spriteW = 5.0, spriteH = 2.583,
+        { camp = 1, x = -18.622, y = -1.216,
+          spriteW = 240 / Settings.PixelPpu, spriteH = 124 / Settings.PixelPpu,
           boxW = 4.750061, boxH = 7.07984, boxOffX = -0.34007645, boxOffY = 2.2482536 },
-        { camp = 2, x =  18.300, y = -1.220, spriteW = 5.0, spriteH = 2.583,
+        { camp = 2, x =  18.300, y = -1.220,
+          spriteW = 240 / Settings.PixelPpu, spriteH = 124 / Settings.PixelPpu,
           boxW = 4.824766, boxH = 7.336725, boxOffX = 0.22292995, boxOffY = 2.3766966 },
     },
 
@@ -229,9 +259,12 @@ Settings.Level = {
 
     -- 天空背景：BackGroundBack.png 挂在场景里名为 "BackGround" 的节点上（静态，无视差）
     -- 贴图世界尺寸 = 1024/12 x 228/12；节点世界位置 = localPosition + 父节点偏移 (4.4, -0.25)
-    -- 新版冬夜背景（素材来自 Unity Asset Store 免费包 Free 4k Parallax Vector Backgrounds / Winter，
-    -- 重新配色拼接成 3840x2160 的整张图）：屏幕可见约 86% 画面高度，带轻微视差（0.06）。
-    Backdrop = { x = 0.0, y = 0.01, w = 16.4, h = 9.225, parallax = 0.06 },
+    -- 冬夜背景 738x415 像素版：世界尺寸 738/45 x 415/45，低分辨率画布上正好 1:1 采样，带轻微视差（0.06）。
+    Backdrop = {
+        x = 0.0, y = 0.01,
+        w = 738 / Settings.PixelPpu, h = 415 / Settings.PixelPpu,
+        parallax = 0.06,
+    },
 }
 
 -- 投掷点：ThrowPoint 相对角色的本地偏移（原场景 (-0.48, 0.08)）
@@ -265,13 +298,14 @@ Settings.Textures = {
 }
 
 -- 角色图集：1472x32，46 帧，每帧 32x32，横排。
--- PPU 22.5 → 单帧世界尺寸 1.4222：像素摄像机 360p（45 px/世界单位）下每帧正好 64 像素 = 2 倍整数放大，
+-- 按 2 倍整数像素绘制：WorldSize = 64/45（= 32 / 22.5），Ppu = 45/2。
+-- 像素摄像机 360p（45 px/世界单位）下每帧正好 64 像素 = 2 倍整数放大，
 -- 540p（67.5 px/世界单位）下 96 像素 = 3 倍，像素块大小均匀不发虚。
 Settings.CharacterSheet = {
     FrameSize = 32,
     FrameCount = 46,
-    Ppu = 22.5,
-    WorldSize = 32 / 22.5,
+    Ppu = Settings.PixelPpu / 2,
+    WorldSize = 64 / Settings.PixelPpu,
     Path = function(id) return "image/character/" .. id:gsub("^%l", string.upper) .. ".png" end,
 }
 

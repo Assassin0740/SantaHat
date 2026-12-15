@@ -19,6 +19,7 @@ Hud.selectedChar = "lazi"
 Hud.time = 0
 Hud.banner = nil       -- { text, t, life, color }
 Hud.pulse = 0
+Hud.difficulty = Settings.Difficulty.Normal
 
 -- ----------------------------------------------------------------------------
 -- 初始化
@@ -36,6 +37,15 @@ function Hud.Init(sim, localPlayer, onStart, onRestart)
     Hud.selectedChar = "lazi"
     Hud.banner = nil
     Hud.time = 0
+    Hud.difficulty = Settings.Difficulty.Normal
+end
+
+--- 单机 AI 难度标签（只影响顶栏左上角的说明文字）
+---@param level integer
+function Hud.SetDifficulty(level)
+    if Settings.Difficulties[level] ~= nil then
+        Hud.difficulty = level
+    end
 end
 
 function Hud.Shutdown()
@@ -150,6 +160,7 @@ local function ReadState()
             timeLeft = Hud.sim.timeLeft,
             blue = Hud.sim.blueScore,
             red = Hud.sim.redScore,
+            winner = Hud.sim.winner,
             suddenDeath = Hud.sim.suddenDeath,
             winnerText = Hud.sim.winnerText,
             rows = rows,
@@ -161,7 +172,7 @@ local function ReadState()
     if n == nil then
         return {
             state = 0, countdown = 0, timeLeft = 0,
-            blue = 0, red = 0, suddenDeath = false, winnerText = "", rows = {},
+            blue = 0, red = 0, winner = 0, suddenDeath = false, winnerText = "", rows = {},
         }
     end
 
@@ -181,6 +192,7 @@ local function ReadState()
         timeLeft = num("TimeLeft", 0),
         blue = num("BlueScore", 0),
         red = num("RedScore", 0),
+        winner = num("Winner", 0),
         suddenDeath = bool("SuddenDeath", false),
         winnerText = str("WinnerText", ""),
         rows = ParseStats(str("Stats", "")),
@@ -241,6 +253,16 @@ function Hud.DrawTopBar(ctx, w, st)
     local cx = w * 0.5
     local bc = Settings.CampColor[1]
     local rc = Settings.CampColor[2]
+
+    -- 单机对局左上角标出当前 AI 难度，方便确认这局在打什么强度
+    if Hud.localPlayer then
+        local d = Settings.Difficulties[Hud.difficulty] or Settings.Difficulties[Settings.Difficulty.Normal]
+        nvgFontSize(ctx, 13)
+        nvgFontFace(ctx, "sans")
+        nvgTextAlign(ctx, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE)
+        nvgFillColor(ctx, nvgRGBA(150, 178, 215, 205))
+        nvgText(ctx, 18, barH * 0.5, "AI 难度：" .. d.name, nil)
+    end
     local br, bg, bb = math.floor(bc[1] * 255), math.floor(bc[2] * 255), math.floor(bc[3] * 255)
     local rr, rg, rb = math.floor(rc[1] * 255), math.floor(rc[2] * 255), math.floor(rc[3] * 255)
 
@@ -381,6 +403,17 @@ function Hud.DrawGameOver(ctx, w, h, st)
     nvgFillColor(ctx, nvgRGBA(255, 255, 255, 230))
     nvgText(ctx, w * 0.5, h * 0.29,
         string.format("%d  :  %d", math.floor(st.blue + 0.5), math.floor(st.red + 0.5)), nil)
+
+    -- 单机：直接告诉玩家自己所在队伍的胜负，减少「我赢了吗」的歧义
+    if Hud.localPlayer then
+        local myCamp = Hud.localPlayer.camp
+        local won = st.winner == myCamp
+        nvgFontSize(ctx, 22)
+        nvgFillColor(ctx, won and nvgRGBA(255, 230, 120, 255)
+            or nvgRGBA(185, 202, 232, 235))
+        nvgText(ctx, w * 0.5, h * 0.335,
+            won and "你所在的队伍获胜！" or "惜败，再来一局！", nil)
+    end
 
     Hud.DrawLeaderboard(ctx, w, h, st.rows or {})
 
