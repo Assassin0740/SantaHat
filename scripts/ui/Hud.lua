@@ -191,6 +191,17 @@ end
 -- 绘制
 -- ----------------------------------------------------------------------------
 
+--- 柔光圆（与 View.lua 里同一套径向渐变做法）
+local function HudGlow(ctx, x, y, radius, r, g, b, a)
+    if a <= 0 or radius <= 0 then return end
+    local paint = nvgRadialGradient(ctx, x, y, 0, radius,
+        nvgRGBA(r, g, b, a), nvgRGBA(r, g, b, 0))
+    nvgBeginPath(ctx)
+    nvgCircle(ctx, x, y, radius)
+    nvgFillPaint(ctx, paint)
+    nvgFill(ctx)
+end
+
 ---@param ctx NVGContextWrapper
 ---@param w integer
 ---@param h integer
@@ -214,42 +225,84 @@ end
 ---@param w integer
 ---@param st table
 function Hud.DrawTopBar(ctx, w, st)
-    local barH = 56
+    local barH = 60
+    -- 顶栏底：上深下浅的渐变 + 底部一条冷色细亮线
     nvgBeginPath(ctx)
     nvgRect(ctx, 0, 0, w, barH)
-    nvgFillColor(ctx, nvgRGBA(16, 24, 40, 150))
+    local grad = nvgLinearGradient(ctx, 0, 0, 0, barH,
+        nvgRGBA(8, 15, 30, 228), nvgRGBA(10, 20, 40, 150))
+    nvgFillPaint(ctx, grad)
+    nvgFill(ctx)
+    nvgBeginPath(ctx)
+    nvgRect(ctx, 0, barH - 1, w, 1)
+    nvgFillColor(ctx, nvgRGBA(150, 200, 255, 46))
     nvgFill(ctx)
 
     local cx = w * 0.5
     local bc = Settings.CampColor[1]
     local rc = Settings.CampColor[2]
+    local br, bg, bb = math.floor(bc[1] * 255), math.floor(bc[2] * 255), math.floor(bc[3] * 255)
+    local rr, rg, rb = math.floor(rc[1] * 255), math.floor(rc[2] * 255), math.floor(rc[3] * 255)
 
-    -- 蓝方分数（Variant 读回来是 Double，必须取整再显示，否则会出现 "6.0"）
+    -- 入库瞬间的高亮（Hud.pulse 0.35 -> 0）
+    local pulse = Util.Clamp01(Hud.pulse / 0.35)
+
+    -- 双方比分胶囊
+    local chipW, chipH = 78, 40
+    local chipY = (barH - chipH) * 0.5
+    local leftX = cx - 74 - chipW
+    local rightX = cx + 74
+
+    nvgBeginPath(ctx)
+    nvgRoundedRect(ctx, leftX, chipY, chipW, chipH, 12)
+    nvgFillColor(ctx, nvgRGBA(br, bg, bb, math.floor(46 + 80 * pulse)))
+    nvgFill(ctx)
+    nvgStrokeWidth(ctx, 1.5)
+    nvgStrokeColor(ctx, nvgRGBA(br, bg, bb, 160))
+    nvgStroke(ctx)
+
+    nvgBeginPath(ctx)
+    nvgRoundedRect(ctx, rightX, chipY, chipW, chipH, 12)
+    nvgFillColor(ctx, nvgRGBA(rr, rg, rb, math.floor(46 + 80 * pulse)))
+    nvgFill(ctx)
+    nvgStrokeWidth(ctx, 1.5)
+    nvgStrokeColor(ctx, nvgRGBA(rr, rg, rb, 160))
+    nvgStroke(ctx)
+
+    -- 蓝方 / 红方分数（Variant 读回来是 Double，必须取整再显示，否则会出现 "6.0"）
     nvgFontSize(ctx, 30)
     nvgFontFace(ctx, "sans")
-    nvgTextAlign(ctx, NVG_ALIGN_RIGHT | NVG_ALIGN_MIDDLE)
-    nvgFillColor(ctx, nvgRGBA(math.floor(bc[1] * 255), math.floor(bc[2] * 255),
-        math.floor(bc[3] * 255), 255))
-    nvgText(ctx, cx - 78, barH * 0.5, tostring(math.floor(st.blue + 0.5)), nil)
+    nvgTextAlign(ctx, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE)
+    nvgFillColor(ctx, nvgRGBA(br, bg, bb, 255))
+    nvgText(ctx, leftX + chipW * 0.5, barH * 0.5 - 1, tostring(math.floor(st.blue + 0.5)), nil)
+    nvgFillColor(ctx, nvgRGBA(rr, rg, rb, 255))
+    nvgText(ctx, rightX + chipW * 0.5, barH * 0.5 - 1, tostring(math.floor(st.red + 0.5)), nil)
 
-    -- 红方分数
-    nvgTextAlign(ctx, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE)
-    nvgFillColor(ctx, nvgRGBA(math.floor(rc[1] * 255), math.floor(rc[2] * 255),
-        math.floor(rc[3] * 255), 255))
-    nvgText(ctx, cx + 78, barH * 0.5, tostring(math.floor(st.red + 0.5)), nil)
-
-    -- 计时
+    -- 计时胶囊
     local secs = math.ceil(st.timeLeft)
     local mm = math.floor(secs / 60)
     local ss = secs % 60
     local text = string.format("%d:%02d", mm, ss)
     if st.suddenDeath then text = "加时 " .. text end
+    local urgent = st.timeLeft <= 10 and st.state == 2
+
+    local timerW = 132
+    nvgBeginPath(ctx)
+    nvgRoundedRect(ctx, cx - timerW * 0.5, chipY, timerW, chipH, chipH * 0.5)
+    nvgFillColor(ctx, nvgRGBA(255, 255, 255, 14))
+    nvgFill(ctx)
+    nvgStrokeWidth(ctx, 1.5)
+    nvgStrokeColor(ctx, urgent and nvgRGBA(255, 110, 110, 200) or nvgRGBA(255, 255, 255, 46))
+    nvgStroke(ctx)
 
     nvgFontSize(ctx, 24)
     nvgTextAlign(ctx, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE)
-    local urgent = st.timeLeft <= 10 and st.state == 2
-    nvgFillColor(ctx, urgent and nvgRGBA(255, 110, 110, 255) or nvgRGBA(255, 255, 255, 255))
-    nvgText(ctx, cx, barH * 0.5, text, nil)
+    if urgent then
+        local u = 0.5 + 0.5 * math.sin(Hud.time * 9)
+        HudGlow(ctx, cx, barH * 0.5, timerW * 0.62, 255, 90, 90, math.floor(36 + 52 * u))
+    end
+    nvgFillColor(ctx, urgent and nvgRGBA(255, 120, 120, 255) or nvgRGBA(255, 255, 255, 255))
+    nvgText(ctx, cx, barH * 0.5 - 1, text, nil)
 end
 
 ---@param ctx NVGContextWrapper
@@ -261,13 +314,21 @@ function Hud.DrawCountdown(ctx, w, h, countdown)
     if n <= 0 then return end
     local frac = countdown - math.floor(countdown)
 
+    local cx, cy = w * 0.5, h * 0.42
     nvgFontSize(ctx, 96 + (1 - frac) * 20)
     nvgFontFace(ctx, "sans")
     nvgTextAlign(ctx, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE)
-    nvgFillColor(ctx, nvgRGBA(0, 0, 0, 120))
-    nvgText(ctx, w * 0.5 + 4, h * 0.42 + 4, tostring(n), nil)
+    -- 数字背后的冷光圆盘
+    HudGlow(ctx, cx, cy, 150, 140, 200, 255, math.floor(60 + 70 * frac))
+    -- 四向描边再叠白字，保证任何背景上都清晰
+    local txt = tostring(n)
+    nvgFillColor(ctx, nvgRGBA(10, 22, 46, 235))
+    nvgText(ctx, cx - 3, cy, txt, nil)
+    nvgText(ctx, cx + 3, cy, txt, nil)
+    nvgText(ctx, cx, cy - 3, txt, nil)
+    nvgText(ctx, cx, cy + 3, txt, nil)
     nvgFillColor(ctx, nvgRGBA(255, 255, 255, 255))
-    nvgText(ctx, w * 0.5, h * 0.42, tostring(n), nil)
+    nvgText(ctx, cx, cy, txt, nil)
 end
 
 ---@param ctx NVGContextWrapper
@@ -277,9 +338,22 @@ function Hud.DrawBanner(ctx, w, h)
     local b = Hud.banner
     local k = b.t / b.life
     local alpha = math.floor(255 * (1 - k * k))
-    nvgFontSize(ctx, 54)
+    local pop = 1 + 0.14 * math.max(0, 1 - b.t * 8)
+    local fs = math.floor(54 * pop)
+    nvgFontSize(ctx, fs)
     nvgFontFace(ctx, "sans")
     nvgTextAlign(ctx, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE)
+    local adv = nvgTextBounds(ctx, 0, 0, b.text, nil)
+    local tw = adv or (#b.text * fs)
+    local pw, ph = tw + 96, fs + 36
+    local px, py = w * 0.5 - pw * 0.5, h * 0.3 - ph * 0.5
+    nvgBeginPath(ctx)
+    nvgRoundedRect(ctx, px, py, pw, ph, ph * 0.5)
+    nvgFillColor(ctx, nvgRGBA(8, 16, 32, math.floor(alpha * 0.55)))
+    nvgFill(ctx)
+    nvgStrokeWidth(ctx, 2)
+    nvgStrokeColor(ctx, nvgRGBA(b.color[1], b.color[2], b.color[3], math.floor(alpha * 0.5)))
+    nvgStroke(ctx)
     nvgFillColor(ctx, nvgRGBA(0, 0, 0, math.floor(alpha * 0.55)))
     nvgText(ctx, w * 0.5 + 3, h * 0.3 + 3, b.text, nil)
     nvgFillColor(ctx, nvgRGBA(b.color[1], b.color[2], b.color[3], alpha))

@@ -486,7 +486,8 @@ function Sim:UpdatePlayer(p, dt)
             p.groundContacts = 0
             p.jumpBuffer = 0
             p.jumpCut = true
-            self:Emit("Jump", { playerId = p.id })
+            local jp = p.node.position2D
+            self:Emit("Jump", { playerId = p.id, x = jp.x, y = jp.y })
         end
 
         -- 可变跳高：上升途中松开跳跃键就把上升速度压低，小跳更跟手
@@ -521,7 +522,7 @@ function Sim:UpdatePlayer(p, dt)
         if World.BaseCampAt(pos.x, pos.y) == p.camp then
             local n = Entities.DropAllHats(self, p)
             p.stats.deposited = p.stats.deposited + n
-            self:Emit("Deposit", { playerId = p.id, dropped = n })
+            self:Emit("Deposit", { playerId = p.id, dropped = n, x = pos.x, y = pos.y })
         end
     end
 

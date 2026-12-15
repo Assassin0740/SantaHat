@@ -29,6 +29,7 @@ SpriteCache.WorldSize = {
     ["image/game/RedBase.png"]       = { 60 / 12, 31 / 12 },
     ["image/game/Background.png"]    = { 192 / 10, 108 / 10 },
     ["image/game/BackGroundBack.png"] = { 1024 / 12, 228 / 12 },
+    ["image/game/BackdropWinter.png"] = { 16.4, 9.225 },
     ["image/game/Left.png"]          = { 42 / 12, 22 / 12 },
     ["image/game/Down.png"]          = { 514 / 12, 8 / 12 },
 }

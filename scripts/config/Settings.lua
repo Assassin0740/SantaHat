@@ -229,7 +229,9 @@ Settings.Level = {
 
     -- 天空背景：BackGroundBack.png 挂在场景里名为 "BackGround" 的节点上（静态，无视差）
     -- 贴图世界尺寸 = 1024/12 x 228/12；节点世界位置 = localPosition + 父节点偏移 (4.4, -0.25)
-    Backdrop = { x = -16.17, y = 0.7724, w = 1024 / 12, h = 228 / 12 },
+    -- 新版冬夜背景（素材来自 Unity Asset Store 免费包 Free 4k Parallax Vector Backgrounds / Winter，
+    -- 重新配色拼接成 3840x2160 的整张图）：屏幕可见约 86% 画面高度，带轻微视差（0.06）。
+    Backdrop = { x = 0.0, y = 0.01, w = 16.4, h = 9.225, parallax = 0.06 },
 }
 
 -- 投掷点：ThrowPoint 相对角色的本地偏移（原场景 (-0.48, 0.08)）
@@ -252,6 +254,7 @@ Settings.Pile = {
 Settings.Textures = {
     Background = "image/game/Background.png",
     BackGroundBack = "image/game/BackGroundBack.png",
+    BackdropWinter = "image/game/BackdropWinter.png",
     BlueBase = "image/game/BlueBase.png",
     RedBase = "image/game/RedBase.png",
     Hat = "image/game/Hat.png",

@@ -350,7 +350,7 @@ function Entities.PickUpHat(sim, p, hat)
 
     table.insert(p.wornHats, hat)
     p.stats.stolen = p.stats.stolen + 1
-    sim:Emit("Pick", { playerId = p.id })
+    sim:Emit("Pick", { playerId = p.id, x = p.node.position2D.x, y = p.node.position2D.y })
 end
 
 --- 把身上的帽子摆到背上（对应 LockAllHatsTransform）
