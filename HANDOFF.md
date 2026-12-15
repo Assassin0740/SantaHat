@@ -46,7 +46,8 @@
 - 两个远端：
   - `origin`：TapTap 制造工程自带仓库 `https://maker.taptap.cn/git/fce1ee39-f6ac-4344-9d68-05ab97c82f16.git`（URL 里带制造平台的临时访问 token，不要外泄）。
   - `github`：`https://github.com/Assassin0740/SantaHat.git`（2026-12-15 新增）。
-- `main` 分支当前跟踪 `github/main`；已把本地全部提交推到 GitHub（远端 `HEAD` 与 `main` 同 commit）。TapTap 的 `origin/main` 仍停留在 `20f5fe1`，需要时执行 `git push origin main`。
+- `main` 当前跟踪 `github/main`；本地全部提交均已推到 `github` 与 `origin` 两个远端（2026-12-15 21:53，两个远端 `main` 同为 `01dd518`）。
+- TapTap 制造端会在远端自动产生同步提交（如 `75dd354 … sync at 2026/12/15 08:32:40`，只补了 `.lua.meta` 文件），遇到 `non-fast-forward` 被拒时先 `git fetch origin`，再把本地提交 `git rebase origin/main` 后推送；rebase 后同步 `github` 需 `git push --force-with-lease github main`。
 - 推送命令：`git push -u github main` / `git push origin main`。本机 HTTPS 凭据走 Git Credential Manager（执行时会有一行 `git-credential-manager.exe ... No such file or directory` 的提示，但凭据已缓存，推送可成功，exit 0）。
 - 约定：可自主本地 commit，**push 前必须用户确认**；不 force push。
 
@@ -64,4 +65,3 @@
 
 1. 结算面板文字未单独截图核对（只在 90s 回归里跑过无报错）。
 2. 真人键鼠实时手感未做 Play 实测（`validate_input.lua` 已注入键鼠验证移动/跳跃/蓄力/松开不接管）。
-3. 尚未推 `origin`（TapTap 制造远端）到最新。
