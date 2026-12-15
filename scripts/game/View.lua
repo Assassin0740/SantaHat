@@ -343,8 +343,9 @@ function View.DrawLevel()
             { scale = p.spriteW / (42 / 12) })
     end
 
-    -- 挡墙：原场景里是没有贴图的隐形碰撞体，这里只画一道很淡的冰棱提示边界
-    for _, wl in ipairs(L.Walls) do
+    -- 地图边界：原工程里挡玩家的只有左右两端这两面墙（贴图隐形），这里画一道很淡的冰棱提示
+    -- 基地内侧的 4 面 HatGate 墙只挡帽子不挡人，按原工程保持不可见
+    for _, wl in ipairs(L.EdgeWalls or {}) do
         local wx = View.ToScreenX(wl.x)
         local wy = View.ToScreenY(wl.y)
         local ww = wl.w * View.ppu

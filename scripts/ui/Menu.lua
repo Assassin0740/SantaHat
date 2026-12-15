@@ -77,7 +77,7 @@ function Menu.Build()
         top = 0, left = 0, right = 0, bottom = 0,
         justifyContent = "center",
         alignItems = "center",
-        backgroundColor = { 10, 16, 28, 190 },
+        backgroundColor = { 10, 16, 28, 130 },
         pointerEvents = "auto",
         children = {
             UI.Panel {

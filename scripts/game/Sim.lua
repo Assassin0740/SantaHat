@@ -291,6 +291,7 @@ function Sim:ResetMatch()
         p.input.moveX = 0
         p.input.jumpHeld = false
         p.input.chargeHeld = false
+        p.carryCap = nil
         Entities.UpdateMoveSpeed(p)
 
         local spawn = Settings.Level.TeamSpawns[p.camp][p.slot]
@@ -539,17 +540,27 @@ function Sim:UpdatePlayers(dt)
     end
 end
 
+--- 范围拾取：每个检测间隔（0.1s）只捡最近的一顶。
+--- 原工程是一口全捡，3v3 下一个人冲进对面基地 0.1s 就能把整摞吸走、瞬间触发清空判负；
+--- 改为逐顶拾取后 5 顶需要 0.5s，防守方和雪球才有反应时间。
 ---@param p table
 function Sim:PickUpInRange(p)
     local px, py = p.node.position2D.x, p.node.position2D.y
     local r = Settings.Carry.PickUpRadius
+    local r2 = r * r
+    local best, bestD = nil, r2
     for _, hat in pairs(Entities.Hats) do
         if Entities.CanPickUpHat(p, hat) then
             local hp = hat.node.position2D
-            if Util.DistSq(px, py, hp.x, hp.y) <= r * r then
-                Entities.PickUpHat(self, p, hat)
+            local d = Util.DistSq(px, py, hp.x, hp.y)
+            if d <= bestD then
+                bestD = d
+                best = hat
             end
         end
+    end
+    if best ~= nil then
+        Entities.PickUpHat(self, p, best)
     end
 end
 
@@ -770,9 +781,15 @@ function Sim:UpdateJumpPads(dt)
             local cy = pad.y + J.DetectOffset.y
             local hw, hh = J.DetectSize.x * 0.5, J.DetectSize.y * 0.5
 
+            local B = Settings.PlayerBody
             for _, p in pairs(Entities.Players) do
                 local pos = p.node.position2D
-                if math.abs(pos.x - cx) <= hw and math.abs(pos.y - cy) <= hh then
+                -- 按碰撞体 AABB 判重叠（与 Unity OverlapBoxAll 查 Player 碰撞体一致）；
+                -- 只拿节点坐标判会漏掉站在跳板上的玩家（节点中心比检测框高一点）
+                local pcx = pos.x + B.OffsetX
+                local pcy = pos.y + B.OffsetY
+                local phw, phh = B.Width * 0.5, B.Height * 0.5
+                if math.abs(pcx - cx) <= hw + phw and math.abs(pcy - cy) <= hh + phh then
                     -- 上升途中不重复弹，避免连弹把人顶飞出屏幕
                     if p.body.linearVelocity.y <= 1.0 then
                         Entities.Launch(p, Entities.LaunchSpeedForHeight(J.LaunchHeight))
@@ -863,9 +880,18 @@ function Sim:CheckWin()
 
     if self.elapsed < Settings.Match.EmptyBaseGrace then return end
 
-    if self.blueScore <= 0 and self.redScore > 0 then
+    -- 清空对手：场上【所有】帽子都躺在己方基地里（含中立帽、对方背在身上的，一顶不剩）。
+    -- 原工程判据只是「对手基地为 0 且自己 >0」，3v3 里开局 8 秒被抢光基地就会直接判负，
+    -- 90 秒的对局 9 秒结束；收紧成真正的「清空」后，胜负主要由 90 秒计时与比分决定。
+    local allBlue, allRed, any = true, true, false
+    for _, hat in pairs(Entities.Hats) do
+        any = true
+        if hat.carried or hat.camp ~= Settings.Camp.Blue then allBlue = false end
+        if hat.carried or hat.camp ~= Settings.Camp.Red then allRed = false end
+    end
+    if any and allRed then
         self:EndGame(Settings.Camp.Red, REASON.CleanSweep)
-    elseif self.redScore <= 0 and self.blueScore > 0 then
+    elseif any and allBlue then
         self:EndGame(Settings.Camp.Blue, REASON.CleanSweep)
     end
 end

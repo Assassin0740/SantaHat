@@ -127,10 +127,29 @@ end
 -- 主循环
 -- ============================================================================
 
+--- 调试/自动化验证用的只读访问器
+---@return table|nil
+function Standalone.GetSim()
+    return sim_
+end
+
+---@return table|nil
+function Standalone.GetLocalPlayer()
+    return localPlayer_
+end
+
+---@return NVGContextWrapper|nil
+function Standalone.GetNvg()
+    return nvg_
+end
+
 ---@param dt number
 function Standalone.Update(dt)
     local g = GetGraphics()
     View.Resize(g:GetWidth(), g:GetHeight())
+
+    -- 只在真正能操作角色（倒计时 / 对局中）时显示虚拟摇杆和按钮
+    Input.SetVisible(sim_.state == Sim.STATE.Playing)
 
     -- 本地输入
     if localPlayer_ ~= nil then

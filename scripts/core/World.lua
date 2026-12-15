@@ -57,8 +57,9 @@ end
 ---@param w number
 ---@param h number
 ---@param category integer
+---@param maskBits? integer 参与碰撞的类别，默认与所有类别碰撞
 ---@return Node
-local function CreateStaticBox(name, x, y, w, h, category)
+local function CreateStaticBox(name, x, y, w, h, category, maskBits)
     local node = World.scene:CreateChild(name, LOCAL)
     node:SetPosition2D(x, y)
 
@@ -70,7 +71,7 @@ local function CreateStaticBox(name, x, y, w, h, category)
     shape.friction = Settings.Physics.GroundFriction
     shape.restitution = 0.0
     shape.categoryBits = category
-    shape.maskBits = 0xFFFF
+    shape.maskBits = maskBits or 0xFFFF
     return node
 end
 
@@ -96,9 +97,15 @@ function World.BuildLevel(withPhysics)
             table.insert(World.platforms, { data = p, node = n })
         end
 
-        -- 基地两侧挡墙
+        -- 基地两侧挡墙：只挡帽子（原工程排除玩家/雪球图层），玩家可自由穿行
         for i, w in ipairs(L.Walls) do
-            local n = CreateStaticBox("Wall" .. i, w.x, w.y, w.w, w.h, G.World)
+            local n = CreateStaticBox("Wall" .. i, w.x, w.y, w.w, w.h, G.HatGate, G.Hat)
+            table.insert(World.walls, { data = w, node = n })
+        end
+
+        -- 地图左右边界墙：实心，挡玩家/雪球/帽子
+        for i, w in ipairs(L.EdgeWalls or {}) do
+            local n = CreateStaticBox("EdgeWall" .. i, w.x, w.y, w.w, w.h, G.World, 0xFFFF)
             table.insert(World.walls, { data = w, node = n })
         end
 
@@ -134,6 +141,9 @@ function World.BuildLevel(withPhysics)
             table.insert(World.platforms, { data = p })
         end
         for _, w in ipairs(L.Walls) do
+            table.insert(World.walls, { data = w })
+        end
+        for _, w in ipairs(L.EdgeWalls or {}) do
             table.insert(World.walls, { data = w })
         end
         for _, b in ipairs(L.Bases) do

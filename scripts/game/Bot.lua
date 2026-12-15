@@ -21,8 +21,13 @@ local STOP_DISTANCE = 0.3
 
 local BALLISTIC_ANGLES = { 30, 38, 45, 55, 65 }
 
--- 防守位只有在这些条件下才会离开基地去抢帽子
-local DEFEND_LEAVE_HATS = 4      -- 己方基地帽子数达到这个值才放心出门
+-- 防守位只有在「己方基地囤够帽子」时才放心出门
+-- 开局每方只有 6 顶：防守位必须留守，否则对面两人冲家 8 秒就能把基地清空
+local DEFEND_LEAVE_HATS = 8
+-- 出门后基地又被搬空到阈值以下就回防（滞回，避免在阈值附近反复横跳）
+local DEFEND_RETURN_HATS = 4
+-- 防守位顺手捡帽子的范围：离门岗多近的散帽值得去捡（不远离基地）
+local COLLECT_RADIUS = 9.0
 
 ---@param p table
 ---@param opts? table { role }
@@ -34,6 +39,7 @@ function Bot.Create(p, opts)
     return {
         player = p,
         role = role,
+        mode = "Defend",   -- 防守位：Defend（留守）/ Sortie（出击）；其他角色不使用
         state = "Steal",
         targetX = 0,
         targetY = 0,
@@ -150,6 +156,28 @@ end
 -- 目标选择
 -- ----------------------------------------------------------------------------
 
+--- 防守位门岗附近值得顺手捡的散帽（中立帽 / 被打掉的帽子）
+--- 只捡离门岗 COLLECT_RADIUS 以内的，不追到敌方半场去
+---@param p table
+---@param postX number
+---@param postY number
+---@return table|nil
+local function FindLooseHatNear(p, postX, postY)
+    local px, py = p.node.position2D.x, p.node.position2D.y
+    local best, bestD = nil, math.huge
+    for _, hat in pairs(Entities.Hats) do
+        if not hat.carried and hat.cooldown <= 0 and hat.camp ~= p.camp then
+            local hx, hy = hat.node.position2D.x, hat.node.position2D.y
+            local dPost = Util.Dist(postX, postY, hx, hy)
+            if dPost <= COLLECT_RADIUS then
+                local d = Util.Dist(px, py, hx, hy)
+                if d < bestD then bestD = d; best = hat end
+            end
+        end
+    end
+    return best
+end
+
 ---@param sim table
 ---@param bot table
 local function ChooseTarget(sim, bot)
@@ -172,7 +200,7 @@ local function ChooseTarget(sim, bot)
         return
     end
 
-    -- 2) 防守位：基地里有敌人先回防；基地帽子够多才出门
+    -- 2) 防守位：基地里有敌人先回防；基地帽子够多才出门；留守时顺手捡门岗附近的散帽
     if bot.role == "Defender" then
         local intruder = FindIntruder(p)
         if intruder then
@@ -187,20 +215,56 @@ local function ChooseTarget(sim, bot)
         end
 
         local mine = CountBaseHats(p.camp)
-        if mine < DEFEND_LEAVE_HATS then
-            -- 守在基地门口，等帽子刷新 / 等队友搬回来
+        local base = World.GetBase(p.camp)
+        local baseX = base and (base.minX + base.maxX) * 0.5 or px
+        local baseY = base and (base.minY + base.maxY) * 0.5 or py
+        local inward = p.camp == Settings.Camp.Blue and 1 or -1
+        local postX = baseX + inward * 2.2
+        local postY = base and (base.minY + 1.0) or py
+
+        -- 防守 / 出击滞回：囤够 8 顶才敢出门，被打回 4 顶以下立刻回防
+        if bot.mode == "Defend" then
+            if mine >= DEFEND_LEAVE_HATS then bot.mode = "Sortie" end
+        elseif mine <= DEFEND_RETURN_HATS then
+            bot.mode = "Defend"
+        end
+
+        if bot.mode == "Defend" then
+            -- 2a) 手里已经捡到帽子：先回库入库
+            if #p.wornHats > 0 and base then
+                bot.state = "Return"
+                bot.targetHatId = 0
+                bot.targetPlayerId = 0
+                bot.targetX = baseX
+                bot.targetY = postY
+                bot.hasTarget = true
+                return
+            end
+
+            -- 2b) 门岗附近有散帽：去捡（捡完回库），不远离基地
+            local hat = FindLooseHatNear(p, postX, postY)
+            if hat then
+                bot.state = "Collect"
+                bot.targetHatId = hat.id
+                bot.targetPlayerId = 0
+                bot.targetX = hat.node.position2D.x
+                bot.targetY = hat.node.position2D.y
+                bot.hasTarget = true
+                return
+            end
+
+            -- 2c) 守在基地门口，等帽子刷新 / 等队友搬回来 / 等敌人上门
             bot.state = "Guard"
             bot.targetHatId = 0
             bot.targetPlayerId = 0
-            local base = World.GetBase(p.camp)
             if base then
-                local inward = p.camp == Settings.Camp.Blue and 1 or -1
-                bot.targetX = (base.minX + base.maxX) * 0.5 + inward * 2.2
-                bot.targetY = base.minY + 1.0
+                bot.targetX = postX
+                bot.targetY = postY
                 bot.hasTarget = true
                 return
             end
         end
+        -- Sortie：基地已经囤够，直接走下面的抢帽子逻辑当进攻手用
     end
 
     -- 3) 找最值得抢的帽子：敌方帽子优先，队友已在追的降权
@@ -379,6 +443,9 @@ function Bot.Update(sim, bot, dt)
         bot.jumpWanted = false
         return
     end
+
+    -- 单趟搬运目标：加时赛只背 1 顶（抢到金帽就往回跑），平时 2 顶
+    p.carryCap = sim.suddenDeath and 1 or 2
 
     bot.targetRefreshTimer = bot.targetRefreshTimer - dt
     if bot.targetRefreshTimer <= 0 then

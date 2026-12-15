@@ -325,7 +325,10 @@ function Entities.CanPickUpHat(p, hat)
     if hat.carried or hat.cooldown > 0 then return false end
     -- 自己阵营的帽子不捡（基地里的、己方掉落的）
     if hat.camp == p.camp then return false end
-    if #p.wornHats >= Settings.Carry.CarrySoftLimit then return false end
+    -- 单趟上限：玩家用软上限（5 顶）；AI 用 bot.carryCap（默认 2 顶，加时赛 1 顶）
+    -- ——对应原工程 AI「背够了就回家」的 carryGoal，避免 AI 把整摞帽子一次吸走
+    local cap = math.min(p.carryCap or Settings.Carry.CarrySoftLimit, Settings.Carry.CarrySoftLimit)
+    if #p.wornHats >= cap then return false end
     return true
 end
 
@@ -376,7 +379,7 @@ local function ReleaseHat(sim, hat, spreadX, upSpeed)
     hat.body.gravityScale = 1.0
     hat.body.fixedRotation = true
     hat.shape.categoryBits = Settings.Group.Hat
-    hat.shape.maskBits = Settings.Group.World + Settings.Group.Hat
+    hat.shape.maskBits = Settings.Group.World + Settings.Group.Hat + Settings.Group.HatGate
     hat.body.linearVelocity = Vector2(Util.Random(-spreadX, spreadX), upSpeed)
     hat.body.awake = true
 end
@@ -486,9 +489,9 @@ function Entities.CreateHat(sim, x, y, camp, opts)
     shape.density = 1.0
     shape.friction = 0.6
     shape.restitution = 0.0
-    -- 帽子不挡人、不挡雪球：靠范围拾取
+    -- 帽子不挡人、不挡雪球：靠范围拾取；会被地图边界和基地内侧挡墙（HatGate）拦住
     shape.categoryBits = G.Hat
-    shape.maskBits = G.World + G.Hat
+    shape.maskBits = G.World + G.Hat + G.HatGate
 
     local hat = {
         id = id,

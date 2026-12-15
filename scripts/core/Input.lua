@@ -75,6 +75,18 @@ function Input.Shutdown()
 end
 
 -- ----------------------------------------------------------------------------
+-- 显隐：选角菜单 / 结算面板期间把虚拟摇杆和按钮藏起来，避免盖在界面上
+-- ----------------------------------------------------------------------------
+
+---@param visible boolean
+function Input.SetVisible(visible)
+    if joystick_ and joystick_.setVisible then joystick_:setVisible(visible) end
+    if jumpButton_ and jumpButton_.setVisible then jumpButton_:setVisible(visible) end
+    if chargeButton_ and chargeButton_.setVisible then chargeButton_:setVisible(visible) end
+    if not visible and aimWheel_ and aimWheel_.setVisible then aimWheel_:setVisible(false) end
+end
+
+-- ----------------------------------------------------------------------------
 -- 读取
 -- ----------------------------------------------------------------------------
 
