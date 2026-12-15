@@ -1,0 +1,67 @@
+# HANDOFF — 《雪帽大作战》TapTap 制造版（SnowHatMaker）
+
+> 面向接手的 AI / 开发者。更新于 2026-12-15。
+> 工程：`D:/Unity Project/SnowHatMaker`（TapTap 制造，UrhoX + Lua 5.4），由 Unity 工程《雪帽大作战》`D:/Unity Project/My project (2)` 移植。
+
+## 1. 目标
+
+单机 **3v3 人机对战**（本地玩家 + 5 个 AI），像素风统一视觉；每次改动后用 `taptap-maker preview validate` 实测回归。
+
+## 2. 现场状态（2026-12-15）
+
+- 已实现：3v3 对战与 AI 协作、冬夜雪景、像素摄像机（640x360 低分辨率 + 最近邻放大）、像素尺寸统一（帽子/基地/角色/背景均为整数倍像素）、单机 AI 难度三档、加时金帽。
+- 验证全部 PASS、0 Lua 错误、engine_errors 0：`validate_solo.lua`（6800 帧 90s 对局）、`validate_menu.lua`、`validate_input.lua`（13 项）、`validate_difficulty.lua`（8 项）、`validate_sudden.lua`（9000 帧加时金帽）、`validate_net.lua`（1200 帧联机链路）。
+- `.project/settings.json` 保持 `multiplayer.enabled = true`；validate 必须带 `--network`（不带会报 `UNSUPPORTED`）。不要为了单机验证把它改成 `false`（确需临时改，改完记得改回 `true`）。
+
+## 3. 工具从哪里下载 / 怎么装的
+
+### TapTap 制造 CLI（`taptap-maker`）
+- 来源：npm 包 `@taptap/maker`（本机版本 **0.0.43**，见 `node_modules/@taptap/maker/package.json`）。
+- 实际可执行入口：`C:/Users/廖中钰/.workbuddy/binaries/node/versions/22.23.4-6/taptap-maker`（WorkBuddy 自带 Node 环境的全局 bin，2026-12-14 22:54 由环境/工程初始化时装好），同目录还有 `taptap-cli`。
+- 如果换机没有：`npm i -g @taptap/maker`，或在 WorkBuddy 里让 TapTap 制造 MCP / 工程初始化脚本重新装；也可按 AGENTS.md 说明用 `npx -y --package @taptap/maker@<版本> taptap-maker ...`。
+- 常用验证命令（`--entry` 写脚本名，**不要**带 `scripts/` 前缀，否则会拼成 `scripts/scripts/...`）：
+  ```bash
+  taptap-maker preview validate --target-dir "D:/Unity Project/SnowHatMaker" \
+    --mode both --network --entry validate_solo.lua \
+    --validate-frames 6800 --validate-timeout 300 --validate-spike-threshold 500 \
+    --screenshot-frame 1500 --json > .tmp/val_solo.json
+  ```
+  带 `--screenshot-frame` 时必须 `--mode both`（`--mode validate` 不截图）。
+- 运行日志：`C:/Users/廖中钰/.taptap-maker/preview/<project-hash>/validation/<uuid>/runtime.log`，游戏内 `print` 以 `{"cursor":N,"text":"...[Script] ..."}` 写入。
+- 截图：验证输出里的 `artifacts` 给 `screenshot.png`；看之前用 `.tmp/png_shrink.py <src> <dst> 1100` 缩小。
+- **缓存坑**：`.maker-preview/source` 是实际跑校验的代码快照。备份/旧代码不能留在里面；要清就先 `mv .maker-preview/source ".tmp/oldsrc/source_$(date +%s)"` 让 prepare 重建（直接批量删会报 `SAFE_DELETE_BULK_CONFIRM_REQUIRED`）。不要直接运行 `UrhoXRuntime.exe`（会报 `Failed to load resource path 'ResCache'`），一律走 CLI。
+
+### Unity CLI（找商店素材用）
+- 安装：`winget install --id Unity.CLI --exact`，本机版本 **1.3.0**，入口 `C:/Users/廖中钰/AppData/Local/Microsoft/WindowsApps/unity`（指向 `UnityTechnologies.UnityCLI_1.3.0.65535_x64`）。
+- 插件：`unity assetlibrary`（Asset Store 搜索/查看/下载）、`unity ai`（AI 资产，本机和账号不支持：NoneSubscription，不可用）。
+- 登录（必须绕开代理，本机代理 `127.0.0.1:53825` 会导致超时）：
+  ```bash
+  UNITY_CLI_INTERNAL_IDENTITY_PROXY_DISABLE=1 unity auth login --insecure-storage --proxy-disable
+  ```
+  账号 Asein Pandragon（aseinpandragon@gmail.com），组织 `18968569808661`。
+- 背景素材获取：Asset Store 免费包 **"Free 4k Parallax Vector Backgrounds / Winter"**（CodeRedCat），`unity assetlibrary search/show/download` 下载后，由 `.tmp/bake_backdrop.py`、`.tmp/make_backdrop_px.py` 拼合改色并压成 `assets/image/game/BackdropWinter.png`（738x415 像素版）。
+
+## 4. 代码怎么上传（Git / push）
+
+- 两个远端：
+  - `origin`：TapTap 制造工程自带仓库 `https://maker.taptap.cn/git/fce1ee39-f6ac-4344-9d68-05ab97c82f16.git`（URL 里带制造平台的临时访问 token，不要外泄）。
+  - `github`：`https://github.com/Assassin0740/SantaHat.git`（2026-12-15 新增）。
+- `main` 分支当前跟踪 `github/main`；已把本地全部提交推到 GitHub（远端 `HEAD` 与 `main` 同 commit）。TapTap 的 `origin/main` 仍停留在 `20f5fe1`，需要时执行 `git push origin main`。
+- 推送命令：`git push -u github main` / `git push origin main`。本机 HTTPS 凭据走 Git Credential Manager（执行时会有一行 `git-credential-manager.exe ... No such file or directory` 的提示，但凭据已缓存，推送可成功，exit 0）。
+- 约定：可自主本地 commit，**push 前必须用户确认**；不 force push。
+
+## 5. 关键文件（均在 `D:/Unity Project/SnowHatMaker/`）
+
+- 入口/渲染：`scripts/network/Standalone.lua`（单机 3v3 宿主 + `Standalone.Render` 像素相机）、`scripts/network/Client.lua`
+- 像素相机：`scripts/game/PixelCamera.lua`（640x360 Texture2D + FILTER_NEAREST，失败回退直画）
+- 视图：`scripts/game/View.lua`（`Draw` 画世界层；`DrawOverlay` 画飘字/「你-AI」/引导线；像素阶梯阵营环与自身金环、像素地面/平台/雪堆/冰棱、像素飘雪）
+- 逻辑：`scripts/game/Sim.lua`、`Entities.lua`（帽子挡墙分层、逐顶拾取、清空判据、加时金帽）、`Bot.lua`（防守位协作、单趟上限 carryCap、三档难度 `Bot.SetDifficulty`、按住跳跃修复）
+- 配置/缓存：`scripts/config/Settings.lua`（`PixelPpu=45`：帽子 32/45 1x、基地 240x124/45 4x、角色 64/45 2x、背景 738x415/45 1x）、`scripts/core/SpriteCache.lua`
+- UI/输入：`scripts/ui/Hud.lua`、`Menu.lua`（难度按钮 + 角色特性文案）、`scripts/core/Input.lua`
+- 验证：`scripts/validate_solo.lua`、`validate_menu.lua`、`validate_input.lua`、`validate_difficulty.lua`、`validate_sudden.lua`、`validate_net.lua`
+
+## 6. 已知遗留
+
+1. 结算面板文字未单独截图核对（只在 90s 回归里跑过无报错）。
+2. 真人键鼠实时手感未做 Play 实测（`validate_input.lua` 已注入键鼠验证移动/跳跃/蓄力/松开不接管）。
+3. 尚未推 `origin`（TapTap 制造远端）到最新。
