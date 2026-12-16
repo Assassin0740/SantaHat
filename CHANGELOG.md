@@ -7,7 +7,8 @@
 - 服务端**匹配队列**（协议 v3，`Shared.CANCEL_MATCH` / `Matchmaking` 广播）：入队后每 0.5 秒向每个在线客户端推送状态（已等待秒数、当前真人数量、超时上限、是否本人入队）；满 6 人或所有在线真人已入队立即开局；**等待满 30 秒（真实时间）由 AI 补满 6 席自动开局**；重复请求（换角色）只更新角色不重置计时；支持取消匹配；停止在线时清理队列。
 - 选角页**匹配中面板**：显示等待秒数/当前真人数量与「取消匹配」；超时自动开局后关闭面板并进入对局。
 - **金币奖励**：每局结算按 参与 10 + 获胜 20 + 每顶入库 3 + 每顶抢帽 1 + 每次命中 1 发放（单局上限 120），写入本地 `Profile` 存档；选角页显示当前金币，结算面板新增一行「本局金币 +N（当前共 M 金币）」，联机结算同样记录金币。
-- **皮肤商店**：新增 4 款换色图集（`Lazi_Ice` 冰霜辣椒 60、`Taozi_Mint` 薄荷桃子 60、`Leizi_Thunder` 紫电雷子 80、`Qiezi_Flame` 赤焰茄子 80），选角页「皮肤商店」面板可用金币购买/装备；只改本地玩家贴图，不改数值、不同步网络；`SpriteCache` 预热皮肤图集，`View` 本地玩家按装备皮肤绘制。
+- **皮肤商店**：新增 4 款像素皮肤图集（`Lazi_Ice` 冰霜辣椒 60、`Taozi_Mint` 薄荷桃子 60、`Leizi_Thunder` 紫电雷子 80、`Qiezi_Flame` 赤焰茄子 80），选角页「皮肤商店」面板可用金币购买/装备；只改本地玩家贴图，不改数值、不同步网络；`SpriteCache` 预热皮肤图集，`View` 本地玩家按装备皮肤绘制。
+- **手绘像素皮肤「冰霜辣椒」**：`assets/image/character/Lazi_Ice.png` 重制为像素层手绘造型（非纯换色）：三峰冰晶王冠（白高光/冰蓝暗面/1px 自动描边）、雪霜杯盖、冰青叶片、杯身雪花徽记、冰晶纽扣、白绒蓝靴；生成器 `assets/generators/gen_skin_lazi_ice.py` 将 46 帧逐帧对齐主体剪影后绘制装饰，保持 1472x32 尺寸与 1px 黑描边像素风，未引入第三方素材（查 GitHub CC0 像素包如 Kenney 18x18/16x16 为不同尺寸、无完整 46 帧侧视动作，不适配）。`validate_skin_shot.lua` 复测 `result: COMPLETED` / `report.result: PASS`、`atlasReady=true`、0 错误，对局截图核对新造型清晰。
 - 联机结算改进：`Hud.SetViewer`/`ParseStats` 公开，结算面板按查看者显示个人胜负与战绩；联机对局隐藏暂停按钮；「再来一局」带原角色自动重新进入匹配队列。
 - 新增验证脚本：`validate_economy.lua`、`validate_matchmaking.lua`、`validate_ui_modes.lua`、`validate_mode_shot.lua`、`validate_skin_shot.lua`、`validate_result_shot.lua`、`validate_net_match.lua`。
 
