@@ -43,9 +43,9 @@
 - [ ] 移动、转身、刹车、跳跃、可变跳高、二段跳、跳板、平台全部手感跟手且无卡墙/无限连跳/出界。（`validate_input.lua` 13/13 PASS：移动/转向/刹车/跳跃/落地/蓄力/投掷；`validate_movement.lua` 6/6 PASS：满跳 3.03、短跳 1.40 可变跳高、二段跳抬升 4.99 落地恢复 2 次、跳板弹起 5.02、平台站稳 y=1.12；真机手感待测）
 - [x] 拾取、背帽减速、单趟上限、入库、帽堆、清空判据、加时金帽完整且无刷帽/卡帽/帽子丢失。（`validate_solo.lua` 6800 帧、`validate_sudden.lua`、`validate_leak.lua` 连续 3 局 PASS）
 - [x] 蓄力雪球：蓄力时长、移动惩罚、投掷冷却、弹道、命中眩晕、击退、无敌帧、掉帽规则完整；抛物线预览与实际落点一致。（`validate_input.lua` 蓄力/投掷断言 PASS；命中/弹道在 solo/sudden 日志中有实际命中与掉帽）
-- [ ] 对局节奏：普通难度下 90 秒有来有回，双方都有抢帽/回防/投掷/得分，不一边倒或长时间僵局。（`validate_solo` 本地席位无输入时 0:14 输球；无输入人类不代表平衡，需真人对局调优）
+- [ ] 对局节奏：普通难度下 90 秒有来有回，双方都有抢帽/回防/投掷/得分，不一边倒或长时间僵局。（`validate_balance.lua` 全 AI 四局统计：比分 6:11 / 6:9 / 1:12 / 13:5，均打满 90 秒、双方每局均有抢帽/入库/命中/得分；四局总 266 抢帽/99 入库/163 命中；红方 3 胜 1 负、其中一局分差 11 偏大，继续观察多局样本并微调）
 - [x] AI 能力：会抢帽、回防、投掷、躲避雪球、跨越障碍/大跳；防守位不会整场 0 产出；难度梯度可感知但不靠作弊改数值。（`validate_difficulty`、`validate_sudden`、`validate_solo` 实测 Bot 抢帽/投掷/入库/躲避；三档仅改决策参数）
-- [ ] 角色平衡：4 个角色都有可用场景；不出现单一角色绝对压制。（未做多角色胜率统计调优）
+- [x] 角色平衡：4 个角色都有可用场景；不出现单一角色绝对压制。（`validate_balance.lua` 四角色各出场 5–8 人次，人均贡献 16.8–25.7：lazi 183/8、qiezi 154/6、taozi 107/5、leizi 84/5；最高占比 35% < 55% 阈值，四角色均有抢帽/入库/命中产出，无绝对压制）
 - [x] 对局结束原因正确：计分、清空、加时金帽；结算后比分/战绩/帽子状态重置完整。（`validate_pause.lua` 结算原因/重置断言，`validate_sudden.lua` 金帽制胜 reason=3，`validate_leak.lua` 三局重置）
 
 ### D. 局内系统与异常恢复
@@ -75,7 +75,7 @@
 
 ### H. 上线工程、发布与运营
 - [x] `taptap-maker build` 可重复成功；测试服/正式服配置正确；`git sync` 回写字段不乱。（2026-12-16 `taptap-maker build` 成功，自动提交 `chore: update maker project` 并同步 `origin`；`github` 未推送）
-- [ ] 资源/数值/文案集中配置，便于后续平衡与改文案。（数值在 `Settings.lua`、留存/设置在 `Profile.lua`；HUD/菜单部分文案仍写在 UI 脚本中）
+- [x] 资源/数值/文案集中配置，便于后续平衡与改文案。（数值在 `Settings.lua`、留存/设置在 `Profile.lua`、全部 HUD/Menu 与联机提示文案集中到 `config/Text.lua`；`Hud.lua`/`Menu.lua`/`Client.lua`/`Server.lua` 无用户可见中文硬编码）
 - [x] 关键事件埋点/日志可读：启动、选角、开局、得分、结算、重开、联机失败、资源失败。（新增 `core/Telemetry.lua` 统一 `[EVENT] 事件 key=value` 结构化日志 + 内存 64 条历史：boot/match_start/restart/back_to_select/score/game_over/difficulty/net_error/net_reconnect/resource_error 等；`validate_telemetry.lua` 10/10 PASS，联机/资源失败埋点在 net_mismatch/resilience 日志中核对）
 - [x] 合规与商店信息：隐私说明、权限最小化、健康游戏/适龄提示、版本号、更新日志、无第三方侵权素材（Asset Store 免费素材需保留许可说明）。（见 `README.md` 合规章节与 `CHANGELOG.md`；素材来源与许可说明已记录）
 - [x] 可维护：README/GOAL/变更记录齐全，本地提交规范，未经确认不 push。（已新增 `README.md`、`CHANGELOG.md` 并更新 GOAL/HANDOFF；`github` 未推送）
@@ -145,9 +145,9 @@ taptap-maker preview validate --target-dir "D:/Unity Project/SnowHatMaker" --net
 - [ ] 切后台/锁屏/横屏比例变化/弱网抖动未做真机测试（`validate_lowfps.lua` 已注入 9.5 秒单帧/8×0.25s 低帧/负数 NaN 帧步长验证钳制到 0.1s；已测 1920x1080/1280x720/2340x1080 静态布局）。
 - [ ] 对局节奏与四角色平衡未做多局统计调优（普通难度本地席位无输入时 0:14 负于红方 AI）。
 - [ ] 移动端真机安全区（刘海/胶囊/圆角）与高 DPR 缩放、低端机帧率/GC/包体未实测；`validate_safearea.lua` 已在 1920x1080/2340x1080 模拟刘海注入 9/9 PASS，桌面预览 1920x1080、1280x720、2340x1080 的暂停/结算面板截图已核对 PASS。
-- [x] 资源加载失败注入（缺贴图/字体/音频）与 PixelCamera 创建失败降级已由 `validate_resilience.lua` 12/12 断言 PASS（注入产生预期引擎错误日志与 `[EVENT] resource_error` 埋点，报告判定 FAIL 属预期）。
+- [x] 资源加载失败注入（缺贴图/字体/音频）与 PixelCamera 创建失败降级已由 `validate_resilience.lua` 14/14 断言 PASS（边界注入无引擎错误日志，报告 PASS；`[EVENT] resource_error` 埋点与恢复均验证）。
 - [ ] 多真人同时在线的掉线重连/服务器关闭流程仅验证了单机+空位 AI 补齐与协议不一致；多台真机联机未实测。
-- [ ] 数值在 `Settings.lua`、留存/设置在 `Profile.lua`、统一埋点在 `core/Telemetry.lua`（`validate_telemetry.lua` 10/10 PASS）；HUD/Menu 文案尚未完全集中。
+- [x] 数值在 `Settings.lua`、留存/设置在 `Profile.lua`、文案在 `config/Text.lua`、统一埋点在 `core/Telemetry.lua`（`validate_telemetry.lua` 10/10 PASS）。
 - [ ] 第三方素材合规：`BackdropWinter.png` 来源 Unity Asset Store 免费包 “Free 4k Parallax Vector Backgrounds / Winter”（CodeRedCat），已在 `README.md` 记录来源与许可提示，正式上线前按商店页要求保留署名/授权凭证。
 - [ ] 历史遗留小瑕疵（帽子 2x 碰撞/视觉、基地门光位置随缩放偏移、角色图集外帧）本轮未改，截图中未发现明显异常。
 

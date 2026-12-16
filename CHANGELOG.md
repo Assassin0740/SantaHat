@@ -42,5 +42,12 @@
 - 构建后联机实测：`taptap-maker build` 成功（remote_build）；`validate_net.lua` PASS（`[EVENT] boot/net_connected/match_request/match_start`）；`validate_net_mismatch.lua` 3/3 PASS（`[EVENT] net_error reason=version_mismatch`）。
 - 回归：`validate_difficulty.lua` 8/8 PASS；`validate_sudden.lua` PASS（金帽制胜 reason=3）；`validate_leak.lua` 3 局 9/9 PASS（memKB 6080→6095→6105，帽子 23/23/23、玩家 6/6/6、事件队列 0）。
 
+### 文案集中 / 容错清理 / 平衡统计（后续补充）
+- 新增 `scripts/config/Text.lua`：HUD/Menu 全部用户文案与联机提示集中配置；`Hud/Menu/Client/Server` 已去除用户可见中文硬编码。
+- 新增 `Util.CreateFont` 统一字体加载容错（失败/抛错记录 `resource_error` 并继续运行），单机与客户端接入。
+- `validate_resilience.lua` 改为边界注入（fake resource cache / nvgCreateImage / nvgCreateFont / Texture2D / nvgCreateVideo），14/14 断言 PASS 且报告 `result: PASS`、0 引擎错误。
+- 新增 `validate_balance.lua`：本地席位交给 AI，四角色各打一局普通难度全 AI 对局；四局比分 6:11、6:9、1:12、13:5，均双方得分；四角色人均贡献 16.8–25.7，最高占比 35%，4/4 PASS。
+- 回归：`validate_help`、`validate_result` 3/3、`validate_pauseshot` 3/3、`validate_menu` 均 PASS；重新 build 后 `validate_net` PASS、`validate_net_mismatch` 3/3 PASS（期望文案未变）。
+
 ### 已知未完成
 - 真机手机触控/安全区、低端机性能与内存长时测量、多台真机联机掉线重连实测尚未执行。

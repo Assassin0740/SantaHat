@@ -24,7 +24,9 @@
   - `validate_safearea.lua`（9/9：1920x1080 与 2340x1080 下模拟刘海注入，Menu/Hud 让位与异常钳制）
   - `validate_lowfps.lua`（10/10：9.5 秒单帧只推进 0.1s、8×0.25s 低帧只推进 0.8s、负数/NaN 帧 0 推进）
   - `validate_telemetry.lua`（10/10：boot/match_start/score/game_over/restart/back_to_select 埋点与历史上限）
-  - `validate_resilience.lua`（12/12 断言 PASS：缺失贴图/字体/音效、PixelCamera 纹理与 video 创建失败回退；注入产生预期 `resource_errors=1 engine_errors=3`）
+  - `validate_resilience.lua`（14/14 断言 PASS 且报告 PASS：边界注入缺失贴图/创建失败/字体失败/未知音效、PixelCamera 纹理与 video 失败回退，0 引擎错误）
+  - `validate_balance.lua`（4/4 PASS：全 AI 四局 6:11、6:9、1:12、13:5，四角色人均贡献 16.8–25.7、最高占比 35%）
+  - 文案集中：`scripts/config/Text.lua` 已接管 HUD/Menu 全部用户文案与联机提示；`Util.CreateFont` 统一字体容错
   - 构建后联机：`validate_net.lua` PASS、`validate_net_mismatch.lua` 3/3 PASS（`[EVENT] net_error reason=version_mismatch`）
   - `validate_difficulty.lua` 8/8 PASS、`validate_sudden.lua` PASS、`validate_leak.lua` 9/9 PASS（3 局 memKB 6080→6095→6105）
   - `validate_pauseshot.lua` 改为进入对局后再暂停（避免 splash 阶段冻结场景）；暂停/说明/结算/暂停面板回归均 PASS
@@ -78,13 +80,13 @@
 - 逻辑：`scripts/game/Sim.lua`、`Entities.lua`（帽子挡墙分层、逐顶拾取、清空判据、加时金帽）、`Bot.lua`（防守位协作、单趟上限 carryCap、三档难度 `Bot.SetDifficulty`、按住跳跃修复）
 - 配置/缓存：`scripts/config/Settings.lua`（`PixelPpu=45`：帽子 32/45 1x、基地 240x124/45 4x、角色 64/45 2x、背景 738x415/45 1x）、`scripts/core/SpriteCache.lua`
 - UI/输入：`scripts/ui/Hud.lua`、`Menu.lua`（难度按钮 + 角色特性文案）、`scripts/core/Input.lua`
-- 验证：`scripts/validate_solo.lua`、`validate_menu.lua`、`validate_input.lua`、`validate_difficulty.lua`、`validate_sudden.lua`、`validate_net.lua`、`validate_pause.lua`、`validate_help.lua`、`validate_pauseshot.lua`、`validate_result.lua`、`validate_net_mismatch.lua`、`validate_leak.lua`、`validate_movement.lua`、`validate_safearea.lua`、`validate_lowfps.lua`、`validate_resilience.lua`、`validate_telemetry.lua`
+- 验证：`scripts/validate_solo.lua`、`validate_menu.lua`、`validate_input.lua`、`validate_difficulty.lua`、`validate_sudden.lua`、`validate_net.lua`、`validate_pause.lua`、`validate_help.lua`、`validate_pauseshot.lua`、`validate_result.lua`、`validate_net_mismatch.lua`、`validate_leak.lua`、`validate_movement.lua`、`validate_safearea.lua`、`validate_lowfps.lua`、`validate_resilience.lua`、`validate_telemetry.lua`、`validate_balance.lua`
 
 ## 6. 已知遗留（2026-12-16）
 
 1. 真机键鼠/触屏手感、切后台/锁屏/旋转/低帧率、低端机帧率与包体未实测；安全区已用模拟刘海注入验证（`validate_safearea.lua`），真机刘海/胶囊与高 DPR 缩放仍待实测。
 2. 多台真机同时在线/掉线重连/服务器关闭只做了单机空位 AI 与协议不一致兜底验证，未做多端真机联调。
 3. 对局节奏与四角色平衡未做多局统计调优（`validate_leak` 三局本地空闲席位均负于红方 AI）。
-4. 资源加载失败注入（缺贴图/字体/音频）降级路径未测试；统一埋点层与文案全量集中尚未做。
+4. 全 AI 四局样本显示红方 3:1 领先且一局分差 11，继续积累多局样本并微调 AI 协作/平衡（当前无单一角色压制）。
 5. 第三方素材 `BackdropWinter.png` 来源见 `README.md`，正式发布前按 Unity Asset Store EULA 保留署名/授权凭证。
 6. 本轮改动已在本地提交并同步 `origin`（构建自动提交）；`github` 远端尚未推送，推送前需用户确认。
