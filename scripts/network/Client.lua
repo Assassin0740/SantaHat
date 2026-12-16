@@ -5,6 +5,7 @@
 
 local Settings = require("config.Settings")
 local Util = require("core.Util")
+local Profile = require("core.Profile")
 local World = require("core.World")
 local View = require("game.View")
 local PixelCamera = require("game.PixelCamera")
@@ -25,6 +26,10 @@ local myPlayerId_ = 0
 local myCamp_ = 0
 local matchNode_ = nil
 local lastState_ = -1
+local everConnected_ = false
+local offlineTime_ = 0
+local offlineShown_ = false
+local OFFLINE_POPUP_AFTER = 8.0
 
 -- ============================================================================
 -- VariantMap 容错读取（既兼容 VariantMap，也兼容普通 table）
@@ -77,12 +82,35 @@ function Client.Start()
 
     View.Init(nvg_, scene_)
     Sfx.Init(scene_)
+
+    local prof = Profile.Get()
+    Sfx.SetVolume(prof.volume / 100)
+    Sfx.SetMuted(prof.muted)
+    everConnected_ = false
+    offlineTime_ = 0
+    offlineShown_ = false
+
     Hud.Init(nil, nil, nil, nil)
     Menu.Init(function(charId)
         Client.StartMatch(charId)
     end, function()
         Client.RequestRestart()
-    end)
+    end, nil, nil, {
+        initialVolume = prof.volume,
+        initialMuted = prof.muted,
+        showHelp = not prof.tutorialSeen,
+        onVolume = function(v)
+            Sfx.SetVolume(v / 100)
+            Profile.SetVolume(v)
+        end,
+        onToggleMute = function(muted)
+            Sfx.SetMuted(muted)
+            Profile.SetMuted(muted)
+        end,
+        onHelpClosed = function()
+            Profile.SetTutorialSeen(true)
+        end,
+    })
     Input.Init()
 
     Shared.RegisterClientEvents()
@@ -139,6 +167,8 @@ function Client.StartMatch(charId)
     if conn == nil then return end
     local vm = VariantMap()
     vm["CharId"] = Variant(charId)
+    vm["Protocol"] = Variant(Shared.PROTOCOL)
+    vm["Version"] = Variant(Shared.VERSION)
     conn:SendRemoteEvent(Shared.EVENTS.START_MATCH, true, vm)
 end
 
@@ -182,6 +212,16 @@ function Client.HandleMatchEvent(eventType, eventData)
     elseif name == "MatchReset" then
         Hud.OnMatchReset()
         Menu.SetState(0)
+    elseif name == "VersionMismatch" then
+        Hud.SetNotice(nil)
+        offlineShown_ = true
+        Menu.ShowOffline(MapStr(eventData, "Message", "客户端与服务器版本不一致，请刷新页面或更新游戏后重试。"))
+    elseif name == "PlayerOffline" then
+        Hud.ShowBanner("有玩家掉线，暂由 AI 接管", 1.8, { 255, 205, 120 })
+    elseif name == "PlayerOnline" then
+        Hud.ShowBanner("玩家已重新连接", 1.5, { 140, 230, 170 })
+    elseif name == "PlayerLeft" then
+        Hud.ShowBanner("玩家离开，已由 AI 接管", 1.6, { 255, 190, 130 })
     end
 end
 
@@ -208,6 +248,28 @@ function Client.Update(dt)
 
     local conn = network:GetServerConnection()
     local myNode = FindMyNode()
+
+    -- 连接状态：断线先提示等待重连，超时后弹出退出面板
+    if conn ~= nil then
+        everConnected_ = true
+        if offlineTime_ > 0 then
+            offlineTime_ = 0
+            if offlineShown_ then
+                offlineShown_ = false
+                Menu.HideOffline()
+            end
+            Hud.SetNotice(nil)
+        end
+    elseif everConnected_ and not offlineShown_ then
+        offlineTime_ = offlineTime_ + dt
+        if offlineTime_ >= OFFLINE_POPUP_AFTER then
+            offlineShown_ = true
+            Hud.SetNotice(nil)
+            Menu.ShowOffline("连接服务器超时，已断开连接。")
+        else
+            Hud.SetNotice(string.format("与服务器断开连接，正在等待重连…（%.0f 秒）", offlineTime_))
+        end
+    end
 
     -- 上报输入
     if conn ~= nil then

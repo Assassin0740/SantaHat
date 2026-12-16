@@ -5,6 +5,7 @@
 
 local Settings = require("config.Settings")
 local Util = require("core.Util")
+local Profile = require("core.Profile")
 local World = require("core.World")
 local Entities = require("game.Entities")
 local Sim = require("game.Sim")
@@ -26,6 +27,7 @@ local scene_ = nil
 local nvg_ = nil
 local localPlayer_ = nil
 local difficulty_ = Settings.Difficulty.Normal
+local paused_ = false
 
 -- ============================================================================
 -- 启动
@@ -57,6 +59,12 @@ function Standalone.Start()
     View.Init(nvg_, scene_)
     View.localPlayerId = localPlayer_.id
     Sfx.Init(scene_)
+
+    local prof = Profile.Get()
+    Sfx.SetVolume(prof.volume / 100)
+    Sfx.SetMuted(prof.muted)
+    paused_ = false
+
     Hud.Init(sim_, localPlayer_, function(charId)
         Standalone.StartMatch(charId)
     end, function()
@@ -69,8 +77,27 @@ function Standalone.Start()
         Standalone.Restart()
     end, function(level)
         Standalone.SetDifficulty(level)
-    end, difficulty_)
+    end, difficulty_, {
+        initialVolume = prof.volume,
+        initialMuted = prof.muted,
+        showHelp = not prof.tutorialSeen,
+        onPause = function() Standalone.SetPaused(true) end,
+        onResume = function() Standalone.SetPaused(false) end,
+        onQuitToSelect = function() Standalone.BackToSelect() end,
+        onVolume = function(v)
+            Sfx.SetVolume(v / 100)
+            Profile.SetVolume(v)
+        end,
+        onToggleMute = function(muted)
+            Sfx.SetMuted(muted)
+            Profile.SetMuted(muted)
+        end,
+        onHelpClosed = function()
+            Profile.SetTutorialSeen(true)
+        end,
+    })
     Menu.SetState(sim_.state)
+    Menu.SetPaused(false)
     Input.Init()
 
     SubscribeToEvent("Update", function(_, eventData)
@@ -83,7 +110,16 @@ function Standalone.Start()
     print("[Standalone] 雪帽大作战（单机 3v3）已启动")
 end
 
+--- 暂停时同时冻结场景更新（PhysicsWorld2D 由场景驱动，否则角色会凭残余速度继续滑行）
+local function ApplyScenePaused(paused)
+    if scene_ ~= nil and scene_.SetUpdateEnabled ~= nil then
+        pcall(function() scene_:SetUpdateEnabled(not paused) end)
+    end
+end
+
 function Standalone.Stop()
+    paused_ = false
+    ApplyScenePaused(false)
     Input.Shutdown()
     Menu.Shutdown()
     Hud.Shutdown()
@@ -113,14 +149,56 @@ function Standalone.StartMatch(charId)
     end
     sim_:StartMatch(assignments)
     Hud.OnMatchStart()
+    Hud.SetRecord(nil)
     Menu.SetState(sim_.state)
+    Menu.SetPaused(false)
 end
 
 function Standalone.Restart()
     if sim_.state ~= Sim.STATE.GameOver then return end
+    paused_ = false
+    ApplyScenePaused(false)
     sim_:ResetMatch()
     Hud.OnMatchReset()
+    Hud.SetRecord(nil)
     Menu.SetState(sim_.state)
+    Menu.SetPaused(false)
+end
+
+--- 返回选角（暂停中或结算后都可调用；不解散 6 个席位）
+function Standalone.BackToSelect()
+    if sim_.state == Sim.STATE.Selecting then return end
+    paused_ = false
+    ApplyScenePaused(false)
+    sim_:ResetMatch()
+    Hud.OnMatchReset()
+    Hud.SetRecord(nil)
+    Menu.SetState(sim_.state)
+    Menu.SetPaused(false)
+end
+
+--- 暂停/继续：冻结模拟与输入，不丢局；只在倒计时/对局中生效
+---@param paused boolean
+function Standalone.SetPaused(paused)
+    local want = paused == true
+    if want and sim_.state ~= Sim.STATE.Countdown and sim_.state ~= Sim.STATE.Playing then
+        want = false
+    end
+    if paused_ == want then
+        Menu.SetPaused(paused_)
+        return
+    end
+    paused_ = want
+    ApplyScenePaused(paused_)
+    Menu.SetPaused(paused_)
+    if paused_ then
+        Input.SetVisible(false)
+    end
+end
+
+---@return boolean
+function Standalone.IsPaused()
+    return paused_
 end
 
 --- 切换单机 AI 难度（Settings.Difficulty.Easy/Normal/Hard）
@@ -141,6 +219,9 @@ end
 ---@param winner integer
 function Standalone.ForceEnd(winner)
     if sim_ == nil then return end
+    paused_ = false
+    ApplyScenePaused(false)
+    Menu.SetPaused(false)
     sim_:EndGame(winner or Settings.Camp.Blue, 1)
     Menu.SetState(sim_.state)
 end
@@ -170,6 +251,23 @@ function Standalone.Update(dt)
     local g = GetGraphics()
     View.Resize(g:GetWidth(), g:GetHeight())
 
+    -- 暂停：P / Esc 切换；暂停期间冻结模拟与输入，只保留 UI 交互
+    if (sim_.state == Sim.STATE.Countdown or sim_.state == Sim.STATE.Playing)
+        and (input:GetKeyPress(KEY_ESCAPE) or input:GetKeyPress(KEY_P)) then
+        Standalone.SetPaused(not paused_)
+    end
+    if paused_ and sim_.state ~= Sim.STATE.Countdown and sim_.state ~= Sim.STATE.Playing then
+        Standalone.SetPaused(false)
+    end
+    if paused_ then
+        Input.SetVisible(false)
+        Hud.Update(dt)  -- 只推进横幅/闪烁时间；不推进 sim
+        if Standalone.onTick ~= nil then
+            Standalone.onTick(dt)
+        end
+        return
+    end
+
     -- 只在真正能操作角色（倒计时 / 对局中）时显示虚拟摇杆和按钮
     Input.SetVisible(sim_.state == Sim.STATE.Playing)
 
@@ -197,6 +295,15 @@ function Standalone.Update(dt)
         Hud.OnEvent(ev)
         Sfx.OnEvent(ev)
         if ev.event == "GameOver" then
+            if localPlayer_ ~= nil and localPlayer_.stats ~= nil then
+                local won = ev.winner == localPlayer_.camp
+                local rec = Profile.RecordMatch({
+                    won = won,
+                    deposited = localPlayer_.stats.deposited or 0,
+                    charId = localPlayer_.charId,
+                })
+                Hud.SetRecord(rec)
+            end
             Menu.SetState(sim_.state)
         end
     end

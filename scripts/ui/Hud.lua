@@ -20,6 +20,8 @@ Hud.time = 0
 Hud.banner = nil       -- { text, t, life, color }
 Hud.pulse = 0
 Hud.difficulty = Settings.Difficulty.Normal
+Hud.record = nil       -- 本局结算后由宿主写入的生涯快照
+Hud.notice = nil       -- 持续提示（如联机断开等待重连）
 
 -- ----------------------------------------------------------------------------
 -- 初始化
@@ -38,6 +40,18 @@ function Hud.Init(sim, localPlayer, onStart, onRestart)
     Hud.banner = nil
     Hud.time = 0
     Hud.difficulty = Settings.Difficulty.Normal
+    Hud.record = nil
+    Hud.notice = nil
+end
+
+---@param rec table|nil
+function Hud.SetRecord(rec)
+    Hud.record = rec
+end
+
+---@param text string|nil
+function Hud.SetNotice(text)
+    Hud.notice = text
 end
 
 --- 单机 AI 难度标签（只影响顶栏左上角的说明文字）
@@ -52,6 +66,8 @@ function Hud.Shutdown()
     Hud.sim = nil
     Hud.localPlayer = nil
     Hud.matchNode = nil
+    Hud.record = nil
+    Hud.notice = nil
 end
 
 --- 联机客户端：指定从哪个节点读对局状态
@@ -158,9 +174,11 @@ local function ReadState()
             state = Hud.sim.state,
             countdown = Hud.sim.countdown,
             timeLeft = Hud.sim.timeLeft,
+            elapsed = Hud.sim.elapsed or 0,
             blue = Hud.sim.blueScore,
             red = Hud.sim.redScore,
             winner = Hud.sim.winner,
+            reason = Hud.sim.reason or 0,
             suddenDeath = Hud.sim.suddenDeath,
             winnerText = Hud.sim.winnerText,
             rows = rows,
@@ -171,8 +189,9 @@ local function ReadState()
     local n = Hud.matchNode
     if n == nil then
         return {
-            state = 0, countdown = 0, timeLeft = 0,
-            blue = 0, red = 0, winner = 0, suddenDeath = false, winnerText = "", rows = {},
+            state = 0, countdown = 0, timeLeft = 0, elapsed = 0,
+            blue = 0, red = 0, winner = 0, reason = 0, suddenDeath = false,
+            winnerText = "", rows = {},
         }
     end
 
@@ -190,9 +209,11 @@ local function ReadState()
         state = num("State", 0),
         countdown = num("Countdown", 0),
         timeLeft = num("TimeLeft", 0),
+        elapsed = 0,
         blue = num("BlueScore", 0),
         red = num("RedScore", 0),
         winner = num("Winner", 0),
+        reason = num("Reason", 0),
         suddenDeath = bool("SuddenDeath", false),
         winnerText = str("WinnerText", ""),
         rows = ParseStats(str("Stats", "")),
@@ -226,11 +247,70 @@ function Hud.Draw(ctx, w, h)
         Hud.DrawCountdown(ctx, w, h, st.countdown)
     elseif st.state == 3 then
         Hud.DrawGameOver(ctx, w, h, st)
+    elseif st.state == 2 and st.elapsed < 9 then
+        Hud.DrawIntroHint(ctx, w, h, st.elapsed)
     end
 
     if Hud.banner then
         Hud.DrawBanner(ctx, w, h)
     end
+
+    if Hud.notice and Hud.notice ~= "" then
+        Hud.DrawNotice(ctx, w, h)
+    end
+end
+
+--- 开局前几秒的目标提示（10 秒内看懂目标）
+---@param ctx NVGContextWrapper
+---@param w integer
+---@param h integer
+---@param elapsed number
+function Hud.DrawIntroHint(ctx, w, h, elapsed)
+    local alpha = 1
+    if elapsed < 0.6 then alpha = elapsed / 0.6 end
+    if elapsed > 7.5 then alpha = math.max(0, 1 - (elapsed - 7.5) / 1.5) end
+    if alpha <= 0.01 then return end
+    local text = "抢对面的帽子 → 背回己方基地入库 → 90 秒帽子多者胜"
+    local fs = 16
+    nvgFontFace(ctx, "sans")
+    nvgFontSize(ctx, fs)
+    nvgTextAlign(ctx, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE)
+    local bounds = nvgTextBounds(ctx, 0, 0, text, nil) or (#text * fs)
+    local pw, ph = bounds + 36, 34
+    local cx, cy = w * 0.5, 92
+    nvgBeginPath(ctx)
+    nvgRoundedRect(ctx, cx - pw * 0.5, cy - ph * 0.5, pw, ph, ph * 0.5)
+    nvgFillColor(ctx, nvgRGBA(8, 16, 32, math.floor(170 * alpha)))
+    nvgFill(ctx)
+    nvgStrokeWidth(ctx, 1.5)
+    nvgStrokeColor(ctx, nvgRGBA(150, 200, 255, math.floor(80 * alpha)))
+    nvgStroke(ctx)
+    nvgFillColor(ctx, nvgRGBA(235, 243, 255, math.floor(240 * alpha)))
+    nvgText(ctx, cx, cy - 1, text, nil)
+end
+
+--- 持续提示（联机断线等待重连等）
+---@param ctx NVGContextWrapper
+---@param w integer
+---@param h integer
+function Hud.DrawNotice(ctx, w, h)
+    local text = Hud.notice
+    local fs = 16
+    nvgFontFace(ctx, "sans")
+    nvgFontSize(ctx, fs)
+    nvgTextAlign(ctx, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE)
+    local bounds = nvgTextBounds(ctx, 0, 0, text, nil) or (#text * fs)
+    local pw, ph = bounds + 40, 36
+    local cx, cy = w * 0.5, h - 110
+    nvgBeginPath(ctx)
+    nvgRoundedRect(ctx, cx - pw * 0.5, cy - ph * 0.5, pw, ph, 10)
+    nvgFillColor(ctx, nvgRGBA(60, 18, 22, 225))
+    nvgFill(ctx)
+    nvgStrokeWidth(ctx, 1.5)
+    nvgStrokeColor(ctx, nvgRGBA(255, 140, 140, 190))
+    nvgStroke(ctx)
+    nvgFillColor(ctx, nvgRGBA(255, 230, 230, 245))
+    nvgText(ctx, cx, cy - 1, text, nil)
 end
 
 ---@param ctx NVGContextWrapper
@@ -405,6 +485,14 @@ function Hud.DrawGameOver(ctx, w, h, st)
         string.format("%d  :  %d", math.floor(st.blue + 0.5), math.floor(st.red + 0.5)), nil)
 
     -- 单机：直接告诉玩家自己所在队伍的胜负，减少「我赢了吗」的歧义
+    local reasonText = nil
+    if st.reason == 2 then
+        reasonText = "获胜原因：清空对手基地全部帽子"
+    elseif st.reason == 3 then
+        reasonText = "获胜原因：加时赛抢到金帽并入库"
+    elseif st.reason == 1 then
+        reasonText = "获胜原因：90 秒结束，基地帽子更多"
+    end
     if Hud.localPlayer then
         local myCamp = Hud.localPlayer.camp
         local won = st.winner == myCamp
@@ -415,11 +503,42 @@ function Hud.DrawGameOver(ctx, w, h, st)
             won and "你所在的队伍获胜！" or "惜败，再来一局！", nil)
     end
 
-    Hud.DrawLeaderboard(ctx, w, h, st.rows or {})
+    if reasonText then
+        nvgFontSize(ctx, 15)
+        nvgFillColor(ctx, nvgRGBA(160, 185, 220, 230))
+        nvgText(ctx, w * 0.5, h * 0.372, reasonText, nil)
+    end
 
-    nvgFontSize(ctx, 18)
-    nvgFillColor(ctx, nvgRGBA(200, 215, 235, 220))
-    nvgText(ctx, w * 0.5, h * 0.9, "按 R 或点「再来一局」继续", nil)
+    -- 本地玩家个人战绩（结算面板一眼看到自己的贡献）
+    if Hud.localPlayer then
+        local rows = st.rows or {}
+        local mine = nil
+        for _, r in ipairs(rows) do
+            if r.id == Hud.localPlayer.id then mine = r; break end
+        end
+        if mine then
+            nvgFontSize(ctx, 16)
+            nvgFillColor(ctx, nvgRGBA(235, 240, 250, 235))
+            nvgText(ctx, w * 0.5, h * 0.408, string.format(
+                "我的战绩：抢帽 %d · 入库 %d · 命中 %d · 被砸 %d",
+                mine.stolen or 0, mine.deposited or 0, mine.hits or 0, mine.hitTaken or 0), nil)
+        end
+    end
+
+    local tableTop = h * 0.445
+    Hud.DrawLeaderboard(ctx, w, h, st.rows or {}, tableTop)
+
+    -- 轻量生涯留存（胜/负、连胜、单局最高入库）
+    if Hud.record then
+        local rec = Hud.record
+        local txt = string.format("生涯：%d 胜 %d 负 · 当前连胜 %d · 最佳连胜 %d · 单局最高入库 %d",
+            rec.wins or 0, rec.losses or 0, rec.streak or 0, rec.bestStreak or 0, rec.bestDeposited or 0)
+        local badge = ""
+        if rec.newBestStreak then badge = "  新连胜纪录！" elseif rec.newBestDeposited then badge = "  入库新纪录！" end
+        nvgFontSize(ctx, 14)
+        nvgFillColor(ctx, nvgRGBA(180, 200, 230, 230))
+        nvgText(ctx, w * 0.5, tableTop + 50 + 6 * 30 + 6, txt .. badge, nil)
+    end
 end
 
 --- 结算战绩榜：按入库数排序，第一名标 MVP
@@ -427,13 +546,14 @@ end
 ---@param w integer
 ---@param h integer
 ---@param rows table[]
-function Hud.DrawLeaderboard(ctx, w, h, rows)
+---@param top? number 表头 y 坐标（默认 h*0.37）
+function Hud.DrawLeaderboard(ctx, w, h, rows, top)
     if #rows == 0 then return end
     SortRows(rows)
 
     local tableW = math.min(560, w - 40)
     local x0 = w * 0.5 - tableW * 0.5
-    local top = h * 0.37
+    top = top or (h * 0.37)
     local rowH = 30
 
     -- 列位置：名字 / 抢帽 / 入库 / 命中 / 被砸

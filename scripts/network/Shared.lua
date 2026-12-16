@@ -6,6 +6,10 @@ local Settings = require("config.Settings")
 
 local Shared = {}
 
+-- 联机协议版本：客户端开局请求携带，服务器不一致时回 VersionMismatch
+Shared.PROTOCOL = 2
+Shared.VERSION = "2026.12.16"
+
 -- 输入位（connection.controls.buttons）
 Shared.CTRL = {
     JUMP   = 1,   -- 脉冲：跳跃

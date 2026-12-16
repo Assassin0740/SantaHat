@@ -23,6 +23,18 @@ local scene_ = nil
 local userToPlayer_ = {}
 local assignedCount_ = 0
 
+--- 向所有客户端广播一条对局/房间提示事件（事件名放在 Event 字段）
+---@param eventName string
+---@param playerId? integer
+local function BroadcastMatchEvent(eventName, playerId)
+    pcall(function()
+        local vm = VariantMap()
+        vm["Event"] = Variant(eventName)
+        if playerId ~= nil then vm["PlayerId"] = Variant(playerId) end
+        network:BroadcastRemoteEvent(Shared.EVENTS.MATCH_EVENT, true, vm)
+    end)
+end
+
 -- ============================================================================
 -- 启动
 -- ============================================================================
@@ -75,11 +87,15 @@ function Server.Start()
             vm["PlayerId"] = Variant(entry.state.playerId)
             vm["Camp"] = Variant(entry.state.camp)
             conn:SendRemoteEvent(Shared.EVENTS.ASSIGN_PLAYER, true, vm)
+            if isRestore then
+                BroadcastMatchEvent("PlayerOnline", entry.state.playerId)
+            end
         end,
 
         onDisconnected = function(entry, timeout)
-            print(string.format("[Server] 玩家 %s 掉线，宽限 %.0f 秒",
+            print(string.format("[Server] 玩家 %s 掉线，宽限 %.0f 秒（AI 暂代）",
                 tostring(entry.userId), timeout))
+            BroadcastMatchEvent("PlayerOffline", entry.state and entry.state.playerId or nil)
         end,
 
         onDisposePlayer = function(entry, reason)
@@ -93,6 +109,7 @@ function Server.Start()
             userToPlayer_[tostring(entry.userId)] = nil
             print(string.format("[Server] 玩家 %s 离开：%s（已转 AI）",
                 tostring(entry.userId), reason))
+            BroadcastMatchEvent("PlayerLeft", entry.state and entry.state.playerId or nil)
         end,
     })
 
@@ -201,6 +218,21 @@ function Server.HandleStartMatch(eventType, eventData)
     local charId = eventData["CharId"]:GetString()
     if Settings.GetCharacter(charId).id ~= charId then return end
 
+    -- 协议版本兜底：旧客户端/不同构建连新服务器时明确告知，而不是静默无响应
+    local protoVar = eventData["Protocol"]
+    local proto = protoVar and protoVar:GetInt() or 0
+    if proto ~= Shared.PROTOCOL then
+        local vm = VariantMap()
+        vm["Event"] = Variant("VersionMismatch")
+        vm["Message"] = Variant(string.format(
+            "客户端与服务器版本不一致（客户端 v%d / 服务器 v%d），请刷新页面或更新游戏后重试。",
+            proto, Shared.PROTOCOL))
+        connection:SendRemoteEvent(Shared.EVENTS.MATCH_EVENT, true, vm)
+        print(string.format("[Server] 拒绝开局：协议不一致 client=%d server=%d",
+            proto, Shared.PROTOCOL))
+        return
+    end
+
     -- 只有第一个真人能开局
     if sim_.state ~= Sim.STATE.Selecting then return end
 
@@ -216,10 +248,7 @@ function Server.HandleStartMatch(eventType, eventData)
         end
     end
     sim_:StartMatch(assignments)
-
-    local vm = VariantMap()
-    vm["Event"] = Variant("MatchStart")
-    network:BroadcastRemoteEvent(Shared.EVENTS.MATCH_EVENT, true, vm)
+    BroadcastMatchEvent("MatchStart")
 end
 
 --- 客户端请求重开
@@ -230,9 +259,7 @@ function Server.HandleRequestRestart(eventType, eventData)
     if sim_.state ~= Sim.STATE.GameOver then return end
 
     sim_:ResetMatch()
-    local vm = VariantMap()
-    vm["Event"] = Variant("MatchReset")
-    network:BroadcastRemoteEvent(Shared.EVENTS.MATCH_EVENT, true, vm)
+    BroadcastMatchEvent("MatchReset")
 end
 
 return Server

@@ -11,6 +11,8 @@ local SoundPlayer = require("urhox-libs.Audio.SoundPlayer")
 local Sfx = {}
 
 local inited_ = false
+local volume_ = 0.7       -- 0..1 主音量（由设置面板修改，持久化在 Profile）
+local muted_ = false
 
 -- ----------------------------------------------------------------------------
 -- 配方积木
@@ -192,11 +194,38 @@ function Sfx.Shutdown()
     inited_ = false
 end
 
+--- 设置主音量（0..1），静音时不出声
+---@param v number
+function Sfx.SetVolume(v)
+    volume_ = math.max(0, math.min(1, tonumber(v) or 0))
+end
+
+---@return number
+function Sfx.GetVolume()
+    return volume_
+end
+
+---@param muted boolean
+function Sfx.SetMuted(muted)
+    muted_ = muted == true
+end
+
+---@return boolean
+function Sfx.IsMuted()
+    return muted_
+end
+
 ---@param name string
 ---@param opts? table
 function Sfx.Play(name, opts)
     if not inited_ then return end
-    pcall(function() SoundPlayer.Play(name, opts) end)
+    if muted_ or volume_ <= 0 then return end
+    local o = {}
+    if type(opts) == "table" then
+        for k, v in pairs(opts) do o[k] = v end
+    end
+    o.gain = (o.gain or 1) * volume_
+    pcall(function() SoundPlayer.Play(name, o) end)
 end
 
 -- ----------------------------------------------------------------------------
