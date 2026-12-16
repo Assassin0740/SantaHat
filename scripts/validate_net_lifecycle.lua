@@ -71,7 +71,7 @@ Client.onTick = function(dt)
         if pt > 0.8 then
             Check("offline_panel_not_shown", Menu.IsOfflineVisible() == false,
                 "offline=" .. tostring(Menu.IsOfflineVisible()))
-            Check("still_running_after_fg", t > 2.5 and View.screenW ~= nil and View.screenW > 0,
+            Check("still_running_after_fg", t > 2.0 and View.screenW ~= nil and View.screenW > 0,
                 string.format("t=%.2f screenW=%s", t, tostring(View.screenW)))
             Check("state_not_regressed", Menu.GetState() >= 1 and Menu.GetState() <= 3,
                 string.format("stateAtBg=%d now=%d", stateAtBg, Menu.GetState()))

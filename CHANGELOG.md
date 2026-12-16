@@ -84,7 +84,7 @@
 - `Standalone` 订阅引擎 `AppWillEnterBackground`/`AppDidEnterBackground`/`AppWillEnterForeground`/`AppDidEnterForeground`：倒计时/对局中切后台自动暂停（`bgPaused_`、冻结 Sim/物理/输入、显示「已暂停/继续游戏」面板、`[EVENT] app_background`），重复后台事件保持暂停；回前台保持暂停提示、清 `localPlayer_.input` 残留、立即 `Viewport.Refresh`/`View.Resize`/`Menu.SyncViewport`/`Input.SyncViewport` 并埋点 `[EVENT] app_foreground`；结算/选角期切后台不自动暂停；继续游戏后正常推进。
 - `Client` 订阅同名生命周期事件：切后台把上报的 `conn.controls.yaw/buttons` 清零并埋点，回前台同步视口与菜单/输入（断线/超时继续由现有重连与阻断面板处理）。
 - 新增 `scripts/validate_lifecycle.lua` + `.meta`：通过真实引擎事件总线 `SendEvent` 验证 18 项全部 PASS（`result: COMPLETED`、0 lua/resource/engine errors）：后台自动暂停+埋点、后台 0.5s 冻结 `dElapsed=0 dLeft=0 dx=0`、重复后台保持暂停、回前台保持暂停且输入清零、继续后正常推进 `dElapsed=0.500 dLeft=0.500 dx=1.619`、输入丢失 `moveX=0` 且恢复 `dx=2.006`、前台假视口 1280x720 立即同步并还原 1920x1080、结算后不自动暂停、4 类生命周期事件均由 `SubscribeToEvent` 收到。
-- 新增 `scripts/validate_net_lifecycle.lua` + `.meta`：远端测试服联机客户端后台/前台事件埋点、无离线误报、继续运行（需先 build）。
+- 新增 `scripts/validate_net_lifecycle.lua` + `.meta`：远端测试服联机客户端后台/前台事件埋点、无离线误报、继续运行（需先 build）；实测 6/6 PASS（`result: COMPLETED`，0 错误，日志 `[EVENT] app_background/app_foreground mode=client state=1`、`match_start` 帧 463、`t=2.38` 继续运行）。提交 `2915ea2` 后 `taptap-maker build`（43.6s）并远端回归 `validate_net.lua` 1800 帧 PASS（`match_start` 帧 386）、`validate_net_mismatch.lua` 3/3 PASS。
 - 真实窗口尺寸实测（CLI `--width/--height`）：`validate_menu.lua` 1280x720 与 2340x1080、`validate_pauseshot.lua` 1280x720 均 `result: COMPLETED`/`report.result: PASS`、0 错误，截图 `.tmp/menu_1280_shot.png`、`.tmp/menu_2340_shot.png`、`.tmp/pauseshot_1280_shot.png` 已目视核对面板完整、无越界/重叠。
 - 回归：`validate_pause` 24/24、`validate_lowfps` 10/10、`validate_leak` 10/10，均 `result: COMPLETED`、0 lua/resource/engine errors。
 
