@@ -27,6 +27,13 @@ end
 
 -- 只验证本地输入：清掉全部 AI，避免 AI 干扰或替本地席位操作
 sim.bots = {}
+-- 与 validate_touch / validate_movement 一致：其余玩家决策清掉后身体仍站在原地挡住本地玩家
+-- （玩家之间互相碰撞，蓝方 1/2 号位出生点仅隔 1.2），禁用其物理体避免右移被队友拖慢
+for id, p in pairs(Entities.Players) do
+    if id ~= me.id and p.body ~= nil then
+        pcall(function() p.body:SetEnabled(false) end)
+    end
+end
 
 local t = 0
 local tick = 0

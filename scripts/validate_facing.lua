@@ -81,6 +81,13 @@ Standalone.onTick = function(dt)
             -- 先清空 AI 单独验证玩家朝向/投掷点，稍后恢复 AI 采样
             savedBots = sim.bots
             sim.bots = {}
+            -- 其余玩家决策清掉后身体仍站在原地挡住本地玩家（玩家之间互相碰撞），
+            -- 与 validate_touch / validate_movement 一致先禁用其物理体，AI 阶段再恢复
+            for id, p in pairs(Entities.Players) do
+                if id ~= me.id and p.body ~= nil then
+                    pcall(function() p.body:SetEnabled(false) end)
+                end
+            end
             Profile.SetTutorialSeen(true)
             Menu.HideHelp()
             Standalone.StartMatch("lazi")
@@ -173,6 +180,13 @@ Standalone.onTick = function(dt)
             Input.override = nil
             sim.bots = savedBots
             savedBots = nil
+            for id, p in pairs(Entities.Players) do
+                if id ~= me.id and p.body ~= nil then
+                    pcall(function() p.body:SetEnabled(true) end)
+                    p.input.moveX = 0
+                    p.body.linearVelocity = Vector2(0, 0)
+                end
+            end
             wrongTimers = {}
             phase = "ai"
             timer = 0
@@ -187,7 +201,10 @@ Standalone.onTick = function(dt)
             local facing = p.facing
             if vx > 1.5 then aiRight = aiRight + 1
             elseif vx < -1.5 then aiLeft = aiLeft + 1 end
-            if vx * facing < -1.5 then
+            -- 被雪球砸中处于眩晕/击退中说不了输入：击退速度方向与朝向相反是正常受击表现；
+            -- 腾空时被其他玩家碰撞推动/击退时，弱空中控制也压不过外力，facing 表示输入意图而非瞬时速度。
+            -- 两者都不计入矛盾，只检查落地后可操控状态下朝向与水平速度是否持续相反。
+            if p.isGrounded and not p.isStunned and vx * facing < -1.5 then
                 wrongTimers[id] = (wrongTimers[id] or 0) + dt
                 if wrongTimers[id] > 0.35 then aiBad = aiBad + 1 end
             else

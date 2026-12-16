@@ -64,8 +64,8 @@ function Entities.CreatePlayer(sim, opts)
         shape.density = 1.0
         shape.friction = 0.0
         shape.restitution = 0.0
-        shape.categoryBits = G.Player
-        shape.maskBits = G.World + G.Player + G.Snowball
+        shape.categoryBits = Settings.PlayerGroup(opts.camp)
+        shape.maskBits = G.World + G.PlayerBlue + G.PlayerRed + Settings.EnemySnowballGroup(opts.camp)
     end
 
     -- 脚底传感器：只与地形碰撞，用于着地判定
@@ -559,8 +559,9 @@ function Entities.CreateSnowball(sim, opts)
     shape.density = 1.0
     shape.friction = 0.0
     shape.restitution = 0.0
-    -- 出手瞬间不与玩家碰撞，避免打到自己；0.12s 后再放开
-    shape.categoryBits = G.Snowball
+    local ownerCamp = opts.owner and opts.owner.camp or 0
+    -- 出手瞬间不与玩家碰撞，避免打到自己；0.12s 后只放开敌方玩家
+    shape.categoryBits = Settings.SnowballGroup(ownerCamp)
     shape.maskBits = G.World
 
     local ball = {
@@ -569,7 +570,7 @@ function Entities.CreateSnowball(sim, opts)
         body = body,
         shape = shape,
         ownerId = opts.owner and opts.owner.id or 0,
-        ownerCamp = opts.owner and opts.owner.camp or 0,
+        ownerCamp = ownerCamp,
         chargeTime = opts.chargeTime or 0,
         ratio = opts.ratio or 0,
         age = 0,

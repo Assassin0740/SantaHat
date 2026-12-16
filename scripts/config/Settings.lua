@@ -347,7 +347,8 @@ Settings.Level = {
 
     -- 相机：原场景 Main Camera 的正交尺寸与固定高度
     -- 高度 8.0 = orthoSize 4.0 x 2；固定 Y = 0.3（MainCamera.cameraFixedY）
-    Camera = { y = 0.3, orthoSize = 4.0, followSpeed = 5.0 },
+    -- followSpeed 由 5 提到 14：跟随时画面不再明显拖后（原值满速约落后一个身位，有操作延迟感）
+    Camera = { y = 0.3, orthoSize = 4.0, followSpeed = 14.0 },
 
     -- 天空背景：BackGroundBack.png 挂在场景里名为 "BackGround" 的节点上（静态，无视差）
     -- 贴图世界尺寸 = 1024/12 x 228/12；节点世界位置 = localPosition + 父节点偏移 (4.4, -0.25)
@@ -438,13 +439,44 @@ Settings.AnimFps = {
 -- ----------------------------------------------------------------------------
 Settings.Group = {
     World    = 1,      -- 地面、平台、墙
-    Player   = 2,      -- 玩家身体
     Foot     = 4,      -- 玩家脚底传感器
     Hat      = 8,      -- 帽子
-    Snowball = 16,     -- 雪球
     BaseZone = 32,     -- 基地判定区（传感器）
     HatGate  = 64,     -- 基地内侧挡墙：只与帽子碰撞（原工程 ExcludeLayers 排除玩家/雪球）
+    -- 玩家身体与雪球按阵营分位：雪球只和敌方玩家碰撞，不会误伤/被队友身体挡住
+    PlayerBlue   = 128,
+    PlayerRed    = 256,
+    SnowballBlue = 512,
+    SnowballRed  = 1024,
 }
+
+--- 玩家身体碰撞类别（按阵营）
+---@param camp integer
+---@return integer
+function Settings.PlayerGroup(camp)
+    return camp == Settings.Camp.Blue and Settings.Group.PlayerBlue or Settings.Group.PlayerRed
+end
+
+--- 敌方玩家碰撞类别（雪球可命中的目标）
+---@param camp integer
+---@return integer
+function Settings.EnemyPlayerGroup(camp)
+    return camp == Settings.Camp.Blue and Settings.Group.PlayerRed or Settings.Group.PlayerBlue
+end
+
+--- 雪球碰撞类别（按投掷者阵营）
+---@param camp integer
+---@return integer
+function Settings.SnowballGroup(camp)
+    return camp == Settings.Camp.Blue and Settings.Group.SnowballBlue or Settings.Group.SnowballRed
+end
+
+--- 敌方雪球碰撞类别（玩家可被命中的来源）
+---@param camp integer
+---@return integer
+function Settings.EnemySnowballGroup(camp)
+    return camp == Settings.Camp.Blue and Settings.Group.SnowballRed or Settings.Group.SnowballBlue
+end
 
 -- ----------------------------------------------------------------------------
 -- 网络

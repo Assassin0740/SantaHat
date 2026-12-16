@@ -302,8 +302,9 @@ function Sim:ClearEntitiesAndResetPlayers()
         p.stats = { stolen = 0, deposited = 0, hits = 0, hitTaken = 0 }
         p.nextThrowTime = 0
         p.jumpsLeft = Entities.MaxJumps(p)
-        p.groundContacts = 0
-        p.isGrounded = false
+        -- 不手动清零 groundContacts/isGrounded：出生点都在地面上，传送后脚底传感器与地面的接触
+        -- 可能一直持续（Box2D 不再触发 BeginContact），若这里清零会让所有人在开局直到首次起跳
+        -- 都处于 isGrounded=false 的空中模式（弱加速度、无转身加速，操作发飘发慢）。
         p.jumpBuffer = 0
         p.jumpCut = false
         p.input.moveX = 0
@@ -705,7 +706,8 @@ function Sim:UpdateSnowballs(dt)
         if ball.armTimer > 0 then
             ball.armTimer = ball.armTimer - dt
             if ball.armTimer <= 0 then
-                ball.shape.maskBits = Settings.Group.World + Settings.Group.Player
+                -- 只与敌方玩家碰撞：己方队友不会被雪球误伤，也不会挡球
+                ball.shape.maskBits = Settings.Group.World + Settings.EnemyPlayerGroup(ball.ownerCamp)
             end
         end
 
@@ -722,9 +724,12 @@ end
 ---@param otherNode Node
 function Sim:OnSnowballContact(ball, otherNode)
     if ball.hasHit then return end
-    ball.hasHit = true
-
     local target = self:FindPlayerByNode(otherNode)
+    -- 兜底：己方雪球不会命中队友（碰撞分组已按阵营过滤，正常不会进到这里）
+    if target ~= nil and target.id ~= ball.ownerId and target.camp == ball.ownerCamp then
+        return
+    end
+    ball.hasHit = true
     if target and target.id ~= ball.ownerId then
         local H = Settings.Hit
 

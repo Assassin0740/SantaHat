@@ -123,7 +123,7 @@ function World.BuildLevel(withPhysics)
             shape:SetSize(b.boxW, b.boxH)
             shape.trigger = true
             shape.categoryBits = G.BaseZone
-            shape.maskBits = G.Hat + G.Player
+            shape.maskBits = G.Hat + G.PlayerBlue + G.PlayerRed
 
             table.insert(World.bases, {
                 camp = b.camp,

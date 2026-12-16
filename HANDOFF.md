@@ -7,8 +7,13 @@
 
 单机 **3v3 人机对战**（本地玩家 + 5 个 AI），像素风统一视觉；每次改动后用 `taptap-maker preview validate` 实测回归。
 
-## 2. 现场状态（2026-12-16 更新）
+## 2. 现场状态（2026-12-17 更新）
 
+- **2026-12-17 凌晨修复（用户试玩反馈：雪球打队友 / 操作有延迟）**：
+  - 雪球友伤：碰撞分组按阵营拆分（`Settings.Group.PlayerBlue/PlayerRed/SnowballBlue/SnowballRed` + `PlayerGroup/EnemyPlayerGroup/SnowballGroup/EnemySnowballGroup`），雪球引信后只与敌方玩家碰撞，`OnSnowballContact` 兜底早退；玩家彼此仍碰撞。新增 `scripts/validate_friendly.lua` 4/4 PASS。
+  - 操作发慢：① `Sim:ClearEntitiesAndResetPlayers` 不再清零 `groundContacts/isGrounded`——传送后脚底传感器与地面接触持续不触发 `BeginContact`，曾导致开局直到首次起跳全员处于空中模式（`AirAccel=24`、无 `TurnBoost`，地面为 62/1.7），修复后开局即 `isGrounded=true`（`validate_input` 右移 `dx=3.76`、反向 `dx=-2.37`）；② `Settings.Level.Camera.followSpeed` 5→14 减少画面拖后。
+  - 回归：`validate_input` 14/14、`validate_touch` 33/33、`validate_facing` 14/14、`validate_movement` 6/6、`validate_difficulty` 8/8、`validate_solo` 6800 帧 PASS、`validate_friendly` 4/4；`validate_balance` 11/12（平均分差 3.62、最大 7、蓝 4:4 红，仅 `rhythm_back_and_forth` lively=5/8 差 1 局，详见 CHANGELOG 2026-12-17）。
+  - 验证器改动：`validate_input`/`validate_facing` 与 `validate_touch`/`validate_movement` 一致禁用非本地玩家物理体（`validate_facing` AI 阶段恢复）；`validate_facing` 的朝向矛盾检查排除眩晕/击退与腾空被外力推动样本。
 - 已实现：3v3 对战与 AI 协作、冬夜雪景、像素摄像机（640x360 低分辨率 + 最近邻放大）、像素尺寸统一、单机 AI 难度三档、加时金帽。
 - 2026-12-16 新增：本地设置与轻量留存（`core/Profile.lua`：音量/静音/玩法说明已读/胜-负-连胜-最佳连胜-最高入库/角色使用）、Sfx 音量缩放、首局自动玩法说明 + 选角随时重看、暂停/设置面板（继续、音量滑块、音效开关、操作说明、返回选角；暂停冻结模拟/PhysicsWorld2D/输入）、结算获胜原因/个人战绩/生涯记录/新纪录、“换角色”按钮、开局目标提示、联机协议 v2（`Protocol` 不一致回 `VersionMismatch` 并弹退出面板）、掉线等待重连提示/超时退出面板、掉线/重连/离开广播提示、安全区适配（`core/SafeArea.lua`：Hud 顶栏/提示/结算排行榜与 Menu 暂停/结算按钮按刘海/圆角/手势条让位）、统一 `[EVENT]` 埋点（`core/Telemetry.lua`）、帧步长钳制（`Util.ClampDt` 0.1s，Sim/单机/客户端/服务器）、联机首连 8 秒超时面板。
 - 2026-12-16 实测 PASS（均 `lua_errors=0 resource_errors=0 engine_errors=0`，0 `STUCK/OOB`）：
@@ -118,3 +123,4 @@
 7. 本轮改动已在本地提交并同步 `origin`（构建自动提交）；`github` 远端尚未推送，推送前需用户确认。
 8. 不提供局域网联机（平台仅支持在线匹配）；联机「联机匹配」需从平台联机入口进入，单机入口仅提示说明。金币/皮肤为纯本地存档（`snowhat_profile.json`），皮肤只改本地玩家外观、不改数值、不同步给其他玩家；换设备/清数据不保留。
 9. 匹配队列 30 秒超时为服务端按真实帧时间计时；桌面 preview 运行时 `onTick` 累积 dt 约快 3 倍，写等待类验证请用 `os.time` 墙钟而非 dt 累积。
+10. 2026-12-17：`validate_balance` 的 `rhythm_back_and_forth` 未过（lively=5/8，要求 ≥6/8；其余 11 项均过，平均分差 3.62、最大分差 7）；开局着地修复与雪球友伤修复后 AI 开局节奏更紧凑，结果可复现（连跑两次一致）。阈值未放宽；如需恢复可微调 AI 落后反击/防守位出击参数后再跑 8 局（约 250s）。

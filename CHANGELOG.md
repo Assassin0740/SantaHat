@@ -1,5 +1,18 @@
 # 变更记录（CHANGELOG）
 
+## 2026-12-17 凌晨（雪球友伤修复 / 开局着地状态修复 / 相机跟随提速）
+
+### 修复
+- **雪球误伤队友**：`Settings.Group` 将玩家与雪球按阵营拆分为 `PlayerBlue/PlayerRed/SnowballBlue/SnowballRed`（`Settings.PlayerGroup/EnemyPlayerGroup/SnowballGroup/EnemySnowballGroup`）；玩家身体 `categoryBits` 按阵营、`maskBits` 只含地形 + 双方玩家 + 敌方雪球；雪球 `categoryBits` 按投掷者阵营、0.12s 引信后 `maskBits` 仅含 `World + 敌方玩家类别`（`Sim:UpdateSnowballs`）；`Sim:OnSnowballContact` 增加己方阵营兜底早退；`World` 基地触发器掩码同步为 `Hat + PlayerBlue + PlayerRed`。队友身体不再挡己方雪球、不会被己方雪球眩晕/掉帽；敌方雪球命中玩家照常生效。玩家之间仍互相碰撞（保持平衡与卡位手感）。
+- **开局直到首次起跳都处于空中模式（操作发慢/发飘的主因之一）**：`Sim:ClearEntitiesAndResetPlayers` 不再手动清零 `groundContacts/isGrounded`。此前开局/重开传送后脚底传感器与地面接触一直持续，Box2D 不再触发 `BeginContact`，导致全员 `isGrounded=false`，移动走 `AirAccel=24`（地面 62）且没有 `TurnBoost=1.7`，直到首次起跳落地才恢复；修复后开局即 `isGrounded=true, groundContacts=1`，左右移动/反向恢复设计加速度（实测右移 0.8s `dx=3.76`、反向 0.6s `dx=-2.37`，修复前 0.6s 仅 `dx=-0.83`）。
+- **操作延迟感**：`Settings.Level.Camera.followSpeed` 5.0 → 14.0，相机满速拖后由约 0.95 单位降到约 0.28 单位。
+
+### 验证
+- 新增 `scripts/validate_friendly.lua`（+ `.meta`）：4 项 CHECK + RESULT 全 PASS（蓝球穿过两名蓝方队友不命中不眩晕、命中红方目标 `target=6 camp=2`；红球命中本地玩家 `target=1` 并眩晕）。
+- `validate_input.lua` 14/14 PASS（验证器补与 `validate_touch/movement` 一致的非本地玩家物理体禁用，避免静态队友挡住右移）；`validate_touch.lua` 33/33 PASS；`validate_facing.lua` 14/14 PASS（验证器：本地阶段禁用/恢复非本地物理体；AI 朝向矛盾检查排除眩晕/击退与腾空被推动样本，腾空推动已用 BAD 日志证实为落地前外力推动）；`validate_movement.lua` 6/6；`validate_difficulty.lua` 8/8；`validate_solo.lua` 6800 帧 COMPLETED/PASS（第一局 90s 10:4、重开第二局 12 顶 6:6）。
+- `validate_balance.lua`（frames 52000 / timeout 580）两次结果一致：11/12，平均分差 3.62（≤5）、最大分差 7（≤8）、败方最少 3 分、蓝 4:4 红，唯一未过项 `rhythm_back_and_forth` 的 `lively=5/8`（要求 ≥6 局领先易手≥2 次）：#1 7:11(领先易手 1 次，最大分差 5)、#5 3:9(1 次，最大分差 9)、#8 10:5(0 次，最大分差 7)。属开局着地修复后 AI 节奏变化的阈值边缘项，未改验证阈值，留待后续平衡微调。
+- 注意：可听音频路径未执行（验证 `--nosound` + 默认静音）；未做真机/模拟器实测。
+
 ## 2026-12-16 晚（像素 UI 换皮 / 真实音频 / 背景 AI 演示 / AI 走位 / 真实物理帽子）
 
 ### 新增
