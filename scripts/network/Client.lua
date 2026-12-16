@@ -148,9 +148,35 @@ function Client.Start()
     SubscribeToEvent(nvg_, "NanoVGRender", function()
         Client.Render()
     end)
+    -- 切后台/回前台：停止上报残留输入；回前台同步视口与输入（断线由现有重连/超时提示接管）
+    for _, ev in ipairs({ "AppWillEnterBackground", "AppDidEnterBackground",
+        "AppWillEnterForeground", "AppDidEnterForeground" }) do
+        SubscribeToEvent(ev, function()
+            Client.HandleLifecycle(ev)
+        end)
+    end
 
     print("[Client] 雪帽大作战客户端已启动")
     Telemetry.Log("boot", { mode = "client" })
+end
+
+--- 应用生命周期事件（切后台/锁屏/回到前台）
+---@param eventName string
+function Client.HandleLifecycle(eventName)
+    if eventName == "AppWillEnterBackground" or eventName == "AppDidEnterBackground" then
+        local conn = network:GetServerConnection()
+        if conn ~= nil then
+            conn.controls.yaw = 0
+            conn.controls.buttons = 0
+        end
+        Telemetry.Log("app_background", { mode = "client", state = lastState_ })
+    elseif eventName == "AppWillEnterForeground" or eventName == "AppDidEnterForeground" then
+        local vw, vh = Viewport.Refresh()
+        View.Resize(vw, vh)
+        Menu.SyncViewport()
+        Input.SyncViewport()
+        Telemetry.Log("app_foreground", { mode = "client", state = lastState_ })
+    end
 end
 
 function Client.Stop()

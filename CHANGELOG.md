@@ -80,6 +80,14 @@
 - 新增 `scripts/validate_dpr_menu.lua` + `.meta`：高 DPR 紧凑布局验证 4/4 PASS（缩放一致、逻辑视口、安全区菜单布局、选角可见），运行日志无 `Layout Warning`，截图核对选角面板完整可见。
 - 回归（本机桌面预览，均 `result: COMPLETED`、0 lua/resource/engine 错误）：`validate_safearea` 9/9、`validate_menu` PASS、`validate_input` 14/14、`validate_pause` 24/24、`validate_facing` 14/14、`validate_result` 3/3、`validate_pauseshot` 3/3、`validate_lowfps` 10/10、`validate_help` PASS、`validate_difficulty` 8/8、`validate_solo` 6800 帧 PASS、`validate_sudden` PASS、`validate_leak` 10/10（内存 6104→6114→6153KB）、`validate_perf` 8/8（平均 5.672ms、p95 10ms、p99 14ms、内存增长 178KB、节点 18→31）。
 
+### 切后台/回前台生命周期恢复与输入丢失（后续补充）
+- `Standalone` 订阅引擎 `AppWillEnterBackground`/`AppDidEnterBackground`/`AppWillEnterForeground`/`AppDidEnterForeground`：倒计时/对局中切后台自动暂停（`bgPaused_`、冻结 Sim/物理/输入、显示「已暂停/继续游戏」面板、`[EVENT] app_background`），重复后台事件保持暂停；回前台保持暂停提示、清 `localPlayer_.input` 残留、立即 `Viewport.Refresh`/`View.Resize`/`Menu.SyncViewport`/`Input.SyncViewport` 并埋点 `[EVENT] app_foreground`；结算/选角期切后台不自动暂停；继续游戏后正常推进。
+- `Client` 订阅同名生命周期事件：切后台把上报的 `conn.controls.yaw/buttons` 清零并埋点，回前台同步视口与菜单/输入（断线/超时继续由现有重连与阻断面板处理）。
+- 新增 `scripts/validate_lifecycle.lua` + `.meta`：通过真实引擎事件总线 `SendEvent` 验证 18 项全部 PASS（`result: COMPLETED`、0 lua/resource/engine errors）：后台自动暂停+埋点、后台 0.5s 冻结 `dElapsed=0 dLeft=0 dx=0`、重复后台保持暂停、回前台保持暂停且输入清零、继续后正常推进 `dElapsed=0.500 dLeft=0.500 dx=1.619`、输入丢失 `moveX=0` 且恢复 `dx=2.006`、前台假视口 1280x720 立即同步并还原 1920x1080、结算后不自动暂停、4 类生命周期事件均由 `SubscribeToEvent` 收到。
+- 新增 `scripts/validate_net_lifecycle.lua` + `.meta`：远端测试服联机客户端后台/前台事件埋点、无离线误报、继续运行（需先 build）。
+- 真实窗口尺寸实测（CLI `--width/--height`）：`validate_menu.lua` 1280x720 与 2340x1080、`validate_pauseshot.lua` 1280x720 均 `result: COMPLETED`/`report.result: PASS`、0 错误，截图 `.tmp/menu_1280_shot.png`、`.tmp/menu_2340_shot.png`、`.tmp/pauseshot_1280_shot.png` 已目视核对面板完整、无越界/重叠。
+- 回归：`validate_pause` 24/24、`validate_lowfps` 10/10、`validate_leak` 10/10，均 `result: COMPLETED`、0 lua/resource/engine errors。
+
 ### 已知未完成
 - 回归与远端联机（2026-12-16 后续）：`validate_dpr.lua` 18/18、`validate_dpr_menu.lua` 4/4 通过后本地提交 `1252161`；回归 `validate_movement` 6/6、`validate_perf` 8/8（`result: COMPLETED`，平均 5.460ms、p50 5ms、p95 9ms、p99 11ms、内存增长 176KB、节点 18→31）；`taptap-maker build` 成功（47.6s，同步 `origin`），远端 `validate_net.lua` 1800 帧 `report.result: PASS`（0 lua/resource/engine errors，截图核对联机对局 6:6、1:28 HUD 与场景正常）、`validate_net_mismatch.lua` 3/3 PASS。
 - 真机手机触控/安全区、低端机性能与内存长时测量、多台真机联机掉线重连实测尚未执行；平衡 8 局结果已通过，仍可结合真实玩家数据继续微调。高 DPR/视口变化已用假 graphics 注入离线验证，真机 DPR/刘海/物理键鼠触控手感仍需实机确认。

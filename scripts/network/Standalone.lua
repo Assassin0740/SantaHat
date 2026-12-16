@@ -30,6 +30,7 @@ local nvg_ = nil
 local localPlayer_ = nil
 local difficulty_ = Settings.Difficulty.Normal
 local paused_ = false
+local bgPaused_ = false   -- 由切后台自动暂停（回到前台保持暂停，等玩家点继续）
 
 -- ============================================================================
 -- 启动
@@ -108,6 +109,13 @@ function Standalone.Start()
     SubscribeToEvent(nvg_, "NanoVGRender", function()
         Standalone.Render()
     end)
+    -- 切后台/锁屏：对局中自动暂停并冻结模拟；回到前台保持暂停面板并同步视口
+    for _, ev in ipairs({ "AppWillEnterBackground", "AppDidEnterBackground",
+        "AppWillEnterForeground", "AppDidEnterForeground" }) do
+        SubscribeToEvent(ev, function()
+            Standalone.HandleLifecycle(ev)
+        end)
+    end
 
     print("[Standalone] 雪帽大作战（单机 3v3）已启动")
     Telemetry.Log("boot", { mode = "solo", difficulty = difficulty_ })
@@ -122,6 +130,7 @@ end
 
 function Standalone.Stop()
     paused_ = false
+    bgPaused_ = false
     ApplyScenePaused(false)
     Input.Shutdown()
     Menu.Shutdown()
@@ -161,6 +170,7 @@ end
 function Standalone.Restart()
     if sim_.state ~= Sim.STATE.GameOver then return end
     paused_ = false
+    bgPaused_ = false
     ApplyScenePaused(false)
     sim_:ResetMatch()
     Telemetry.Log("restart", { mode = "solo", difficulty = difficulty_ })
@@ -174,6 +184,7 @@ end
 function Standalone.BackToSelect()
     if sim_.state == Sim.STATE.Selecting then return end
     paused_ = false
+    bgPaused_ = false
     ApplyScenePaused(false)
     sim_:ResetMatch()
     Telemetry.Log("back_to_select", { mode = "solo" })
@@ -190,6 +201,7 @@ function Standalone.SetPaused(paused)
     if want and sim_.state ~= Sim.STATE.Countdown and sim_.state ~= Sim.STATE.Playing then
         want = false
     end
+    if not want then bgPaused_ = false end
     if paused_ == want then
         Menu.SetPaused(paused_)
         return
@@ -205,6 +217,41 @@ end
 ---@return boolean
 function Standalone.IsPaused()
     return paused_
+end
+
+--- 是否因切后台而自动暂停（供 UI/验证读取）
+---@return boolean
+function Standalone.IsBackgroundPaused()
+    return bgPaused_
+end
+
+--- 应用生命周期事件（切后台/锁屏/回到前台）：由引擎 App* 事件驱动，也可由验证脚本直接调用
+---@param eventName string
+function Standalone.HandleLifecycle(eventName)
+    if sim_ == nil then return end
+    if eventName == "AppWillEnterBackground" or eventName == "AppDidEnterBackground" then
+        local active = sim_.state == Sim.STATE.Countdown or sim_.state == Sim.STATE.Playing
+        if active and not paused_ then
+            bgPaused_ = true
+            Standalone.SetPaused(true)
+            Telemetry.Log("app_background", { mode = "solo", paused = true, state = sim_.state })
+        else
+            Telemetry.Log("app_background", { mode = "solo", paused = paused_, state = sim_.state })
+        end
+    elseif eventName == "AppWillEnterForeground" or eventName == "AppDidEnterForeground" then
+        -- 回到前台：同步视口/安全区/虚拟控件，避免用后台期间的旧尺寸渲染；
+        -- 若因切后台暂停则保持暂停面板（已暂停 + 继续游戏），等玩家主动继续
+        local vw, vh = Viewport.Refresh()
+        View.Resize(vw, vh)
+        Menu.SyncViewport()
+        Input.SyncViewport()
+        -- 清掉可能残留的本地输入，防止恢复首帧沿用旧按键/摇杆状态
+        if localPlayer_ ~= nil and localPlayer_.input ~= nil then
+            local inp = localPlayer_.input
+            inp.moveX, inp.jumpHeld, inp.chargeHeld = 0, false, false
+        end
+        Telemetry.Log("app_foreground", { mode = "solo", paused = paused_, state = sim_.state })
+    end
 end
 
 --- 切换单机 AI 难度（Settings.Difficulty.Easy/Normal/Hard）
@@ -227,6 +274,7 @@ end
 function Standalone.ForceEnd(winner)
     if sim_ == nil then return end
     paused_ = false
+    bgPaused_ = false
     ApplyScenePaused(false)
     Menu.SetPaused(false)
     sim_:EndGame(winner or Settings.Camp.Blue, 1)
