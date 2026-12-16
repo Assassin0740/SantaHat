@@ -23,8 +23,10 @@ Hud.time = 0
 Hud.banner = nil       -- { text, t, life, color }
 Hud.pulse = 0
 Hud.difficulty = Settings.Difficulty.Normal
-Hud.record = nil       -- 本局结算后由宿主写入的生涯快照
+Hud.record = nil       -- 本局结算后由宿主写入的生涯快照（含金币奖励）
 Hud.notice = nil       -- 持续提示（如联机断开等待重连）
+Hud.viewerId = 0       -- 联机客户端自己的 playerId / 阵营（单机用 Hud.localPlayer，不填这里）
+Hud.viewerCamp = 0
 Hud.insets = { left = 0, top = 0, right = 0, bottom = 0 }  -- 当前帧安全区（基准像素）
 
 -- ----------------------------------------------------------------------------
@@ -46,6 +48,16 @@ function Hud.Init(sim, localPlayer, onStart, onRestart)
     Hud.difficulty = Settings.Difficulty.Normal
     Hud.record = nil
     Hud.notice = nil
+    Hud.viewerId = 0
+    Hud.viewerCamp = 0
+end
+
+--- 联机客户端：告诉结算面板“我是谁”（用于显示胜负/个人战绩）
+---@param id integer
+---@param camp integer
+function Hud.SetViewer(id, camp)
+    Hud.viewerId = id or 0
+    Hud.viewerCamp = camp or 0
 end
 
 ---@param rec table|nil
@@ -123,7 +135,7 @@ end
 --- 把 Sim:SyncStats 打的字符串还原成战绩表
 ---@param s string
 ---@return table[]
-local function ParseStats(s)
+function Hud.ParseStats(s)
     local out = {}
     if s == nil or s == "" then return out end
     for entry in string.gmatch(s, "[^;]+") do
@@ -220,7 +232,7 @@ local function ReadState()
         reason = num("Reason", 0),
         suddenDeath = bool("SuddenDeath", false),
         winnerText = str("WinnerText", ""),
-        rows = ParseStats(str("Stats", "")),
+        rows = Hud.ParseStats(str("Stats", "")),
     }
 end
 
@@ -506,7 +518,9 @@ function Hud.DrawGameOver(ctx, w, h, st)
     nvgText(ctx, ux, uy + uh * 0.29,
         string.format("%d  :  %d", math.floor(st.blue + 0.5), math.floor(st.red + 0.5)), nil)
 
-    -- 单机：直接告诉玩家自己所在队伍的胜负，减少「我赢了吗」的歧义
+    -- 告诉玩家自己所在队伍的胜负（单机取本地玩家，联机取 viewer）
+    local myCamp = Hud.localPlayer and Hud.localPlayer.camp or Hud.viewerCamp
+    local myId = Hud.localPlayer and Hud.localPlayer.id or Hud.viewerId
     local reasonText = nil
     if st.reason == 2 then
         reasonText = Text.reasonClean
@@ -515,8 +529,7 @@ function Hud.DrawGameOver(ctx, w, h, st)
     elseif st.reason == 1 then
         reasonText = Text.reasonScore
     end
-    if Hud.localPlayer then
-        local myCamp = Hud.localPlayer.camp
+    if myCamp and myCamp > 0 then
         local won = st.winner == myCamp
         nvgFontSize(ctx, 22)
         nvgFillColor(ctx, won and nvgRGBA(255, 230, 120, 255)
@@ -532,11 +545,11 @@ function Hud.DrawGameOver(ctx, w, h, st)
     end
 
     -- 本地玩家个人战绩（结算面板一眼看到自己的贡献）
-    if Hud.localPlayer then
+    if myId and myId > 0 then
         local rows = st.rows or {}
         local mine = nil
         for _, r in ipairs(rows) do
-            if r.id == Hud.localPlayer.id then mine = r; break end
+            if r.id == myId then mine = r; break end
         end
         if mine then
             nvgFontSize(ctx, 16)
@@ -549,16 +562,23 @@ function Hud.DrawGameOver(ctx, w, h, st)
     local tableTop = uy + uh * 0.445
     Hud.DrawLeaderboard(ctx, w, h, st.rows or {}, tableTop)
 
-    -- 轻量生涯留存（胜/负、连胜、单局最高入库）
+    -- 轻量生涯留存（胜/负、连胜、单局最高入库）+ 本局金币奖励
     if Hud.record then
         local rec = Hud.record
         local txt = string.format(Text.careerFormat,
             rec.wins or 0, rec.losses or 0, rec.streak or 0, rec.bestStreak or 0, rec.bestDeposited or 0)
         local badge = ""
         if rec.newBestStreak then badge = Text.newBestStreak elseif rec.newBestDeposited then badge = Text.newBestDeposit end
+        local lineY = tableTop + 50 + 6 * 30 + 6
         nvgFontSize(ctx, 14)
         nvgFillColor(ctx, nvgRGBA(180, 200, 230, 230))
-        nvgText(ctx, ux, tableTop + 50 + 6 * 30 + 6, txt .. badge, nil)
+        nvgText(ctx, ux, lineY, txt .. badge, nil)
+        if rec.coinsEarned ~= nil then
+            nvgFontSize(ctx, 15)
+            nvgFillColor(ctx, nvgRGBA(255, 226, 130, 245))
+            nvgText(ctx, ux, lineY + 23,
+                string.format(Text.rewardFormat, rec.coinsEarned or 0, rec.coins or 0), nil)
+        end
     end
 end
 

@@ -30,6 +30,49 @@ Text.volumeMutedFormat = "音效音量：%d%%（已静音）"
 Text.difficultyMenuFormat = "AI 难度：%s（点击切换）"
 Text.difficultyHudFormat = "AI 难度：%s"
 
+-- 对战模式 / 匹配
+Text.modeSoloShort = "人机对战"
+Text.modeOnlineShort = "联机匹配"
+Text.modeButtonSolo = "模式：人机对战"
+Text.modeButtonOnline = "模式：联机匹配"
+Text.modeHelpTitle = "对战模式说明"
+Text.modeHelpLinesSolo = {
+    "人机对战（当前）：本机 1 名玩家 + 5 个 AI，可在选角页切换 AI 难度（简单/普通/困难）。",
+    "联机匹配：真人玩家优先进入同一房间；满 6 名真人立即开局，等待超过 30 秒自动用 AI 补满空位并开局。",
+    "局域网联机：当前平台不提供局域网直连入口，联机对战通过平台联机入口在线匹配。",
+    "当前为单机启动：要玩联机匹配，请从 TapTap 制造的联机入口进入游戏。",
+}
+Text.modeHelpLinesOnline = {
+    "联机匹配（当前）：与在线真人玩家同房对战，空位由 AI 补齐；AI 固定普通难度。",
+    "匹配规则：点击开始匹配后等待真人加入；满 6 名真人立即开局，超过 30 秒自动匹配 AI 补满并开始对局。",
+    "局域网联机：当前平台不提供局域网直连入口，联机对战通过平台联机入口在线匹配。",
+    "联机对局不提供本地暂停（避免卡住其他玩家）；结算后可再来一局或返回换角色。",
+}
+Text.modeHelpClose = "知道了"
+Text.startMatchButton = "开始匹配（真人优先）"
+
+Text.matchmakingTitle = "匹配中…"
+Text.matchmakingFormat = "已等待 %d / %d 秒 · 当前真人 %d 人"
+Text.matchmakingHintFormat = "满 6 名真人立即开局；超过 %d 秒将自动匹配 AI 补满空位并开始对局"
+Text.matchmakingNow = "立即人机开局"
+Text.matchmakingCancel = "取消匹配"
+
+-- 金币与皮肤商店
+Text.shopButtonFormat = "商店：%d 金币"
+Text.shopTitle = "皮肤商店"
+Text.shopCoinsFormat = "当前金币：%d"
+Text.shopDesc = "完成对局获得金币：参与 +%d · 胜利 +%d · 每顶入库 +%d · 每顶抢帽 +%d · 每次命中 +%d。点击已拥有皮肤即可装备。"
+Text.shopClose = "关闭"
+Text.shopEquippedFormat = "已装备：%s"
+Text.shopBoughtFormat = "购买成功并已装备：%s（-%d 金币）"
+Text.shopInsufficientFormat = "金币不足，还差 %d 金币（完成对局可获得金币）"
+Text.shopOwnedTag = "已拥有"
+Text.shopPriceFormat = "%s %d金币"
+Text.shopEquippedPrefix = "▶ "
+Text.shopUnknownSkin = "未知皮肤"
+Text.soloModeHint = "当前为单机启动：联机匹配需从平台联机入口进入（点击模式按钮查看说明）"
+Text.rewardFormat = "本局金币 +%d（当前共 %d 金币）"
+
 -- 玩法说明正文（首局自动弹出 / 选角页可随时重看）
 Text.helpLines = {
     "目标：去对面基地抢帽子，背回己方基地入库；90 秒结束时，基地里帽子多的一方获胜。",

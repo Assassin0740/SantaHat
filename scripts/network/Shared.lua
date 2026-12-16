@@ -7,8 +7,8 @@ local Settings = require("config.Settings")
 local Shared = {}
 
 -- 联机协议版本：客户端开局请求携带，服务器不一致时回 VersionMismatch
-Shared.PROTOCOL = 2
-Shared.VERSION = "2026.12.16"
+Shared.PROTOCOL = 3
+Shared.VERSION = "2026.12.16.2"
 
 -- 输入位（connection.controls.buttons）
 Shared.CTRL = {
@@ -22,6 +22,7 @@ Shared.EVENTS = {
     CLIENT_READY   = "SnowHat_ClientReady",
     SELECT_CHAR    = "SnowHat_SelectChar",
     START_MATCH    = "SnowHat_StartMatch",
+    CANCEL_MATCH   = "SnowHat_CancelMatch",
     REQUEST_RESTART = "SnowHat_RequestRestart",
     -- 服务器 -> 客户端
     ASSIGN_PLAYER  = "SnowHat_AssignPlayer",
@@ -34,6 +35,7 @@ Shared.SERVER_EVENTS = {
     Shared.EVENTS.CLIENT_READY,
     Shared.EVENTS.SELECT_CHAR,
     Shared.EVENTS.START_MATCH,
+    Shared.EVENTS.CANCEL_MATCH,
     Shared.EVENTS.REQUEST_RESTART,
 }
 

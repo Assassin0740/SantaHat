@@ -53,7 +53,8 @@ Client.onTick = function(dt)
     end
     if phase == "pre_start" then
         if t > 1.0 then
-            Client.StartMatch("lazi")
+            -- 立即开局（跳过匹配队列，验证的是弱网下开局/同步链路）
+            Client.StartMatch("lazi", true)
             stateAtRequest = Menu.GetState()
             phase = "wait_state"
             pt = 0

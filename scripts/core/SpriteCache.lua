@@ -50,6 +50,10 @@ SpriteCache.PixelSize = {
     ["image/character/Leizi.png"] = { 1472, 32 },
     ["image/character/Qiezi.png"] = { 1472, 32 },
     ["image/character/Taozi.png"] = { 1472, 32 },
+    ["image/character/Lazi_Ice.png"]      = { 1472, 32 },
+    ["image/character/Leizi_Thunder.png"] = { 1472, 32 },
+    ["image/character/Qiezi_Flame.png"]   = { 1472, 32 },
+    ["image/character/Taozi_Mint.png"]    = { 1472, 32 },
     ["image/game/SnowBall.png"]   = { 192, 64 },
     ["image/game/BackdropWinter.png"] = { 738, 415 },
 }
@@ -138,6 +142,10 @@ function SpriteCache.Prewarm()
     end
     for _, id in ipairs(Settings.CharacterOrder) do
         SpriteCache.Load(Settings.CharacterSheet.Path(id))
+    end
+    -- 皮肤图集（含付费换色版）；与经典同路径的会自动去重
+    for _, skin in ipairs(Settings.Skins) do
+        if skin.path then SpriteCache.Load(skin.path) end
     end
 end
 
@@ -251,9 +259,10 @@ end
 ---@param sx number
 ---@param sy number
 ---@param ppu number
----@param opts? table { alpha, flipX, tint }
+---@param opts? table { alpha, flipX, tint, skinPath? }
 function SpriteCache.DrawCharacterFrame(charId, frameIndex, sx, sy, ppu, opts)
-    local path = Settings.CharacterSheet.Path(charId)
+    opts = opts or {}
+    local path = opts.skinPath or Settings.CharacterSheet.Path(charId)
     local fs = Settings.CharacterSheet.FrameSize
     local world = Settings.CharacterSheet.WorldSize
     local rect = { x = frameIndex * fs, y = 0, w = fs, h = fs }

@@ -37,6 +37,17 @@ local connectTime_ = 0
 local OFFLINE_POPUP_AFTER = 8.0
 local CONNECT_POPUP_AFTER = 8.0
 
+-- 匹配队列 / 再来一局自动重排 / 结算发奖状态
+local lastChar_ = "lazi"
+local pendingRequeue_ = false
+local clientQueued_ = false
+local gameOverPending_ = false
+local recordDone_ = false
+local matchWinner_ = 0
+local recordWait_ = 0
+---@type table|nil 最近一次服务器推送的匹配队列状态（供验证读取）
+Client.matchStatus = nil
+
 -- ============================================================================
 -- VariantMap 容错读取（既兼容 VariantMap，也兼容普通 table）
 -- ============================================================================
@@ -97,16 +108,32 @@ function Client.Start()
     offlineShown_ = false
     offlineReason_ = nil
     connectTime_ = 0
+    pendingRequeue_ = false
+    clientQueued_ = false
+    gameOverPending_ = false
+    recordDone_ = false
+    matchWinner_ = 0
+    recordWait_ = 0
+    Client.matchStatus = nil
 
     Hud.Init(nil, nil, nil, nil)
-    Menu.Init(function(charId)
-        Client.StartMatch(charId)
+    Menu.Init(function(charId, immediate)
+        Client.StartMatch(charId, immediate)
     end, function()
-        Client.RequestRestart()
+        -- 再来一局：服务器重置回选角后自动带原角色重新入队
+        Client.RequestRestart(true)
     end, nil, nil, {
+        mode = "online",
         initialVolume = prof.volume,
         initialMuted = prof.muted,
         showHelp = not prof.tutorialSeen,
+        onMatchCancel = function()
+            Client.CancelMatch()
+        end,
+        onQuitToSelect = function()
+            -- 联机“换角色”：请求服务器回到选角（不自动重排）
+            Client.RequestRestart(false)
+        end,
         onVolume = function(v)
             Sfx.SetVolume(v / 100)
             Profile.SetVolume(v)
@@ -132,12 +159,14 @@ function Client.Start()
             myPlayerId_ = toInt(MapNum(data, "PlayerId", 0))
             myCamp_ = toInt(MapNum(data, "Camp", 0))
             View.localPlayerId = myPlayerId_
+            Hud.SetViewer(myPlayerId_, myCamp_)
             print(string.format("[Client] 已激活：playerId=%d camp=%d", myPlayerId_, myCamp_))
         end,
         onFreshStart = function(data)
             myPlayerId_ = toInt(MapNum(data, "PlayerId", 0))
             myCamp_ = toInt(MapNum(data, "Camp", 0))
             View.localPlayerId = myPlayerId_
+            Hud.SetViewer(myPlayerId_, myCamp_)
             print(string.format("[Client] 首次进入：playerId=%d camp=%d", myPlayerId_, myCamp_))
         end,
     })
@@ -197,27 +226,46 @@ end
 -- ============================================================================
 
 ---@param charId string
-function Client.StartMatch(charId)
+---@param immediate? boolean 为 true 时跳过匹配队列直接开局（自动化验证/内部使用）
+function Client.StartMatch(charId, immediate)
     local conn = network:GetServerConnection()
     if conn == nil then
         Telemetry.Log("net_error", { mode = "client", reason = "no_connection_on_start" })
         return
     end
-    Telemetry.Log("match_request", { mode = "client", char = charId })
+    lastChar_ = charId or lastChar_
+    Telemetry.Log("match_request", { mode = "client", char = charId, immediate = immediate == true })
     local vm = VariantMap()
     vm["CharId"] = Variant(charId)
     vm["Protocol"] = Variant(Shared.PROTOCOL)
     vm["Version"] = Variant(Shared.VERSION)
+    vm["Immediate"] = Variant(immediate == true and 1 or 0)
     conn:SendRemoteEvent(Shared.EVENTS.START_MATCH, true, vm)
 end
 
-function Client.RequestRestart()
+--- 取消匹配（只在匹配队列中有效）
+function Client.CancelMatch()
     local conn = network:GetServerConnection()
     if conn == nil then
+        Telemetry.Log("net_error", { mode = "client", reason = "no_connection_on_cancel" })
+        return
+    end
+    Telemetry.Log("match_cancel_request", { mode = "client" })
+    local vm = VariantMap()
+    vm["Protocol"] = Variant(Shared.PROTOCOL)
+    conn:SendRemoteEvent(Shared.EVENTS.CANCEL_MATCH, true, vm)
+end
+
+---@param autoRequeue? boolean 为 true 时在服务器重置回选角后自动带原角色重新入队
+function Client.RequestRestart(autoRequeue)
+    pendingRequeue_ = (autoRequeue == true)
+    local conn = network:GetServerConnection()
+    if conn == nil then
+        pendingRequeue_ = false
         Telemetry.Log("net_error", { mode = "client", reason = "no_connection_on_restart" })
         return
     end
-    Telemetry.Log("restart_request", { mode = "client" })
+    Telemetry.Log("restart_request", { mode = "client", requeue = pendingRequeue_ })
     conn:SendRemoteEvent(Shared.EVENTS.REQUEST_RESTART, true, VariantMap())
 end
 
@@ -225,6 +273,7 @@ function Client.HandleAssignPlayer(eventType, eventData)
     myPlayerId_ = toInt(MapNum(eventData, "PlayerId", myPlayerId_))
     myCamp_ = toInt(MapNum(eventData, "Camp", myCamp_))
     View.localPlayerId = myPlayerId_
+    Hud.SetViewer(myPlayerId_, myCamp_)
 end
 
 function Client.HandleFx(eventType, eventData)
@@ -246,6 +295,11 @@ function Client.HandleFx(eventType, eventData)
         Telemetry.Log("score", { mode = "client", camp = ev.camp, delta = ev.delta })
     elseif ev.event == "GameOver" then
         Telemetry.Log("game_over", { mode = "client", winner = ev.winner, reason = ev.reason })
+        if not recordDone_ then
+            gameOverPending_ = true
+            matchWinner_ = ev.winner
+            recordWait_ = 0
+        end
     end
     View.OnEvent(ev)
     Hud.OnEvent(ev)
@@ -256,15 +310,62 @@ function Client.HandleMatchEvent(eventType, eventData)
     local name = MapStr(eventData, "Event", "")
     if name == "MatchStart" then
         Telemetry.Log("match_start", { mode = "client" })
+        pendingRequeue_ = false
+        clientQueued_ = false
+        gameOverPending_ = false
+        recordDone_ = false
+        matchWinner_ = 0
+        recordWait_ = 0
         Hud.OnMatchStart()
+        Hud.SetRecord(nil)
+        Menu.HideMatchmaking()
         Menu.SetState(1)
     elseif name == "MatchReset" then
         Telemetry.Log("match_reset", { mode = "client" })
+        gameOverPending_ = false
+        recordDone_ = false
+        matchWinner_ = 0
+        recordWait_ = 0
         Hud.OnMatchReset()
+        Hud.SetRecord(nil)
+        Menu.HideMatchmaking()
         Menu.SetState(0)
+        Menu.RefreshCoins()
+        if pendingRequeue_ then
+            pendingRequeue_ = false
+            Client.StartMatch(lastChar_ or Settings.CharacterOrder[1], false)
+        end
+    elseif name == "Matchmaking" then
+        local active = MapNum(eventData, "Active", 0) == 1
+        local me = MapNum(eventData, "Me", 0) == 1
+        local st = {
+            active = active,
+            waitLeft = MapNum(eventData, "WaitLeft", 0),
+            requested = toInt(MapNum(eventData, "Requested", 0)),
+            humans = toInt(MapNum(eventData, "Humans", 0)),
+            timeout = MapNum(eventData, "Timeout", Settings.Matchmaking.Timeout),
+            maxHumans = toInt(MapNum(eventData, "MaxHumans", Settings.Network.MaxPlayers)),
+            me = me,
+        }
+        Client.matchStatus = st
+        if active and me then
+            Menu.ShowMatchmaking(st)
+            if not clientQueued_ then
+                clientQueued_ = true
+                Telemetry.Log("matchmaking", { mode = "client", state = "queued", timeout = st.timeout })
+            end
+        else
+            Menu.HideMatchmaking()
+            if clientQueued_ then
+                clientQueued_ = false
+                Telemetry.Log("matchmaking", { mode = "client", state = "idle", requested = st.requested })
+            end
+        end
     elseif name == "VersionMismatch" then
         Telemetry.Log("net_error", { mode = "client", reason = "version_mismatch" })
+        pendingRequeue_ = false
         Hud.SetNotice(nil)
+        Menu.HideMatchmaking()
         offlineShown_ = true
         offlineReason_ = "version_mismatch"
         Menu.ShowOffline(MapStr(eventData, "Message", Text.versionMismatchFallback))
@@ -294,6 +395,33 @@ local function FindMyNode()
         if n.name == "Player" .. tostring(myPlayerId_) then return n end
     end
     return nil
+end
+
+--- 联机结算：从服务器同步的 Stats 里取自己的行，写入本地 Profile（战绩 + 金币）
+local function TryRecordGameOver(dt)
+    if recordDone_ or not gameOverPending_ or matchNode_ == nil then return end
+    recordWait_ = recordWait_ + (dt or 0)
+    local rows = Hud.ParseStats(Util.VariantStr(matchNode_:GetVar("Stats"), ""))
+    if #rows == 0 and recordWait_ < 2.0 then return end
+    recordDone_ = true
+    gameOverPending_ = false
+    local mine = nil
+    for _, r in ipairs(rows) do
+        if r.id == myPlayerId_ then mine = r; break end
+    end
+    local rec = Profile.RecordMatch({
+        won = matchWinner_ == myCamp_ and myCamp_ ~= 0,
+        deposited = mine and (mine.deposited or 0) or 0,
+        stolen = mine and (mine.stolen or 0) or 0,
+        hits = mine and (mine.hits or 0) or 0,
+        charId = (mine and mine.charId) or lastChar_ or Settings.CharacterOrder[1],
+    })
+    Hud.SetRecord(rec)
+    Menu.RefreshCoins()
+    Telemetry.Log("reward", { mode = "client", coins = rec.coinsEarned, total = rec.coins })
+    print(string.format("[Client] 结算奖励：金币 +%d（当前 %d）胜=%s 入库=%d 抢帽=%d 命中=%d",
+        rec.coinsEarned, rec.coins, tostring(rec.won), rec.deposited,
+        mine and (mine.stolen or 0) or 0, mine and (mine.hits or 0) or 0))
 end
 
 ---@param dt number
@@ -335,6 +463,9 @@ function Client.Update(dt)
             if connectTime_ >= CONNECT_POPUP_AFTER then
                 offlineShown_ = true
                 offlineReason_ = "connect_timeout"
+                pendingRequeue_ = false
+                clientQueued_ = false
+                Menu.HideMatchmaking()
                 Menu.ShowOffline(Text.connectTimeout)
                 Telemetry.Log("net_error", { mode = "client", reason = "connect_timeout" })
             end
@@ -344,7 +475,10 @@ function Client.Update(dt)
         if offlineTime_ >= OFFLINE_POPUP_AFTER then
             offlineShown_ = true
             offlineReason_ = "offline_timeout"
+            pendingRequeue_ = false
+            clientQueued_ = false
             Hud.SetNotice(nil)
+            Menu.HideMatchmaking()
             Menu.ShowOffline(Text.offlineTimeout)
             Telemetry.Log("net_error", { mode = "client", reason = "offline_timeout" })
         else
@@ -367,9 +501,9 @@ function Client.Update(dt)
         conn.controls.pitch = math.atan2(inp.aimY, inp.aimX)
     end
 
-    -- 结算后按 R 快速重开
+    -- 结算后按 R 快速重开（联机自动带原角色重新入队）
     if lastState_ == 3 and input:GetKeyPress(KEY_R) then
-        Client.RequestRestart()
+        Client.RequestRestart(true)
     end
 
     -- 相机跟随自己
@@ -383,7 +517,16 @@ function Client.Update(dt)
         if st >= 0 and st ~= lastState_ then
             lastState_ = st
             Menu.SetState(st)
+            if st == 3 and not recordDone_ and not gameOverPending_ then
+                -- 兜底：GameOver 表现事件还没到/丢了，用节点里的 Winner 记录
+                gameOverPending_ = true
+                matchWinner_ = toInt(Util.VariantNum(matchNode_:GetVar("Winner"), 0))
+                recordWait_ = 0
+            end
         end
+    end
+    if lastState_ == 3 then
+        TryRecordGameOver(dt)
     end
 
     View.Update(dt)

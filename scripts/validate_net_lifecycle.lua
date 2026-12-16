@@ -41,7 +41,7 @@ Client.onTick = function(dt)
     pt = pt + dt
     if phase == "boot" then
         if t > 1.2 then
-            Client.StartMatch("lazi")
+            Client.StartMatch("lazi", true)
             phase = "wait_start"
             pt = 0
         end

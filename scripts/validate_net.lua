@@ -11,7 +11,8 @@ Client.onTick = function(dt)
     t = t + dt
     if not started and t > 1.2 then
         started = true
-        Client.StartMatch("lazi")
+        -- 立即开局（跳过 30 秒匹配队列；队列流程由 validate_net_match.lua 单独验证）
+        Client.StartMatch("lazi", true)
         print("[validate_net] 已请求开局")
     end
 end

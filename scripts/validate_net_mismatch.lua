@@ -25,7 +25,7 @@ Client.onTick = function(dt)
     if not started and t > 1.2 then
         started = true
         Shared.PROTOCOL = 999
-        Client.StartMatch("lazi")
+        Client.StartMatch("lazi", true)
         print("[MISMATCH] sent start match with protocol=999 server=" .. tostring(Shared.PROTOCOL))
     elseif started and not checked then
         if Menu.IsOfflineVisible() or t > 5.0 then

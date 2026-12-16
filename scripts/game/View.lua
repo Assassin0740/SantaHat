@@ -9,6 +9,7 @@ local Viewport = require("core.Viewport")
 local SafeArea = require("core.SafeArea")
 local World = require("core.World")
 local SpriteCache = require("core.SpriteCache")
+local Profile = require("core.Profile")
 
 local View = {}
 
@@ -945,6 +946,14 @@ function View.DrawPlayers(ents)
         local camp = GetNum(n, Settings.VARS.Camp, 1)
         local playerId = GetNum(n, "PlayerId", 0)
 
+        -- 皮肤只影响本地玩家自己的贴图配色（在商店/选角装备，存本地 Profile）；
+        -- 其他玩家与 AI 使用默认经典皮肤。
+        local skinPath = nil
+        if View.localPlayerId ~= 0 and playerId == View.localPlayerId then
+            local skin = Settings.GetSkin(charId, Profile.GetEquippedSkinId(charId))
+            if skin ~= nil then skinPath = skin.path end
+        end
+
         -- 帧索引：按动画名与时间取帧
         local frames = Settings.Animations[anim] or Settings.Animations.Idle
         local ov = Settings.AnimationOverrides[charId]
@@ -985,6 +994,7 @@ function View.DrawPlayers(ents)
             SpriteCache.DrawCharacterFrame(charId, frameIndex, sx, sy, View.ppu, {
                 flipX = facing > 0,  -- 贴图原生面朝左，facing>0 时镜像成面朝右
                 tint = tint,
+                skinPath = skinPath,
             })
         end
 

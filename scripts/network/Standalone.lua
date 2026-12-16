@@ -31,6 +31,7 @@ local localPlayer_ = nil
 local difficulty_ = Settings.Difficulty.Normal
 local paused_ = false
 local bgPaused_ = false   -- 由切后台自动暂停（回到前台保持暂停，等玩家点继续）
+local mode_ = "solo"      -- 选角页选择的模式：solo=人机对战 / online=联机匹配（单机入口仅作说明，不实际联网）
 
 -- ============================================================================
 -- 启动
@@ -74,16 +75,26 @@ function Standalone.Start()
         Standalone.Restart()
     end)
     Hud.SetDifficulty(difficulty_)
+    mode_ = "solo"
     Menu.Init(function(charId)
+        -- 单机入口选“联机匹配”时不能真的联网：弹出模式说明，告知从平台联机入口进入
+        if mode_ == "online" then
+            Menu.ShowModeHelp()
+            return
+        end
         Standalone.StartMatch(charId)
     end, function()
         Standalone.Restart()
     end, function(level)
         Standalone.SetDifficulty(level)
     end, difficulty_, {
+        mode = "solo",
         initialVolume = prof.volume,
         initialMuted = prof.muted,
         showHelp = not prof.tutorialSeen,
+        onModeChange = function(mode)
+            Standalone.SetMode(mode)
+        end,
         onPause = function() Standalone.SetPaused(true) end,
         onResume = function() Standalone.SetPaused(false) end,
         onQuitToSelect = function() Standalone.BackToSelect() end,
@@ -176,6 +187,7 @@ function Standalone.Restart()
     Telemetry.Log("restart", { mode = "solo", difficulty = difficulty_ })
     Hud.OnMatchReset()
     Hud.SetRecord(nil)
+    Menu.RefreshCoins()
     Menu.SetState(sim_.state)
     Menu.SetPaused(false)
 end
@@ -190,6 +202,7 @@ function Standalone.BackToSelect()
     Telemetry.Log("back_to_select", { mode = "solo" })
     Hud.OnMatchReset()
     Hud.SetRecord(nil)
+    Menu.RefreshCoins()
     Menu.SetState(sim_.state)
     Menu.SetPaused(false)
 end
@@ -267,6 +280,18 @@ end
 ---@return integer
 function Standalone.GetDifficulty()
     return difficulty_
+end
+
+--- 切换选角页的对战模式（单机入口只切 UI 说明，不实际联网）
+---@param mode string "solo"|"online"
+function Standalone.SetMode(mode)
+    mode_ = (mode == "online") and "online" or "solo"
+    Telemetry.Log("mode_select", { mode = "solo", selected = mode_ })
+end
+
+---@return string
+function Standalone.GetMode()
+    return mode_
 end
 
 --- 调试用：强制结算（自动化验证 / 快速看结算面板）
@@ -370,9 +395,13 @@ function Standalone.Update(dt)
                 local rec = Profile.RecordMatch({
                     won = won,
                     deposited = localPlayer_.stats.deposited or 0,
+                    stolen = localPlayer_.stats.stolen or 0,
+                    hits = localPlayer_.stats.hits or 0,
                     charId = localPlayer_.charId,
                 })
                 Hud.SetRecord(rec)
+                Menu.RefreshCoins()
+                Telemetry.Log("reward", { mode = "solo", coins = rec.coinsEarned, total = rec.coins })
             end
             Menu.SetState(sim_.state)
         end

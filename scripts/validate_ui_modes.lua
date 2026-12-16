@@ -1,0 +1,184 @@
+-- ============================================================================
+-- validate_ui_modes.lua — 模式选择 / 皮肤商店 UI / 皮肤图集就绪 验证（单机入口）
+-- 覆盖：模式切换（人机对战 ↔ 联机匹配）与单机入口的说明拦截、商店买卖装备
+--       不扣错钱/不足提示、金币刷新、图集资源就绪；结束时停留在商店面板供截图。
+-- ============================================================================
+
+local Standalone = require("network.Standalone")
+local Settings = require("config.Settings")
+local Profile = require("core.Profile")
+local Menu = require("ui.Menu")
+local SpriteCache = require("core.SpriteCache")
+
+Profile.Reload()
+Profile.SetTutorialSeen(true)
+Profile.SetVolume(70)
+Profile.SetMuted(false)
+
+Standalone.Start()
+
+local sim = Standalone.GetSim()
+local pass, fail = 0, 0
+local t, tick = 0, 0
+local phase = "run"
+local phaseTimer = 0
+
+local function P(fmt, ...)
+    print("[UIMODE] " .. string.format(fmt, ...))
+end
+
+local function Check(name, cond, detail)
+    if cond then pass = pass + 1 else fail = fail + 1 end
+    P("CHECK %s %s %s", name, cond and "PASS" or "FAIL", detail or "")
+end
+
+local function SkinState(id)
+    local st = Menu.GetShopState()
+    for _, s in ipairs(st.skins or {}) do
+        if s.id == id then return s end
+    end
+    return nil
+end
+
+Standalone.onTick = function(dt)
+    t = t + dt
+    tick = tick + 1
+    phaseTimer = phaseTimer + dt
+
+    if phase == "run" then
+        if t < 0.4 then return end
+        Profile.SetTutorialSeen(true)
+        Menu.HideHelp()
+        Profile.ResetProgress()
+        Menu.RefreshCoins()
+
+        -- 1) 默认人机对战模式
+        Check("default_solo_mode", Menu.GetMode() == "solo" and Standalone.GetMode() == "solo",
+            string.format("menu=%s game=%s", tostring(Menu.GetMode()), tostring(Standalone.GetMode())))
+        Check("difficulty_visible_solo", Menu.IsDifficultyVisible() == true)
+        Check("mode_hint_hidden_solo", Menu.IsModeHintVisible() == false)
+        Check("coins_zero_ui", Menu.GetCoinsShown() == 0, "coins=" .. tostring(Menu.GetCoinsShown()))
+
+        -- 2) 切到联机匹配：单机入口不联网，点开始只给模式说明
+        Menu.ToggleMode()
+        Check("toggle_online", Menu.GetMode() == "online" and Standalone.GetMode() == "online",
+            string.format("menu=%s game=%s", tostring(Menu.GetMode()), tostring(Standalone.GetMode())))
+        Check("difficulty_hidden_online", Menu.IsDifficultyVisible() == false)
+        Check("mode_hint_visible_online", Menu.IsModeHintVisible() == true)
+        Menu.ClickStart()
+        Check("solo_online_start_blocked",
+            sim.state == sim.STATE.Selecting and Menu.IsModeHelpVisible() == true,
+            string.format("sim=%d modeHelp=%s", sim.state, tostring(Menu.IsModeHelpVisible())))
+        Menu.HideModeHelp()
+        Check("mode_help_hidden", Menu.IsModeHelpVisible() == false)
+        Menu.ToggleMode()
+        Check("toggle_back_solo", Menu.GetMode() == "solo" and Standalone.GetMode() == "solo"
+            and Menu.IsDifficultyVisible() == true and Menu.IsModeHintVisible() == false,
+            string.format("menu=%s diff=%s hint=%s", tostring(Menu.GetMode()),
+                tostring(Menu.IsDifficultyVisible()), tostring(Menu.IsModeHintVisible())))
+
+        -- 3) 商店：初始状态与金币不足
+        Check("shop_hidden_initially", Menu.IsShopVisible() == false)
+        Menu.ShowShop()
+        Check("shop_open", Menu.IsShopVisible() == true)
+        local ss = Menu.GetShopState()
+        Check("shop_initial_state", ss.coins == 0 and #ss.skins == 8, string.format("coins=%d skins=%d", ss.coins, #ss.skins))
+        local ok, res, msg = Menu.SkinAction("lazi_ice")
+        Check("shop_insufficient_initial", ok == false and res == "insufficient"
+            and string.find(msg, "金币不足", 1, true) ~= nil and string.find(msg, "60", 1, true) ~= nil
+            and Profile.GetCoins() == 0, msg)
+
+        -- 4) 一局胜利结算金币 → 菜单金币刷新
+        local rec = Profile.RecordMatch({ won = true, deposited = 2, stolen = 1, hits = 2, charId = "lazi" })
+        Menu.RefreshCoins()
+        Check("coins_after_match", rec.coinsEarned == 39 and Menu.GetCoinsShown() == 39 and Profile.GetCoins() == 39,
+            string.format("earned=%d ui=%d", rec.coinsEarned, Menu.GetCoinsShown()))
+        ok, res, msg = Menu.SkinAction("lazi_ice")
+        Check("shop_still_insufficient", ok == false and res == "insufficient"
+            and string.find(msg, "21", 1, true) ~= nil and Profile.GetCoins() == 39, msg)
+
+        -- 5) 购买并自动装备
+        Profile.AddCoins(100)
+        Menu.RefreshCoins()
+        Check("coins_added", Menu.GetCoinsShown() == 139, "coins=" .. tostring(Menu.GetCoinsShown()))
+        ok, res, msg = Menu.SkinAction("lazi_ice")
+        Check("shop_buy_equip", ok == true and res == "bought" and Profile.GetCoins() == 79
+            and Profile.GetEquippedSkinId("lazi") == "lazi_ice"
+            and string.find(msg, "购买成功", 1, true) ~= nil, msg)
+        local ice, classic = SkinState("lazi_ice"), SkinState("lazi_classic")
+        Check("shop_state_after_buy", ice ~= nil and ice.owned == true and ice.equipped == true
+            and classic ~= nil and classic.owned == true and classic.equipped == false, "lazi_ice=equipped")
+        Check("shop_ui_coins_synced", Menu.GetCoinsShown() == 79 and Menu.GetShopState().coins == 79, "coins=79")
+
+        -- 6) 点击已拥有皮肤：只装备不扣钱
+        ok, res, msg = Menu.SkinAction("lazi_classic")
+        Check("shop_equip_classic", ok == true and res == "equipped"
+            and Profile.GetEquippedSkinId("lazi") == "lazi_classic" and Profile.GetCoins() == 79, msg)
+        ok, res, msg = Menu.SkinAction("lazi_ice")
+        Check("shop_equip_owned", ok == true and res == "equipped"
+            and Profile.GetEquippedSkinId("lazi") == "lazi_ice" and Profile.GetCoins() == 79, msg)
+        ok, res, msg = Menu.SkinAction("lazi_ice")
+        Check("shop_reclick_no_charge", ok == true and res == "equipped" and Profile.GetCoins() == 79, msg)
+
+        -- 7) 差 1 金币买不起紫电雷子（80）
+        ok, res, msg = Menu.SkinAction("leizi_thunder")
+        Check("shop_insufficient_one", ok == false and res == "insufficient"
+            and string.find(msg, "还差 1 金币", 1, true) ~= nil and Profile.GetCoins() == 79, msg)
+        Profile.AddCoins(1)
+        Menu.RefreshCoins()
+        ok, res, msg = Menu.SkinAction("leizi_thunder")
+        Check("shop_buy_thunder", ok == true and res == "bought" and Profile.GetCoins() == 0
+            and Profile.GetEquippedSkinId("leizi") == "leizi_thunder", msg)
+
+        -- 8) 未知皮肤
+        ok, res, msg = Menu.SkinAction("ghost_skin")
+        Check("shop_unknown_skin", ok == false and res == "unknown"
+            and string.find(msg, "未知", 1, true) ~= nil, msg)
+
+        -- 9) 商店开关 + 存档
+        Menu.HideShop()
+        Check("shop_close", Menu.IsShopVisible() == false)
+        local loaded = Profile.Reload()
+        Check("profile_persist_ui", loaded.coins == 0 and loaded.ownedSkins["lazi_ice"] == true
+            and loaded.ownedSkins["leizi_thunder"] == true
+            and loaded.equippedSkins["lazi"] == "lazi_ice"
+            and loaded.equippedSkins["leizi"] == "leizi_thunder",
+            string.format("coins=%d", loaded.coins))
+
+        -- 10) 准备最终截图状态：150 金币 → 买冰霜辣椒+赤焰茄子，再点紫电雷子显示金币不足
+        Profile.ResetProgress()
+        Profile.AddCoins(150)
+        Menu.RefreshCoins()
+        Menu.ShowShop()
+        Menu.SkinAction("lazi_ice")     -- -60 → 90
+        Menu.SkinAction("qiezi_flame")  -- -80 → 10
+        local okLast, resLast, msgLast = Menu.SkinAction("leizi_thunder")  -- 差 70
+        Check("shot_state_ready", okLast == false and resLast == "insufficient"
+            and Profile.GetCoins() == 10 and string.find(msgLast, "还差 70 金币", 1, true) ~= nil,
+            string.format("coins=%d msg=%s", Profile.GetCoins(), tostring(msgLast)))
+        phase = "sprites"
+        phaseTimer = 0
+        return
+    end
+
+    if phase == "sprites" then
+        -- 等异步贴图就绪：8 张角色图集（4 经典 + 4 换色皮肤）都应成功加载
+        local allReady, missing = true, {}
+        for _, skin in ipairs(Settings.Skins) do
+            if not SpriteCache.IsReady(skin.path) then
+                allReady = false
+                missing[#missing + 1] = skin.path
+            end
+        end
+        if allReady or phaseTimer > 8.0 then
+            Check("skin_atlases_ready", allReady, #missing == 0 and "8/8 atlases" or ("missing: " .. table.concat(missing, ",")))
+            Check("shop_visible_for_shot", Menu.IsShopVisible() == true and Menu.GetMode() == "solo",
+                string.format("shop=%s mode=%s", tostring(Menu.IsShopVisible()), tostring(Menu.GetMode())))
+            P("RESULT pass=%d fail=%d", pass, fail)
+            phase = "done"
+        end
+        return
+    end
+end
+
+P("entry loaded")

@@ -190,6 +190,78 @@ function Settings.GetCharacter(id)
 end
 
 -- ----------------------------------------------------------------------------
+-- 金币与皮肤商店（纯本地轻量养成，不改角色数值，不影响平衡）
+-- 每局限时 90 秒：参与 + 胜利 + 入库/抢帽/命中奖励，全部记在本地 Profile。
+-- ----------------------------------------------------------------------------
+Settings.Economy = {
+    MatchBase = 10,      -- 完成一局参与奖
+    WinBonus = 20,       -- 所在队伍获胜额外奖励
+    PerDeposit = 3,      -- 每顶入库帽子
+    PerSteal = 1,        -- 每顶抢到的帽子
+    PerHit = 1,          -- 每次雪球命中
+    MaxReward = 120,     -- 单局奖励上限（防止异常数值膨胀）
+}
+
+-- 皮肤表：每个角色 1 个经典（免费）+ 1 个换色皮肤（金币购买）。
+-- 只改贴图配色，不改碰撞、动画帧区间与角色数值；图集仍为 1472x32 46 帧。
+Settings.Skins = {
+    { id = "lazi_classic",   charId = "lazi",  name = "经典辣椒", price = 0,
+      path = "image/character/Lazi.png" },
+    { id = "lazi_ice",       charId = "lazi",  name = "冰霜辣椒", price = 60,
+      path = "image/character/Lazi_Ice.png" },
+    { id = "leizi_classic",  charId = "leizi", name = "经典雷子", price = 0,
+      path = "image/character/Leizi.png" },
+    { id = "leizi_thunder",  charId = "leizi", name = "紫电雷子", price = 80,
+      path = "image/character/Leizi_Thunder.png" },
+    { id = "qiezi_classic",  charId = "qiezi", name = "经典茄子", price = 0,
+      path = "image/character/Qiezi.png" },
+    { id = "qiezi_flame",    charId = "qiezi", name = "赤焰茄子", price = 80,
+      path = "image/character/Qiezi_Flame.png" },
+    { id = "taozi_classic",  charId = "taozi", name = "经典桃子", price = 0,
+      path = "image/character/Taozi.png" },
+    { id = "taozi_mint",     charId = "taozi", name = "薄荷桃子", price = 60,
+      path = "image/character/Taozi_Mint.png" },
+}
+
+---@param charId string
+---@return table
+function Settings.DefaultSkinFor(charId)
+    for _, s in ipairs(Settings.Skins) do
+        if s.charId == charId and s.price <= 0 then return s end
+    end
+    return Settings.Skins[1]
+end
+
+---@param skinId string|nil
+---@return table|nil
+function Settings.FindSkin(skinId)
+    if type(skinId) ~= "string" then return nil end
+    for _, s in ipairs(Settings.Skins) do
+        if s.id == skinId then return s end
+    end
+    return nil
+end
+
+---@param charId string
+---@param skinId string|nil
+---@return table
+function Settings.GetSkin(charId, skinId)
+    local s = Settings.FindSkin(skinId)
+    if s ~= nil and s.charId == charId then return s end
+    return Settings.DefaultSkinFor(charId)
+end
+
+---@param charId string
+---@return table[]
+function Settings.SkinsFor(charId)
+    local out = {}
+    for _, s in ipairs(Settings.Skins) do
+        if s.charId == charId then out[#out + 1] = s end
+    end
+    return out
+end
+
+-- ----------------------------------------------------------------------------
 -- 关卡几何（世界坐标，直接来自 GameScene.unity 的解析结果）
 -- 坐标系与 Unity 一致：X 向右，Y 向上，单位为世界单位。
 -- ----------------------------------------------------------------------------
@@ -360,6 +432,12 @@ Settings.Group = {
 -- ----------------------------------------------------------------------------
 -- 网络
 -- ----------------------------------------------------------------------------
+-- 匹配规则：真人优先进入同一房间；满 6 名真人立即开局，
+-- 等待超过 30 秒自动用 AI 补满空位并开局（在“人机对战”单机模式不参与）。
+Settings.Matchmaking = {
+    Timeout = 30,
+}
+
 Settings.Network = {
     MaxPlayers = 6,             -- 3v3
     TickRate = 1 / 30,          -- 服务端输入采样与状态广播间隔

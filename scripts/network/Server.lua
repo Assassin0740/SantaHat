@@ -12,6 +12,7 @@ local World = require("core.World")
 local Entities = require("game.Entities")
 local Sim = require("game.Sim")
 local Shared = require("network.Shared")
+local Matchmaking = require("network.Matchmaking")
 local PlayerSessions = require("urhox-libs.Network.PlayerSessions")
 
 local Server = {}
@@ -20,20 +21,57 @@ local Server = {}
 local sim_ = nil
 ---@type Scene
 local scene_ = nil
+---@type table
+local queue_ = nil
+local queueBroadcastTimer_ = 0
+local QUEUE_BROADCAST_INTERVAL = 0.5
 
 -- userId -> playerId
 local userToPlayer_ = {}
 local assignedCount_ = 0
 
---- 向所有客户端广播一条对局/房间提示事件（事件名放在 Event 字段）
+--- 向所有客户端广播一条对局/房间提示事件（事件名放在 Event 字段，可附带数值/字符串字段）
 ---@param eventName string
 ---@param playerId? integer
-local function BroadcastMatchEvent(eventName, playerId)
+---@param fields? table
+local function BroadcastMatchEvent(eventName, playerId, fields)
     pcall(function()
         local vm = VariantMap()
         vm["Event"] = Variant(eventName)
         if playerId ~= nil then vm["PlayerId"] = Variant(playerId) end
+        if fields ~= nil then
+            for k, v in pairs(fields) do
+                if type(v) == "number" then
+                    vm[k] = Variant(v)
+                elseif type(v) == "string" then
+                    vm[k] = Variant(v)
+                elseif type(v) == "boolean" then
+                    vm[k] = Variant(v and 1 or 0)
+                end
+            end
+        end
         network:BroadcastRemoteEvent(Shared.EVENTS.MATCH_EVENT, true, vm)
+    end)
+end
+
+--- 向每个在线客户端单独推送匹配队列状态（Me=1 表示该客户端自己在队列里）
+local function BroadcastQueueStatus()
+    if queue_ == nil then return end
+    local st = queue_:Status()
+    PlayerSessions.Server.ForEachOnline(function(entry, conn)
+        if entry.state == nil or conn == nil then return end
+        pcall(function()
+            local vm = VariantMap()
+            vm["Event"] = Variant("Matchmaking")
+            vm["Active"] = Variant(st.active and 1 or 0)
+            vm["WaitLeft"] = Variant(st.waitLeft)
+            vm["Requested"] = Variant(st.requested)
+            vm["Humans"] = Variant(st.humans)
+            vm["Timeout"] = Variant(st.timeout)
+            vm["MaxHumans"] = Variant(st.maxHumans)
+            vm["Me"] = Variant(queue_:IsRequested(entry.state.playerId) and 1 or 0)
+            conn:SendRemoteEvent(Shared.EVENTS.MATCH_EVENT, true, vm)
+        end)
     end)
 end
 
@@ -46,11 +84,14 @@ function Server.Start()
 
     scene_ = World.Create(true)
     sim_ = Sim.Create({ netMode = REPLICATED, scene = scene_ })
+    queue_ = Matchmaking.New()
+    queueBroadcastTimer_ = 0
 
     Shared.RegisterServerEvents()
 
     -- 事件注册后再订阅（接收方必须先注册才会处理）
     SubscribeToEvent(Shared.EVENTS.START_MATCH, Server.HandleStartMatch)
+    SubscribeToEvent(Shared.EVENTS.CANCEL_MATCH, Server.HandleCancelMatch)
     SubscribeToEvent(Shared.EVENTS.REQUEST_RESTART, Server.HandleRequestRestart)
 
     PlayerSessions.Server.Setup({
@@ -108,6 +149,11 @@ function Server.Start()
                 p.node:SetVar("IsBot", Variant(true))
                 sim_.bots[p.id] = require("game.Bot").Create(p)
             end
+            -- 离开的玩家从匹配队列移除；若队列因此关闭也同步通知其余客户端
+            if queue_ ~= nil and entry.state ~= nil and queue_:IsRequested(entry.state.playerId) then
+                queue_:Cancel(entry.state.playerId)
+                BroadcastQueueStatus()
+            end
             userToPlayer_[tostring(entry.userId)] = nil
             print(string.format("[Server] 玩家 %s 离开：%s（已转 AI）",
                 tostring(entry.userId), reason))
@@ -162,6 +208,34 @@ local function FillBots()
     end
 end
 
+--- 从匹配队列开局：请求者用自己提交的角色，其余席位随机角色；空位由 FillBots 补齐 AI
+---@param reason string "timeout"|"full"|"immediate"
+local function StartMatchFromQueue(reason)
+    local chars = queue_:GetRequestedChars()
+    queue_:Reset()
+    queueBroadcastTimer_ = 0
+
+    FillBots()
+
+    local assignments = {}
+    local humanCount = 0
+    for _, p in pairs(Entities.Players) do
+        local req = chars[p.id]
+        if req ~= nil and Settings.GetCharacter(req).id == req then
+            assignments[p.id] = req
+        else
+            assignments[p.id] = Util.Pick(Settings.CharacterOrder)
+        end
+        if not p.isBot then humanCount = humanCount + 1 end
+    end
+    sim_:StartMatch(assignments)
+    Telemetry.Log("match_start", { mode = "server", reason = reason, humans = humanCount })
+    print(string.format("[Server] 匹配开局（%s）：真人 %d 人，AI %d 人",
+        tostring(reason), humanCount, 6 - humanCount))
+    BroadcastMatchEvent("MatchStart")
+    BroadcastQueueStatus()
+end
+
 -- ============================================================================
 -- 主循环
 -- ============================================================================
@@ -186,6 +260,29 @@ function Server.Update(dt)
     end)
 
     sim_:Update(dt)
+
+    -- 匹配队列推进：仅在选角阶段有效；满员或等待超过 30 秒自动开局（空位 AI 补齐）
+    if queue_ ~= nil then
+        queue_:SetOnlineHumans(PlayerSessions.Server.CountOnline())
+        if sim_.state == Sim.STATE.Selecting then
+            if queue_:IsActive() then
+                local result = queue_:Update(dt)
+                if result == "timeout" or result == "full" then
+                    StartMatchFromQueue(result)
+                else
+                    queueBroadcastTimer_ = queueBroadcastTimer_ + dt
+                    if queueBroadcastTimer_ >= QUEUE_BROADCAST_INTERVAL then
+                        queueBroadcastTimer_ = 0
+                        BroadcastQueueStatus()
+                    end
+                end
+            end
+        elseif queue_:IsActive() then
+            queue_:Reset()
+            queueBroadcastTimer_ = 0
+            BroadcastQueueStatus()
+        end
+    end
 
     -- 表现事件广播
     local events = sim_:DrainEvents()
@@ -213,7 +310,7 @@ end
 -- 客户端事件
 -- ============================================================================
 
---- 客户端选好角色并请求开局
+--- 客户端选好角色并请求匹配（Immediate=1 时跳过队列直接开局，供自动化验证使用）
 function Server.HandleStartMatch(eventType, eventData)
     local connection = eventData["Connection"]:GetPtr("Connection")
     local entry = PlayerSessions.Server.FromConnection(connection)
@@ -236,26 +333,41 @@ function Server.HandleStartMatch(eventType, eventData)
         return
     end
 
-    -- 只有第一个真人能开局
     if sim_.state ~= Sim.STATE.Selecting then return end
 
-    FillBots()
+    local immediateVar = eventData["Immediate"]
+    local immediate = immediateVar ~= nil and immediateVar:GetInt() == 1
+    local playerId = entry.state.playerId
 
-    -- 蓝方用请求者的角色，其余随机分配
-    local assignments = {}
-    for _, p in pairs(Entities.Players) do
-        if p.id == entry.state.playerId then
-            assignments[p.id] = charId
-        else
-            assignments[p.id] = Util.Pick(Settings.CharacterOrder)
-        end
+    queue_:Request(playerId, charId)
+    if immediate then
+        print(string.format("[Server] 立即开局请求：playerId=%d char=%s", playerId, charId))
+        StartMatchFromQueue("immediate")
+        return
     end
-    sim_:StartMatch(assignments)
-    Telemetry.Log("match_start", { mode = "server", char = charId })
-    BroadcastMatchEvent("MatchStart")
+
+    print(string.format("[Server] 匹配入队：playerId=%d char=%s 队列 %d 人 剩余 %.1f 秒",
+        playerId, charId, queue_:RequestedCount(), queue_:GetWaitLeft()))
+    Telemetry.Log("matchmaking_enter", { mode = "server", char = charId,
+        requested = queue_:RequestedCount() })
+    BroadcastQueueStatus()
 end
 
---- 客户端请求重开
+--- 客户端取消匹配
+function Server.HandleCancelMatch(eventType, eventData)
+    local connection = eventData["Connection"]:GetPtr("Connection")
+    local entry = PlayerSessions.Server.FromConnection(connection)
+    if entry == nil or entry.state == nil then return end
+
+    local closed, reason = queue_:Cancel(entry.state.playerId)
+    print(string.format("[Server] 匹配取消：playerId=%d 结果=%s 队列 %d 人",
+        entry.state.playerId, tostring(reason), queue_:RequestedCount()))
+    Telemetry.Log("matchmaking_cancel", { mode = "server",
+        closed = closed and true or false, requested = queue_:RequestedCount() })
+    BroadcastQueueStatus()
+end
+
+--- 客户端请求重开（回到选角）
 function Server.HandleRequestRestart(eventType, eventData)
     local connection = eventData["Connection"]:GetPtr("Connection")
     local entry = PlayerSessions.Server.FromConnection(connection)
@@ -263,6 +375,11 @@ function Server.HandleRequestRestart(eventType, eventData)
     if sim_.state ~= Sim.STATE.GameOver then return end
 
     sim_:ResetMatch()
+    if queue_ ~= nil then
+        queue_:Reset()
+        queueBroadcastTimer_ = 0
+        BroadcastQueueStatus()
+    end
     Telemetry.Log("restart", { mode = "server" })
     BroadcastMatchEvent("MatchReset")
 end

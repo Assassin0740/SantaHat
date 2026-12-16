@@ -1,9 +1,11 @@
 -- ============================================================================
--- Profile.lua — 本地设置与轻量留存（音量/静音/新手引导已读/生涯战绩）
+-- Profile.lua — 本地设置与轻量留存（音量/静音/新手引导已读/生涯战绩/金币/皮肤）
 -- 走 UrhoX 的 File 存档 API（项目 + 用户隔离，服务器模式自动跳过）。
 -- 所有读写都 pcall 兜底：存档损坏/不可用时退回默认值，不影响对局。
 -- 服务端（IsServerMode）不读写文件，只返回内存默认值。
 -- ============================================================================
+
+local Settings = require("config.Settings")
 
 local Profile = {}
 
@@ -21,6 +23,10 @@ local DEFAULT = {
     bestDeposited = 0,
     totalDeposited = 0,
     charUses = {},
+    coins = 0,
+    totalEarned = 0,
+    ownedSkins = {},
+    equippedSkins = {},
 }
 
 local data_ = nil
@@ -69,10 +75,26 @@ local function Sanitize(raw)
             end
         end
     end
+    d.coins = ClampInt(raw.coins, 0, 1000000000, 0)
+    d.totalEarned = ClampInt(raw.totalEarned, 0, 1000000000, 0)
+    if type(raw.ownedSkins) == "table" then
+        for k, v in pairs(raw.ownedSkins) do
+            if type(k) == "string" and v == true then
+                d.ownedSkins[k] = true
+            end
+        end
+    end
+    if type(raw.equippedSkins) == "table" then
+        for k, v in pairs(raw.equippedSkins) do
+            if type(k) == "string" and type(v) == "string" then
+                d.equippedSkins[k] = v
+            end
+        end
+    end
     return d
 end
 
--- 手写 JSON 序列化（只有扁平字段 + 一层 charUses，避免依赖 cjson 是否可用）
+-- 手写 JSON 序列化（扁平字段 + 一层字符串表，避免依赖 cjson 是否可用）
 local function Encode(d)
     local function q(s)
         s = tostring(s):gsub("\\", "\\\\"):gsub("\"", "\\\"")
@@ -89,6 +111,8 @@ local function Encode(d)
         "\"bestStreak\":" .. tostring(d.bestStreak),
         "\"bestDeposited\":" .. tostring(d.bestDeposited),
         "\"totalDeposited\":" .. tostring(d.totalDeposited),
+        "\"coins\":" .. tostring(d.coins),
+        "\"totalEarned\":" .. tostring(d.totalEarned),
     }
     local uses = {}
     local keys = {}
@@ -98,6 +122,27 @@ local function Encode(d)
         uses[#uses + 1] = q(k) .. ":" .. tostring(d.charUses[k])
     end
     parts[#parts + 1] = "\"charUses\":{" .. table.concat(uses, ",") .. "}"
+
+    local owned = {}
+    local okeys = {}
+    for k, v in pairs(d.ownedSkins) do
+        if v == true then okeys[#okeys + 1] = k end
+    end
+    table.sort(okeys)
+    for _, k in ipairs(okeys) do
+        owned[#owned + 1] = q(k) .. ":true"
+    end
+    parts[#parts + 1] = "\"ownedSkins\":{" .. table.concat(owned, ",") .. "}"
+
+    local equipped = {}
+    local ekeys = {}
+    for k in pairs(d.equippedSkins) do ekeys[#ekeys + 1] = k end
+    table.sort(ekeys)
+    for _, k in ipairs(ekeys) do
+        equipped[#equipped + 1] = q(k) .. ":" .. q(d.equippedSkins[k])
+    end
+    parts[#parts + 1] = "\"equippedSkins\":{" .. table.concat(equipped, ",") .. "}"
+
     return "{" .. table.concat(parts, ",") .. "}"
 end
 
@@ -181,11 +226,37 @@ function Profile.SetTutorialSeen(seen)
 end
 
 -- ----------------------------------------------------------------------------
+-- 金币奖励计算（每局结束由 RecordMatch 发放；纯函数便于验证）
+-- ----------------------------------------------------------------------------
+
+---@param info table { won:boolean, deposited:integer, stolen:integer, hits:integer }
+---@return integer coins
+---@return table breakdown { base, win, deposit, steal, hit }
+function Profile.CalcReward(info)
+    local E = Settings.Economy
+    info = info or {}
+    local base = E.MatchBase
+    local win = info.won == true and E.WinBonus or 0
+    local dep = ClampInt(info.deposited, 0, 1000000, 0)
+    local stolen = ClampInt(info.stolen, 0, 1000000, 0)
+    local hits = ClampInt(info.hits, 0, 1000000, 0)
+    local depositCoins = dep * E.PerDeposit
+    local stealCoins = stolen * E.PerSteal
+    local hitCoins = hits * E.PerHit
+    local total = base + win + depositCoins + stealCoins + hitCoins
+    if E.MaxReward and total > E.MaxReward then total = E.MaxReward end
+    return total, {
+        base = base, win = win,
+        deposit = depositCoins, steal = stealCoins, hit = hitCoins,
+    }
+end
+
+-- ----------------------------------------------------------------------------
 -- 轻量战绩留存
 -- ----------------------------------------------------------------------------
 
---- 一局结束后记录；返回最新快照（含本局是否刷新最佳连胜 / 最高入库）
----@param info table { won:boolean, deposited:integer, charId:string }
+--- 一局结束后记录；返回最新快照（含本局是否刷新最佳连胜 / 最高入库 / 金币奖励）
+---@param info table { won:boolean, deposited:integer, stolen?:integer, hits?:integer, charId:string }
 ---@return table
 function Profile.RecordMatch(info)
     local d = Profile.Load()
@@ -207,6 +278,9 @@ function Profile.RecordMatch(info)
     if type(info.charId) == "string" and info.charId ~= "" then
         d.charUses[info.charId] = (d.charUses[info.charId] or 0) + 1
     end
+    local earned, reward = Profile.CalcReward(info)
+    d.coins = math.min(1000000000, d.coins + earned)
+    d.totalEarned = math.min(1000000000, d.totalEarned + earned)
     Profile.Save()
     return {
         won = info.won == true,
@@ -219,6 +293,10 @@ function Profile.RecordMatch(info)
         bestDeposited = d.bestDeposited,
         newBestStreak = info.won == true and d.bestStreak > prevBestStreak,
         newBestDeposited = dep > prevBestDeposited,
+        coins = d.coins,
+        coinsEarned = earned,
+        totalEarned = d.totalEarned,
+        reward = reward,
     }
 end
 
@@ -230,7 +308,99 @@ function Profile.Records()
         games = d.games, wins = d.wins, losses = d.losses,
         streak = d.streak, bestStreak = d.bestStreak,
         bestDeposited = d.bestDeposited, totalDeposited = d.totalDeposited,
+        coins = d.coins, totalEarned = d.totalEarned,
     }
+end
+
+-- ----------------------------------------------------------------------------
+-- 金币 / 皮肤商店
+-- ----------------------------------------------------------------------------
+
+---@return integer
+function Profile.GetCoins()
+    return Profile.Load().coins
+end
+
+--- 增加金币（奖励/验证用）；返回最新金币数
+---@param amount integer
+---@return integer
+function Profile.AddCoins(amount)
+    local n = ClampInt(amount, 0, 1000000000, 0)
+    local d = Profile.Load()
+    d.coins = math.min(1000000000, d.coins + n)
+    if n > 0 then
+        d.totalEarned = math.min(1000000000, d.totalEarned + n)
+    end
+    Profile.Save()
+    return d.coins
+end
+
+---@param skinId string|nil
+---@return boolean
+function Profile.IsSkinOwned(skinId)
+    local skin = Settings.FindSkin(skinId)
+    if skin == nil then return false end
+    if skin.price <= 0 then return true end
+    return Profile.Load().ownedSkins[skinId] == true
+end
+
+--- 购买皮肤（不自动装备）；返回 ok, reason
+---@param skinId string
+---@return boolean ok
+---@return string reason "bought"|"owned"|"free"|"insufficient"|"unknown"
+function Profile.BuySkin(skinId)
+    local skin = Settings.FindSkin(skinId)
+    if skin == nil then return false, "unknown" end
+    if skin.price <= 0 then return true, "free" end
+    local d = Profile.Load()
+    if d.ownedSkins[skinId] == true then return true, "owned" end
+    if d.coins < skin.price then return false, "insufficient" end
+    d.coins = d.coins - skin.price
+    d.ownedSkins[skinId] = true
+    Profile.Save()
+    return true, "bought"
+end
+
+--- 装备已拥有皮肤（免费经典皮肤始终可用）；返回 ok, reason
+---@param skinId string
+---@return boolean ok
+---@return string reason "equipped"|"not_owned"|"unknown"
+function Profile.EquipSkin(skinId)
+    local skin = Settings.FindSkin(skinId)
+    if skin == nil then return false, "unknown" end
+    if not Profile.IsSkinOwned(skinId) then return false, "not_owned" end
+    local d = Profile.Load()
+    if skin.price <= 0 then
+        d.equippedSkins[skin.charId] = nil
+    else
+        d.equippedSkins[skin.charId] = skinId
+    end
+    Profile.Save()
+    return true, "equipped"
+end
+
+--- 角色当前装备的皮肤 id（始终返回有效皮肤：默认经典）
+---@param charId string
+---@return string skinId
+function Profile.GetEquippedSkinId(charId)
+    local d = Profile.Load()
+    local sid = d.equippedSkins[charId]
+    local skin = Settings.FindSkin(sid)
+    if skin ~= nil and skin.charId == charId and Profile.IsSkinOwned(sid) then
+        return sid
+    end
+    return Settings.DefaultSkinFor(charId).id
+end
+
+--- 重置金币/皮肤进度（保留音量/引导/生涯战绩；测试与“清空养成”用）
+function Profile.ResetProgress()
+    local d = Profile.Load()
+    d.coins = 0
+    d.totalEarned = 0
+    d.ownedSkins = {}
+    d.equippedSkins = {}
+    Profile.Save()
+    return d
 end
 
 return Profile
