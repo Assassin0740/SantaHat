@@ -17,7 +17,8 @@
   - `validate_sudden.lua`（金帽制胜 reason=3，PASS）
   - `validate_pause.lua`（24/24：说明/音量/静音/存档重载/暂停冻结/恢复/返回选角清零/结算记录/重开）
   - `validate_help.lua`、`validate_pauseshot.lua`、`validate_result.lua`、`validate_menu.lua`（均 PASS，截图已人工核对）
-  - `validate_leak.lua`（3 局连续对局：帽子/玩家/场景子节点/事件队列/内存稳定，PASS）
+  - `validate_leak.lua`（3 局连续对局：帽子/玩家/场景子节点/事件队列/内存稳定，9/9 PASS）
+  - 多分辨率：1280x720 与 2340x1080 下 `validate_result.lua`、`validate_pauseshot.lua` 均 PASS，截图核对无重叠/截断
   - `validate_net.lua`（远端构建测试服，PASS）、`validate_net_mismatch.lua`（协议 999 触发版本兜底 3/3 PASS）
   - `taptap-maker build` 成功（40s，远端构建并自动同步 `origin`；`github` 未推送）
 - `.project/settings.json` 保持 `multiplayer.enabled = true`；validate 必须带 `--network`（不带会报 `UNSUPPORTED`）。不要为了单机验证把它改成 `false`（确需临时改，改完记得改回 `true`）。

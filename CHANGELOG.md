@@ -24,6 +24,7 @@
 - 回归：`validate_input.lua` 13/13 PASS、`validate_difficulty.lua` 8/8 PASS、`validate_sudden.lua` PASS、`validate_solo.lua` PASS（6800 帧）。
 - `validate_net.lua` PASS；`validate_net_mismatch.lua` 3/3 PASS。
 - `validate_leak.lua` 3 局 18500 帧 PASS 9/9：帽子 23/23/23、玩家 6/6/6、场景子节点 42/42/42、事件队列 0、内存 6059→6062→6061KB（首轮发现验证脚本占位符错误并修正后复测通过）。
+- 多分辨率：`--width 1280 --height 720` 与 `--width 2340 --height 1080` 下 `validate_result.lua`、`validate_pauseshot.lua` 均 PASS，截图核对无重叠/截断。
 
 ### 已知未完成
 - 真机手机触控/安全区、低端机性能与内存长时测量、多台真机联机掉线重连实测尚未执行。
