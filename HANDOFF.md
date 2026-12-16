@@ -31,6 +31,9 @@
   - `validate_difficulty.lua` 8/8 PASS、`validate_sudden.lua` PASS、`validate_leak.lua` 9/9 PASS（3 局 memKB 6080→6095→6105）
   - `validate_pauseshot.lua` 改为进入对局后再暂停（避免 splash 阶段冻结场景）；暂停/说明/结算/暂停面板回归均 PASS
   - `taptap-maker build` 成功（40s，远端构建并自动同步 `origin`；`github` 未推送）
+- 2026-12-16 后续修复：AI/玩家倒走（`View.lua` `flipX = facing > 0`、`Entities.ThrowPoint` 按 `facing` 镜像、蓝方开局 `facing=-1`）、`TeamSpawns[2]` 镜像、防守位 AI 崩盘反击滞回（`Bot.lua` `sortieLow`）、项目显示名「雪帽大作战」。
+- 后续实测 PASS：`validate_facing.lua` 14/14；`validate_input.lua` 14/14（贴墙先向右转身再投）；`validate_result.lua` 3/3（解析真实 `Stats`）；`validate_leak.lua` 10/10（终局球 2/1/0、静态节点 19/19/19、内存 6123→6108→6114KB）；`validate_balance.lua` 11/11（8 局 52000 帧：比分 9:3/8:7/9:7/8:4/10:6/4:8/7:11/10:8，蓝 6:2、平均分差 3.38、7/8 领先易手、最长僵局≤25s；leizi 最高占比 41%）。全量回归（facing/input/movement/difficulty/sudden/pause/help/pauseshot/menu/result/safearea/lowfps/resilience/telemetry/solo/leak/balance）0 lua/resource/engine errors。
+- 2026-12-16 构建提交 `f7723ee`（`taptap-maker build` 30.6s，自动同步 `origin`，`github` 未推送）；随后 `validate_net.lua` PASS（780 帧）、`validate_net_mismatch.lua` 3/3 PASS。
 - `.project/settings.json` 保持 `multiplayer.enabled = true`；validate 必须带 `--network`（不带会报 `UNSUPPORTED`）。不要为了单机验证把它改成 `false`（确需临时改，改完记得改回 `true`）。
 - **注意**：`taptap-maker build` 会自动在本地提交 `chore: update maker project` 并同步到 `origin`；不会推 `github`。想让远端测试服跑新服务端代码必须 build 一次。
 
@@ -80,13 +83,13 @@
 - 逻辑：`scripts/game/Sim.lua`、`Entities.lua`（帽子挡墙分层、逐顶拾取、清空判据、加时金帽）、`Bot.lua`（防守位协作、单趟上限 carryCap、三档难度 `Bot.SetDifficulty`、按住跳跃修复）
 - 配置/缓存：`scripts/config/Settings.lua`（`PixelPpu=45`：帽子 32/45 1x、基地 240x124/45 4x、角色 64/45 2x、背景 738x415/45 1x）、`scripts/core/SpriteCache.lua`
 - UI/输入：`scripts/ui/Hud.lua`、`Menu.lua`（难度按钮 + 角色特性文案）、`scripts/core/Input.lua`
-- 验证：`scripts/validate_solo.lua`、`validate_menu.lua`、`validate_input.lua`、`validate_difficulty.lua`、`validate_sudden.lua`、`validate_net.lua`、`validate_pause.lua`、`validate_help.lua`、`validate_pauseshot.lua`、`validate_result.lua`、`validate_net_mismatch.lua`、`validate_leak.lua`、`validate_movement.lua`、`validate_safearea.lua`、`validate_lowfps.lua`、`validate_resilience.lua`、`validate_telemetry.lua`、`validate_balance.lua`
+- 验证：`scripts/validate_solo.lua`、`validate_menu.lua`、`validate_input.lua`、`validate_facing.lua`、`validate_difficulty.lua`、`validate_sudden.lua`、`validate_net.lua`、`validate_pause.lua`、`validate_help.lua`、`validate_pauseshot.lua`、`validate_result.lua`、`validate_net_mismatch.lua`、`validate_leak.lua`、`validate_movement.lua`、`validate_safearea.lua`、`validate_lowfps.lua`、`validate_resilience.lua`、`validate_telemetry.lua`、`validate_balance.lua`
 
 ## 6. 已知遗留（2026-12-16）
 
 1. 真机键鼠/触屏手感、切后台/锁屏/旋转/低帧率、低端机帧率与包体未实测；安全区已用模拟刘海注入验证（`validate_safearea.lua`），真机刘海/胶囊与高 DPR 缩放仍待实测。
 2. 多台真机同时在线/掉线重连/服务器关闭只做了单机空位 AI 与协议不一致兜底验证，未做多端真机联调。
-3. 对局节奏与四角色平衡未做多局统计调优（`validate_leak` 三局本地空闲席位均负于红方 AI）。
-4. 全 AI 四局样本显示红方 3:1 领先且一局分差 11，继续积累多局样本并微调 AI 协作/平衡（当前无单一角色压制）。
+3. 对局节奏与四角色平衡仍需多局观察：8 局全 AI 统计比分 9:3/8:7/9:7/8:4/10:6/4:8/7:11/10:8，蓝方 6:2 领先、平均分差 3.38、leizi 占比 41%（<55% 阈值），继续扩大样本后再决定是否微调。
+4. 平衡 8 局已覆盖四角色各 8 场轮换与领先易手/僵局断言，无单一角色压制；历史小瑕疵（帽子 2x 碰撞/视觉、基地门光缩放偏移、角色图集外帧）仍未改。
 5. 第三方素材 `BackdropWinter.png` 来源见 `README.md`，正式发布前按 Unity Asset Store EULA 保留署名/授权凭证。
 6. 本轮改动已在本地提交并同步 `origin`（构建自动提交）；`github` 远端尚未推送，推送前需用户确认。

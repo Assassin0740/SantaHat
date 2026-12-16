@@ -49,5 +49,15 @@
 - 新增 `validate_balance.lua`：本地席位交给 AI，四角色各打一局普通难度全 AI 对局；四局比分 6:11、6:9、1:12、13:5，均双方得分；四角色人均贡献 16.8–25.7，最高占比 35%，4/4 PASS。
 - 回归：`validate_help`、`validate_result` 3/3、`validate_pauseshot` 3/3、`validate_menu` 均 PASS；重新 build 后 `validate_net` PASS、`validate_net_mismatch` 3/3 PASS（期望文案未变）。
 
+### 朝向修复 / 出生点镜像 / 平衡 8 局（后续补充）
+- 修复 AI 与玩家「倒着走」：角色贴图原生面朝左，`View.DrawPlayers` 改为 `flipX = facing > 0`；`Entities.ThrowPoint` 改为 `pos.x - Settings.ThrowPoint.x * facing`；蓄力光晕/轨迹起点同步按朝向镜像；蓝方开局 `facing=-1` 面向中场。
+- 修复红方 1 号位凭空领先：`TeamSpawns[2]` 关于两基地中心镜像为 `{19.161,17.961,16.761, y=-1.65}`。
+- 防守位 AI 新增崩盘反击滞回（`Bot.lua` `sortieLow`）：己方基地 ≤4 帽且敌方基地 ≥8 帽时出击抢帽，恢复 ≥6 帽回防。
+- `.project/project.json` 显示名改为「雪帽大作战」。
+- 新增 `scripts/validate_facing.lua` + `.meta`（14/14 PASS）；`validate_input.lua` 增至 14/14（贴墙先向右转身再投）；`validate_result.lua` 排行榜改为解析真实 `Stats` 并等待统计 >0（3/3 PASS）；`validate_leak.lua` 改为有界帽子/重开清零/终局球/静态节点判据（10/10 PASS：终局球 2/1/0、静态节点 19/19/19、内存 6123→6108→6114KB）。
+- `validate_balance.lua` 重写为 8 局 11 项断言 PASS：比分 9:3、8:7、9:7、8:4、10:6、4:8、7:11、10:8（蓝 6:2、平均分差 3.38、7/8 局领先易手≥2、最长僵局 ≤25s）；角色贡献 lazi 203/8、leizi 509/19（41%）、qiezi 318/13、taozi 199/8；总计 594 抢帽 / 202 入库 / 433 命中。
+- 回归：`validate_facing` 14/14、`validate_input` 14/14、`validate_movement` 6/6、`validate_difficulty` 8/8、`validate_sudden` PASS、`validate_pause` 24/24、`validate_help` PASS、`validate_pauseshot` 3/3、`validate_menu` PASS、`validate_result` 3/3、`validate_safearea` 9/9、`validate_lowfps` 10/10、`validate_resilience` 14/14、`validate_telemetry` 10/10、`validate_solo` 6800 帧 PASS、`validate_leak` 10/10、`validate_balance` 11/11，均 0 lua/resource/engine errors。
+- `taptap-maker build` 成功（30.6s，提交 `f7723ee` 同步 `origin`，未推 `github`）；`validate_net.lua` PASS（780 帧）、`validate_net_mismatch.lua` 3/3 PASS。
+
 ### 已知未完成
-- 真机手机触控/安全区、低端机性能与内存长时测量、多台真机联机掉线重连实测尚未执行。
+- 真机手机触控/安全区、低端机性能与内存长时测量、多台真机联机掉线重连实测尚未执行；全 AI 8 局仍偏蓝方 6:2、leizi 占比 41%，继续多局观察。

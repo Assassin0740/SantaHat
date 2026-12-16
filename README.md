@@ -49,22 +49,23 @@ taptap-maker preview validate --target-dir "D:/Unity Project/SnowHatMaker" \
 | 脚本 | 覆盖 |
 |------|------|
 | `validate_solo.lua` | 单机 6800 帧完整对局 + 重开第二局（截图） |
-| `validate_input.lua` | 13 项真人输入链路（移动/转向/刹车/跳/落地/蓄力/投掷/不被 AI 接管） |
+| `validate_input.lua` | 14 项真人输入链路（移动/转向/刹车/跳/落地/蓄力/投掷/不被 AI 接管），含贴墙先转身再投 |
+| `validate_facing.lua` | 朝向与倒走回归 14 项（facing、投掷点、蓄力/松手雪球方向、AI 连续采样） |
 | `validate_difficulty.lua` | 8 项难度切换与 AI 跳跃 |
 | `validate_sudden.lua` | 加时金帽生成/被抢/入库/制胜 |
 | `validate_pause.lua` | 24 项：玩法说明、音量/静音回调、存档重读持久化、暂停冻结时间/物理/输入、恢复、返回选角清零、结算记录、重开 |
 | `validate_help.lua` | 首局自动弹出玩法说明（截图） |
 | `validate_pauseshot.lua` | 暂停/设置面板常驻（截图） |
-| `validate_result.lua` | 结算面板与生涯记录（截图） |
+| `validate_result.lua` | 结算面板、排行榜四项统计与生涯记录 3/3（截图） |
 | `validate_menu.lua` | 首屏/选角界面（截图） |
 | `validate_net.lua` | 测试服远端构建联机链路（需先 `taptap-maker build`） |
 | `validate_net_mismatch.lua` | 联机协议不一致兜底（需先 `taptap-maker build`） |
-| `validate_leak.lua` | 连续 3 局自然对局（18500 帧）实体/节点/事件队列/内存稳定性 |
+| `validate_leak.lua` | 连续 3 局自然对局（18500 帧）帽子有界/重开清零/终局球/静态节点/内存稳定（10 项） |
 | `validate_movement.lua` | 跳跃/可变跳高/二段跳/跳板/平台 6 项物理断言 |
 | `validate_safearea.lua` | 安全区读取/异常钳制/Menu 按钮让位/HUD 实际应用（模拟刘海屏注入，9 项） |
 | `validate_lowfps.lua` | 帧步长钳制：9.5 秒单帧/连续 0.25 秒低帧/负数与 NaN 帧（10 项） |
 | `validate_resilience.lua` | 资源缺失与 PixelCamera 创建失败边界注入（14 项，无引擎错误日志，报告 PASS） |
-| `validate_balance.lua` | 全 AI 四角色轮换四局统计（节奏/四维产出/无单一角色压制，4 项） |
+| `validate_balance.lua` | 全 AI 四角色轮换 8 局统计：节奏/分差/领先易手/双方产出/角色占比 11 项 |
 | `validate_telemetry.lua` | 统一 `[EVENT]` 埋点格式/历史上限/开局/得分/结算/重开/返回选角（10 项） |
 
 构建：`taptap-maker build --target-dir "D:/Unity Project/SnowHatMaker" --json`（会自动提交并同步到 `origin`，不会推送 `github`）。
@@ -81,7 +82,7 @@ taptap-maker preview validate --target-dir "D:/Unity Project/SnowHatMaker" \
 ## 已知限制（待真机/线上确认）
 
 - 未在真实手机与低端机上实测触控手感、刘海/胶囊安全区、高 DPR 缩放与长时帧率；桌面预览已在 1920x1080、1280x720、2340x1080 下核对暂停/结算面板截图无重叠或截断，并覆盖输入注入链路、模拟刘海安全区注入（1920x1080/2340x1080）、帧步长注入（`validate_lowfps.lua`）。
-- 资源缺失/PixelCamera 创建失败已用边界注入验证（`validate_resilience.lua` 14/14 断言 PASS，报告无引擎错误）；全 AI 四局统计见 `validate_balance.lua`（4/4 PASS）。
+- 资源缺失/PixelCamera 创建失败已用边界注入验证（`validate_resilience.lua` 14/14 断言 PASS，报告无引擎错误）；全 AI 8 局统计见 `validate_balance.lua`（11/11 PASS：平均分差 3.38、7/8 局领先易手、leizi 最高占比 41% < 55%）。
 - 关键事件埋点为本地结构化日志 `[EVENT]`（不联网上报），见 `scripts/core/Telemetry.lua`；全部界面/联机提示文案集中在 `scripts/config/Text.lua`。
 - 多真人同时在线的掉线重连仅由测试服最小链路/本机断线提示覆盖，尚未做多台真机实测。
 - 远端构建与 `origin` 同步已验证；推送到 `github` 需确认后手动执行。
