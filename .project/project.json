@@ -8,6 +8,8 @@
   "entry": "main.lua",
   "version": "1.0.0",
   "taptap_publish": {
-    "category": "casual"
+    "category": "casual",
+    "screen_orientation": "landscape",
+    "title": "雪帽大作战"
   }
 }
