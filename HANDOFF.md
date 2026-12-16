@@ -64,7 +64,7 @@
   UNITY_CLI_INTERNAL_IDENTITY_PROXY_DISABLE=1 unity auth login --insecure-storage --proxy-disable
   ```
   账号 Asein Pandragon（aseinpandragon@gmail.com），组织 `18968569808661`。
-- 背景素材获取：Asset Store 免费包 **"Free 4k Parallax Vector Backgrounds / Winter"**（CodeRedCat），`unity assetlibrary search/show/download` 下载后，由 `.tmp/bake_backdrop.py`、`.tmp/make_backdrop_px.py` 拼合改色并压成 `assets/image/game/BackdropWinter.png`（738x415 像素版）。
+- 背景素材：已由 `tools/gen_backdrop.py` 纯程序化生成 `assets/image/game/BackdropWinter.png`（738x415，固定随机种子，自绘夜空/云层/月亮/雪山/雪地），不再依赖 Asset Store 素材包。早期用 `unity assetlibrary` 下载素材的脚本只保留在 `.tmp/`，不参与构建。
 
 ## 4. 代码怎么上传（Git / push）
 
@@ -93,5 +93,5 @@
 3. 对局节奏与四角色平衡已通过 8 局全 AI 校验（最大分差 4、平均 2.12、7/8 局领先易手≥2、红 6:2、角色人均比值 0.89–1.11）；8 局随机样本有限，真实玩家数据可继续微调。
 4. 历史小瑕疵：帽子物理圆半径 0.42 与 1x 视觉半宽 0.356 仍有约 3px 差（绘制已下移对齐贴地）；基地门光缩放偏移已修；角色图集 46 帧逐帧检查均非空。
 5. 性能基线已补桌面预览数据（`validate_perf.lua` 8/8 PASS），低端真机帧率/包体仍需真机测量。
-5. 第三方素材 `BackdropWinter.png` 来源见 `README.md`，正式发布前按 Unity Asset Store EULA 保留署名/授权凭证。
+5. 素材合规：背景已改为 `tools/gen_backdrop.py` 程序化生成（无第三方素材），详见 `README.md`。
 6. 本轮改动已在本地提交并同步 `origin`（构建自动提交）；`github` 远端尚未推送，推送前需用户确认。

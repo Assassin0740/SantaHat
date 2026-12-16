@@ -74,9 +74,9 @@ taptap-maker preview validate --target-dir "D:/Unity Project/SnowHatMaker" \
 
 ## 合规与素材说明
 
-- **第三方素材**：
-  - 背景基底来自 Unity Asset Store 免费包 **“Free 4k Parallax Vector Backgrounds / Winter”**（作者 CodeRedCat），经 `.tmp/bake_backdrop.py` / `.tmp/make_backdrop_px.py` 拼合改色并压成 738x415 像素版 `assets/image/game/BackdropWinter.png`；对外发布/分发需遵守 Unity Asset Store EULA 及作者许可，建议在商店页保留署名。
-  - 其余角色/帽子/基地/音效为工程内程序化或移植美术资源（来源 Unity 原工程 `D:/Unity Project/My project (2)`），音效由 `urhox-libs/Audio/SoundSynth` 运行时合成，无额外音频资产。
+- **素材来源（无第三方素材）**：
+  - 冬夜背景 `assets/image/game/BackdropWinter.png`（738x415 像素版）由工程内 `tools/gen_backdrop.py` 纯程序化生成（固定随机种子，完全自绘夜空/云层/月亮/雪山/雪地，不依赖任何外部图片或付费/免费素材包），可随时复现，无外部许可与署名义务。
+  - 角色/帽子/基地贴图与音效来自自有 Unity 原工程（`D:/Unity Project/My project (2)`）或工程内程序化/移植资源；音效由 `urhox-libs/Audio/SoundSynth` 运行时合成，无外部音频素材。
 - **隐私说明**：游戏不收集、不上传个人信息，无账号与定位/通讯录等权限；仅在本机沙箱存档 `snowhat_profile.json` 保存设置与战绩，可由玩家清除应用数据一并删除。
 - **健康游戏提示**：适度游戏益脑，沉迷游戏伤身；建议未成年人在监护人指导下合理安排游戏时间。
 - **版本与更新记录**：版本 `1.0.0`，见 `CHANGELOG.md`（项目元数据 `.project/project.json`）。
