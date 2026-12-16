@@ -4,6 +4,7 @@
 -- ============================================================================
 
 local Settings = require("config.Settings")
+local Telemetry = require("core.Telemetry")
 
 local SpriteCache = {}
 
@@ -77,6 +78,7 @@ function SpriteCache.Load(path)
         if resource == nil then
             warned_[path] = true
             print("[SpriteCache] 资源加载失败: " .. path)
+            Telemetry.Log("resource_error", { kind = "texture", reason = "load_failed", path = path })
             return
         end
 
@@ -86,6 +88,7 @@ function SpriteCache.Load(path)
         if h == nil or h < 0 then
             warned_[path] = true
             print("[SpriteCache] nvgCreateImage 失败: " .. path)
+            Telemetry.Log("resource_error", { kind = "texture", reason = "create_failed", path = path })
             return
         end
 

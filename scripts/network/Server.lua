@@ -6,6 +6,7 @@
 
 local Settings = require("config.Settings")
 local Util = require("core.Util")
+local Telemetry = require("core.Telemetry")
 local World = require("core.World")
 local Entities = require("game.Entities")
 local Sim = require("game.Sim")
@@ -118,6 +119,7 @@ function Server.Start()
     end)
 
     print("[Server] 雪帽大作战服务器已启动")
+    Telemetry.Log("boot", { mode = "server", protocol = Shared.PROTOCOL })
 end
 
 function Server.Stop()
@@ -165,6 +167,7 @@ end
 
 ---@param dt number
 function Server.Update(dt)
+    dt = Util.ClampDt(dt)
     -- 读取真人输入
     PlayerSessions.Server.ForEachOnline(function(entry, conn)
         local p = Entities.Players[entry.state.playerId]
@@ -248,6 +251,7 @@ function Server.HandleStartMatch(eventType, eventData)
         end
     end
     sim_:StartMatch(assignments)
+    Telemetry.Log("match_start", { mode = "server", char = charId })
     BroadcastMatchEvent("MatchStart")
 end
 
@@ -259,6 +263,7 @@ function Server.HandleRequestRestart(eventType, eventData)
     if sim_.state ~= Sim.STATE.GameOver then return end
 
     sim_:ResetMatch()
+    Telemetry.Log("restart", { mode = "server" })
     BroadcastMatchEvent("MatchReset")
 end
 

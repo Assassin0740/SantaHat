@@ -7,10 +7,12 @@
 
 local SoundSynth = require("urhox-libs.Audio.SoundSynth")
 local SoundPlayer = require("urhox-libs.Audio.SoundPlayer")
+local Telemetry = require("core.Telemetry")
 
 local Sfx = {}
 
 local inited_ = false
+local failedSounds_ = {}
 local volume_ = 0.7       -- 0..1 主音量（由设置面板修改，持久化在 Profile）
 local muted_ = false
 
@@ -183,6 +185,7 @@ function Sfx.Init(scene)
     end)
     if not ok then
         print("[Sfx] 初始化失败：" .. tostring(err))
+        Telemetry.Log("resource_error", { kind = "audio", reason = "init_failed" })
         return
     end
     inited_ = true
@@ -225,7 +228,11 @@ function Sfx.Play(name, opts)
         for k, v in pairs(opts) do o[k] = v end
     end
     o.gain = (o.gain or 1) * volume_
-    pcall(function() SoundPlayer.Play(name, o) end)
+    local ok = pcall(function() SoundPlayer.Play(name, o) end)
+    if not ok and not failedSounds_[name] then
+        failedSounds_[name] = true
+        Telemetry.Log("resource_error", { kind = "sound", reason = "play_failed", name = name })
+    end
 end
 
 -- ----------------------------------------------------------------------------

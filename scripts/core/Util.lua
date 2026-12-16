@@ -4,6 +4,20 @@
 
 local Util = {}
 
+--- 单帧最大推进时间（秒）：切后台恢复 / 严重卡顿时引擎可能给出数秒级 TimeStep，
+--- 不限制会让对局被一帧跳完。60fps≈0.0167、10fps=0.1，正常帧不受影响。
+Util.MAX_DT = 0.1
+
+--- 钳制帧步长：负数 / nil / NaN 归零，超大值截到 MAX_DT
+---@param dt any
+---@return number
+function Util.ClampDt(dt)
+    local n = tonumber(dt)
+    if n == nil or n ~= n or n <= 0 then return 0 end
+    if n > Util.MAX_DT then return Util.MAX_DT end
+    return n
+end
+
 ---@param v number
 ---@param lo number
 ---@param hi number

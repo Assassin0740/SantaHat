@@ -363,6 +363,7 @@ end
 
 ---@param dt number
 function Sim:Update(dt)
+    dt = Util.ClampDt(dt)
     -- 命中顿帧：短暂冻结整个模拟（对应原工程 GameManager.HitStop 的 timeScale = 0.05）
     if self.hitStop > 0 then
         self.hitStop = self.hitStop - dt

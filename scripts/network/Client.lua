@@ -5,6 +5,7 @@
 
 local Settings = require("config.Settings")
 local Util = require("core.Util")
+local Telemetry = require("core.Telemetry")
 local Profile = require("core.Profile")
 local World = require("core.World")
 local View = require("game.View")
@@ -29,7 +30,10 @@ local lastState_ = -1
 local everConnected_ = false
 local offlineTime_ = 0
 local offlineShown_ = false
+local offlineReason_ = nil
+local connectTime_ = 0
 local OFFLINE_POPUP_AFTER = 8.0
+local CONNECT_POPUP_AFTER = 8.0
 
 -- ============================================================================
 -- VariantMap 容错读取（既兼容 VariantMap，也兼容普通 table）
@@ -89,6 +93,8 @@ function Client.Start()
     everConnected_ = false
     offlineTime_ = 0
     offlineShown_ = false
+    offlineReason_ = nil
+    connectTime_ = 0
 
     Hud.Init(nil, nil, nil, nil)
     Menu.Init(function(charId)
@@ -142,6 +148,7 @@ function Client.Start()
     end)
 
     print("[Client] 雪帽大作战客户端已启动")
+    Telemetry.Log("boot", { mode = "client" })
 end
 
 function Client.Stop()
@@ -164,7 +171,11 @@ end
 ---@param charId string
 function Client.StartMatch(charId)
     local conn = network:GetServerConnection()
-    if conn == nil then return end
+    if conn == nil then
+        Telemetry.Log("net_error", { mode = "client", reason = "no_connection_on_start" })
+        return
+    end
+    Telemetry.Log("match_request", { mode = "client", char = charId })
     local vm = VariantMap()
     vm["CharId"] = Variant(charId)
     vm["Protocol"] = Variant(Shared.PROTOCOL)
@@ -174,7 +185,11 @@ end
 
 function Client.RequestRestart()
     local conn = network:GetServerConnection()
-    if conn == nil then return end
+    if conn == nil then
+        Telemetry.Log("net_error", { mode = "client", reason = "no_connection_on_restart" })
+        return
+    end
+    Telemetry.Log("restart_request", { mode = "client" })
     conn:SendRemoteEvent(Shared.EVENTS.REQUEST_RESTART, true, VariantMap())
 end
 
@@ -199,6 +214,11 @@ function Client.HandleFx(eventType, eventData)
         power = MapNum(eventData, "Power", 0),
         n = MapNum(eventData, "N", 0),
     }
+    if ev.event == "Score" then
+        Telemetry.Log("score", { mode = "client", camp = ev.camp, delta = ev.delta })
+    elseif ev.event == "GameOver" then
+        Telemetry.Log("game_over", { mode = "client", winner = ev.winner, reason = ev.reason })
+    end
     View.OnEvent(ev)
     Hud.OnEvent(ev)
     Sfx.OnEvent(ev)
@@ -207,20 +227,27 @@ end
 function Client.HandleMatchEvent(eventType, eventData)
     local name = MapStr(eventData, "Event", "")
     if name == "MatchStart" then
+        Telemetry.Log("match_start", { mode = "client" })
         Hud.OnMatchStart()
         Menu.SetState(1)
     elseif name == "MatchReset" then
+        Telemetry.Log("match_reset", { mode = "client" })
         Hud.OnMatchReset()
         Menu.SetState(0)
     elseif name == "VersionMismatch" then
+        Telemetry.Log("net_error", { mode = "client", reason = "version_mismatch" })
         Hud.SetNotice(nil)
         offlineShown_ = true
+        offlineReason_ = "version_mismatch"
         Menu.ShowOffline(MapStr(eventData, "Message", "客户端与服务器版本不一致，请刷新页面或更新游戏后重试。"))
     elseif name == "PlayerOffline" then
+        Telemetry.Log("player_offline", { mode = "client" })
         Hud.ShowBanner("有玩家掉线，暂由 AI 接管", 1.8, { 255, 205, 120 })
     elseif name == "PlayerOnline" then
+        Telemetry.Log("player_online", { mode = "client" })
         Hud.ShowBanner("玩家已重新连接", 1.5, { 140, 230, 170 })
     elseif name == "PlayerLeft" then
+        Telemetry.Log("player_left", { mode = "client" })
         Hud.ShowBanner("玩家离开，已由 AI 接管", 1.6, { 255, 190, 130 })
     end
 end
@@ -243,29 +270,53 @@ end
 
 ---@param dt number
 function Client.Update(dt)
+    dt = Util.ClampDt(dt)
     local g = GetGraphics()
     View.Resize(g:GetWidth(), g:GetHeight())
 
     local conn = network:GetServerConnection()
     local myNode = FindMyNode()
 
-    -- 连接状态：断线先提示等待重连，超时后弹出退出面板
+    -- 连接状态：断线先提示等待重连，超时后弹出退出面板；首次连接超时同样给明确提示
     if conn ~= nil then
+        if not everConnected_ then
+            Telemetry.Log("net_connected", { mode = "client" })
+        end
         everConnected_ = true
+        connectTime_ = 0
+        local reconnected = false
         if offlineTime_ > 0 then
+            Telemetry.Log("net_reconnect", { mode = "client", waited = offlineTime_ })
             offlineTime_ = 0
-            if offlineShown_ then
-                offlineShown_ = false
-                Menu.HideOffline()
-            end
+            reconnected = true
             Hud.SetNotice(nil)
         end
-    elseif everConnected_ and not offlineShown_ then
+        -- 版本不一致面板不能被「已连接」自动关掉，其他网络原因恢复后关闭
+        if offlineShown_ and offlineReason_ ~= "version_mismatch" then
+            offlineShown_ = false
+            offlineReason_ = nil
+            Menu.HideOffline()
+            reconnected = true
+        end
+        if reconnected then Hud.SetNotice(nil) end
+    elseif not everConnected_ then
+        if not offlineShown_ then
+            connectTime_ = connectTime_ + dt
+            if connectTime_ >= CONNECT_POPUP_AFTER then
+                offlineShown_ = true
+                offlineReason_ = "connect_timeout"
+                Menu.ShowOffline("无法连接服务器，请检查网络后重试。")
+                Telemetry.Log("net_error", { mode = "client", reason = "connect_timeout" })
+            end
+        end
+    elseif not offlineShown_ then
         offlineTime_ = offlineTime_ + dt
         if offlineTime_ >= OFFLINE_POPUP_AFTER then
             offlineShown_ = true
+            offlineReason_ = "offline_timeout"
             Hud.SetNotice(nil)
             Menu.ShowOffline("连接服务器超时，已断开连接。")
+            Telemetry.Log("net_error", { mode = "client", reason = "offline_timeout" })
         else
             Hud.SetNotice(string.format("与服务器断开连接，正在等待重连…（%.0f 秒）", offlineTime_))
         end

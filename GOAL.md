@@ -28,7 +28,7 @@
 
 ### A. 启动、资源与首屏
 - [x] 冷启动不黑屏、不长时间卡在占位纹理；DWP/异步资源有加载态、失败兜底与重试提示。（本轮 11 次 validate 全部 `resource_errors=0`、`engine_errors=0`，冷启动正常渲染；失败注入未做）
-- [ ] 字体、贴图、音效加载失败不崩溃；`SpriteCache.Prewarm` 与 PixelCamera 创建失败可降级。（代码已有 pcall/降级路径，但未做资源缺失注入测试）
+- [x] 字体、贴图、音效加载失败不崩溃；`SpriteCache.Prewarm` 与 PixelCamera 创建失败可降级。（`validate_resilience.lua` 12/12 断言 PASS：缺失贴图 Load/Draw/DrawRect 不崩且不就绪、缺失字体 id=-1 不崩、未知音效 pcall 兜底、PixelCamera 纹理创建失败与 nvgCreateVideo 失败均回退直绘、注入后恢复正常；注入本身产生预期 `resource_errors=1 engine_errors=3` 引擎日志与 `[EVENT] resource_error` 埋点，故报告结果为 FAIL）
 - [x] 标题/首屏与选角信息清晰；返回键、退出、切后台再回来不丢进度、不花屏。（首屏/选角/暂停/结算截图核对；切后台恢复未做真机测试）
 - [x] 首次启动有明确的“游戏是什么、怎么赢”说明，不要求玩家先读外部文档。（`validate_help.lua` 实测首局自动弹出玩法说明 PASS，截图核对）
 
@@ -51,7 +51,7 @@
 ### D. 局内系统与异常恢复
 - [x] 暂停/继续菜单：暂停期间冻结模拟与输入，不丢局。（`validate_pause.lua`：0.7 秒暂停 `dElapsed=0 dLeft=0 dX=0`；修复了暂停时 PhysicsWorld2D 仍步进导致滑行的问题；`validate_pauseshot` 截图核对面板）
 - [x] 设置面板：音效音量/开关、操作说明、摇杆显隐/透明度或布局（至少音量与操作说明），并持久化。（暂停面板音量滑块/音效开关/操作说明；`validate_pause.lua` 回调+重读存档持久化 PASS）
-- [ ] 切后台、锁屏、横屏比例变化、低帧率、输入丢失后能恢复对局或给出明确提示，不崩溃、不卡死、不无限加速。（联机断线等待/超时退出已实现并有协议不一致实测；切后台/锁屏/旋转/低帧率未做真机测试）
+- [ ] 切后台、锁屏、横屏比例变化、低帧率、输入丢失后能恢复对局或给出明确提示，不崩溃、不卡死、不无限加速。（`Util.ClampDt` 为 Sim/单机/联机客户端/服务器统一限制单帧最多 0.1s；`validate_lowfps.lua` 10/10 PASS：注入 9.5 秒单帧只推进 0.1s、连续 8×0.25s 低帧只推进 0.8s、负数/NaN 不推进且保持对局；联机断线等待/超时与首次连接 8 秒超时面板已实现；真机切后台/锁屏/旋转未做真机测试）
 - [ ] 键盘/鼠标与触控虚拟控件均实测可用；不再只有 Bot 代打验证。（已用 `Input.override` 注入同结构输入驱动本地席位 13 项 PASS，并发出真实控件与手动输入；真机键鼠/触控手感未实测）
 
 ### E. 结算、重开与轻量留存
@@ -76,7 +76,7 @@
 ### H. 上线工程、发布与运营
 - [x] `taptap-maker build` 可重复成功；测试服/正式服配置正确；`git sync` 回写字段不乱。（2026-12-16 `taptap-maker build` 成功，自动提交 `chore: update maker project` 并同步 `origin`；`github` 未推送）
 - [ ] 资源/数值/文案集中配置，便于后续平衡与改文案。（数值在 `Settings.lua`、留存/设置在 `Profile.lua`；HUD/菜单部分文案仍写在 UI 脚本中）
-- [ ] 关键事件埋点/日志可读：启动、选角、开局、得分、结算、重开、联机失败、资源失败。（`[Standalone]/[Client]/[Server]` 启动与联机日志、验证脚本结构化输出；未加统一埋点层）
+- [x] 关键事件埋点/日志可读：启动、选角、开局、得分、结算、重开、联机失败、资源失败。（新增 `core/Telemetry.lua` 统一 `[EVENT] 事件 key=value` 结构化日志 + 内存 64 条历史：boot/match_start/restart/back_to_select/score/game_over/difficulty/net_error/net_reconnect/resource_error 等；`validate_telemetry.lua` 10/10 PASS，联机/资源失败埋点在 net_mismatch/resilience 日志中核对）
 - [x] 合规与商店信息：隐私说明、权限最小化、健康游戏/适龄提示、版本号、更新日志、无第三方侵权素材（Asset Store 免费素材需保留许可说明）。（见 `README.md` 合规章节与 `CHANGELOG.md`；素材来源与许可说明已记录）
 - [x] 可维护：README/GOAL/变更记录齐全，本地提交规范，未经确认不 push。（已新增 `README.md`、`CHANGELOG.md` 并更新 GOAL/HANDOFF；`github` 未推送）
 
@@ -142,12 +142,12 @@ taptap-maker preview validate --target-dir "D:/Unity Project/SnowHatMaker" --net
 - [x] `taptap-maker build` 成功（40s，远端构建完成并自动同步 `origin`，未推送 `github`）；`validate_net.lua` PASS；`validate_net_mismatch.lua` 3/3 PASS（协议 999 触发 `VersionMismatch` 并显示退出面板）。
 - [x] 连续 3 局稳定性与泄漏检查 `validate_leak.lua` PASS 9/9（18500 帧）：帽子 23/23/23、玩家 6/6/6、场景子节点 42/42/42（首局结算瞬间 1 颗飞行雪球使节点 +1，重开清空）、事件队列 0、内存 6059→6062→6061KB、3 局战绩记录 games=3。
 - [ ] 真实键盘/鼠标/触控硬件手感未做真机实测；`validate_input.lua` 覆盖 `Input.Read → localPlayer.input → Sim` 注入链路，触控虚拟控件仅做了代码路径与渲染截图核对。
-- [ ] 切后台/锁屏/横屏比例变化/低帧率/弱网抖动恢复未做真机或注入测试（已测 1920x1080/1280x720/2340x1080 静态布局）。
+- [ ] 切后台/锁屏/横屏比例变化/弱网抖动未做真机测试（`validate_lowfps.lua` 已注入 9.5 秒单帧/8×0.25s 低帧/负数 NaN 帧步长验证钳制到 0.1s；已测 1920x1080/1280x720/2340x1080 静态布局）。
 - [ ] 对局节奏与四角色平衡未做多局统计调优（普通难度本地席位无输入时 0:14 负于红方 AI）。
-- [ ] 移动端真机安全区（刘海/胶囊/圆角）与高 DPR 缩放、低端机帧率/GC/包体未实测；桌面预览 1920x1080、1280x720、2340x1080 的暂停/结算面板截图已核对 PASS。
-- [ ] 资源加载失败注入（缺贴图/字体/音频）降级路径未测试；`SpriteCache`/`PixelCamera` 已有 pcall 兜底但未触发验证。
+- [ ] 移动端真机安全区（刘海/胶囊/圆角）与高 DPR 缩放、低端机帧率/GC/包体未实测；`validate_safearea.lua` 已在 1920x1080/2340x1080 模拟刘海注入 9/9 PASS，桌面预览 1920x1080、1280x720、2340x1080 的暂停/结算面板截图已核对 PASS。
+- [x] 资源加载失败注入（缺贴图/字体/音频）与 PixelCamera 创建失败降级已由 `validate_resilience.lua` 12/12 断言 PASS（注入产生预期引擎错误日志与 `[EVENT] resource_error` 埋点，报告判定 FAIL 属预期）。
 - [ ] 多真人同时在线的掉线重连/服务器关闭流程仅验证了单机+空位 AI 补齐与协议不一致；多台真机联机未实测。
-- [ ] 数值在 `Settings.lua`、留存/设置在 `Profile.lua`，但 HUD/Menu 文案尚未完全集中；统一埋点层未建。
+- [ ] 数值在 `Settings.lua`、留存/设置在 `Profile.lua`、统一埋点在 `core/Telemetry.lua`（`validate_telemetry.lua` 10/10 PASS）；HUD/Menu 文案尚未完全集中。
 - [ ] 第三方素材合规：`BackdropWinter.png` 来源 Unity Asset Store 免费包 “Free 4k Parallax Vector Backgrounds / Winter”（CodeRedCat），已在 `README.md` 记录来源与许可提示，正式上线前按商店页要求保留署名/授权凭证。
 - [ ] 历史遗留小瑕疵（帽子 2x 碰撞/视觉、基地门光位置随缩放偏移、角色图集外帧）本轮未改，截图中未发现明显异常。
 

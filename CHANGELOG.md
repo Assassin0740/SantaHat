@@ -11,6 +11,8 @@
   - 联机断线/超时/协议不一致阻断面板（带退出按钮）。
 - `scripts/validate_pause.lua`（24 项）、`validate_help.lua`、`validate_pauseshot.lua`、`validate_result.lua`、`validate_net_mismatch.lua`、`validate_movement.lua`（6 项跳跃/跳板/平台）、`validate_safearea.lua`（9 项安全区注入）。
 - `scripts/core/SafeArea.lua`：读取引擎 `GetSafeAreaInsets` 并做异常值钳制；桌面无安全区时返回全 0。
+- `scripts/core/Telemetry.lua`：统一 `[EVENT] 事件 key=value` 结构化本地日志与最近 64 条内存历史；接入单机/客户端/服务器启动、开局、重开、返回选角、难度、得分、结算、联机失败/重连/掉线广播、资源失败。
+- `scripts/validate_lowfps.lua`（帧步长钳制注入 10 项）、`validate_resilience.lua`（资源/像素相机失败注入 12 项）、`validate_telemetry.lua`（埋点 10 项）。
 - `README.md`、`CHANGELOG.md`。
 
 ### 改进
@@ -19,7 +21,9 @@
 - `Hud` 结算面板补齐获胜原因、个人战绩、生涯记录与新纪录提示；开局 9 秒内显示目标提示；新增持续提示条（联机断线等待重连）。
 - 联机协议升级到 v2（`Shared.PROTOCOL`）：开局携带协议号，服务器不一致回 `VersionMismatch`；掉线/重连/离开广播 `PlayerOffline/PlayerOnline/PlayerLeft`；客户端断线先等待提示、超时弹退出面板。
 - 安全区适配：`Hud` 顶栏/AI 难度/倒计时/横幅/开局提示/断线提示/结算与排行榜按物理像素安全区让位；`Menu` 暂停按钮、结算面板在刘海屏自动内移，无安全区时恢复原布局。
-- `validate_pauseshot.lua` 改为进入对局后再暂停，避免启动 splash 阶段冻结场景导致截图停在加载页。
+- `validate_pauseshot.lua` 改为进入对局后再暂停，避免启动 splash 阶段冻结场景导致截图停在加载页；`validate_menu.lua` 先跳过首局自动说明再截选角面板。
+- 帧步长保护：`Util.ClampDt` 限制单帧最多 0.1 秒（Sim、单机、联机客户端、服务器入口统一处理），切后台恢复/严重卡顿不再单帧把对局跳完；负数/NaN 帧不推进。
+- 联机客户端首连 8 秒超时给出「无法连接服务器」面板，断线恢复后自动关闭网络类面板（版本不一致面板保持）。
 
 ### 验证（实测）
 - `validate_pause.lua` PASS（24/24；首轮发现暂停未冻结物理导致滑行，已用场景更新开关修复后复测通过）。
@@ -31,6 +35,10 @@
 - `validate_movement.lua` 6/6 PASS：满跳 3.03 / 短跳 1.40（可变跳高）/ 二段跳抬升 4.99 且落地恢复 2 次 / 跳板弹起 5.02 / 平台落地站稳 y=1.12。
 - `validate_safearea.lua` 9/9 PASS（1920x1080 与 2340x1080）：真实接口读取、模拟刘海 120/40/120/20 生效、异常超大边距钳制、Menu 暂停/结算按钮让位与恢复、HUD 渲染帧使用安全区边距；模拟刘海截图核对顶栏/暂停按钮内移且文字完整。
 - 回归：`validate_pause.lua` 24/24、`validate_result.lua` 3/3、`validate_pauseshot.lua` 3/3（对局中暂停截图核对面板完整、暂停按钮隐藏）、`validate_help.lua` 3/3 均 PASS。
+- `validate_lowfps.lua` 10/10 PASS：9.5 秒单帧只推进 0.1s（timeLeft 89.65→89.55、state=2）、8×0.25s 低帧仅推进 0.8s、负数/NaN 帧 0 推进。
+- `validate_telemetry.lua` 10/10 PASS：`[EVENT] boot/match_start/score/game_over/restart/back_to_select` 字段完整，历史记录 64 条上限生效。
+- `validate_resilience.lua` 12/12 断言 PASS：缺失贴图/字体/未知音效不崩、缺失贴图不就绪且绘制安全、PixelCamera 纹理与 nvgCreateVideo 失败均回退直绘并恢复；注入时产生预期 `resource_errors=1 engine_errors=3` 引擎错误日志（报告判 FAIL 属预期）与 `[EVENT] resource_error` 日志。
+- `validate_movement.lua` 6/6、`validate_pause.lua`、`validate_result.lua` 回归 PASS；`validate_solo.lua` 6800 帧 PASS（修复后日志 `[EVENT] game_over blue=0 red=14`）。
 
 ### 已知未完成
 - 真机手机触控/安全区、低端机性能与内存长时测量、多台真机联机掉线重连实测尚未执行。

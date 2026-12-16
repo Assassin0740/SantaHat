@@ -22,6 +22,10 @@ Standalone.onTick = function(dt)
     if not printed and t > 0.5 then
         printed = true
         local Menu = require("ui.Menu")
+        local Profile = require("core.Profile")
+        -- 首局自动玩法说明已单独由 validate_help 截图；这里固定截选角面板
+        Profile.SetTutorialSeen(true)
+        Menu.HideHelp()
         print("[MENUCHK] menu module=" .. tostring(Menu ~= nil))
     end
 end

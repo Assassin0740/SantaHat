@@ -62,6 +62,9 @@ taptap-maker preview validate --target-dir "D:/Unity Project/SnowHatMaker" \
 | `validate_leak.lua` | 连续 3 局自然对局（18500 帧）实体/节点/事件队列/内存稳定性 |
 | `validate_movement.lua` | 跳跃/可变跳高/二段跳/跳板/平台 6 项物理断言 |
 | `validate_safearea.lua` | 安全区读取/异常钳制/Menu 按钮让位/HUD 实际应用（模拟刘海屏注入，9 项） |
+| `validate_lowfps.lua` | 帧步长钳制：9.5 秒单帧/连续 0.25 秒低帧/负数与 NaN 帧（10 项） |
+| `validate_resilience.lua` | 资源缺失与 PixelCamera 创建失败注入（12 项；注入产生预期引擎错误日志） |
+| `validate_telemetry.lua` | 统一 `[EVENT]` 埋点格式/历史上限/开局/得分/结算/重开/返回选角（10 项） |
 
 构建：`taptap-maker build --target-dir "D:/Unity Project/SnowHatMaker" --json`（会自动提交并同步到 `origin`，不会推送 `github`）。
 
@@ -76,6 +79,8 @@ taptap-maker preview validate --target-dir "D:/Unity Project/SnowHatMaker" \
 
 ## 已知限制（待真机/线上确认）
 
-- 未在真实手机与低端机上实测触控手感、刘海/胶囊安全区、高 DPR 缩放与长时帧率；桌面预览已在 1920x1080、1280x720、2340x1080 下核对暂停/结算面板截图无重叠或截断，并覆盖输入注入链路。
+- 未在真实手机与低端机上实测触控手感、刘海/胶囊安全区、高 DPR 缩放与长时帧率；桌面预览已在 1920x1080、1280x720、2340x1080 下核对暂停/结算面板截图无重叠或截断，并覆盖输入注入链路、模拟刘海安全区注入（1920x1080/2340x1080）、帧步长注入（`validate_lowfps.lua`）。
+- 资源缺失/PixelCamera 创建失败已用注入验证（`validate_resilience.lua` 12/12 断言 PASS）；注入会触发真实引擎错误日志（`resource_errors=1, engine_errors=3`），属验证预期而非线上错误。
+- 关键事件埋点为本地结构化日志 `[EVENT]`（不联网上报），见 `scripts/core/Telemetry.lua`。
 - 多真人同时在线的掉线重连仅由测试服最小链路/本机断线提示覆盖，尚未做多台真机实测。
 - 远端构建与 `origin` 同步已验证；推送到 `github` 需确认后手动执行。

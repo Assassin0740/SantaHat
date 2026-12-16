@@ -6,6 +6,8 @@
 -- 这样画面是统一的像素块，文字又保持清晰。
 -- ============================================================================
 
+local Telemetry = require("core.Telemetry")
+
 local PixelCamera = {}
 
 -- 低分辨率目标高度基准：360p。1080p 下正好 3 倍整数放大，720p 下 2 倍。
@@ -67,6 +69,7 @@ local function Ensure(ctx, w, h)
     t:SetNumLevels(1)
     if not t:SetSize(lw, lh, Graphics:GetRGBAFormat(), TEXTURE_RENDERTARGET) then
         print(string.format("[PixelCamera] 创建低分辨率纹理失败 %dx%d", lw, lh))
+        Telemetry.Log("resource_error", { kind = "pixelcam", reason = "texture_create_failed" })
         t:Dispose()
         return false
     end
@@ -78,6 +81,7 @@ local function Ensure(ctx, w, h)
     local v = nvgCreateVideo(ctx, t)
     if v == nil or v == 0 then
         print("[PixelCamera] nvgCreateVideo 失败，回退为直接渲染")
+        Telemetry.Log("resource_error", { kind = "pixelcam", reason = "video_create_failed" })
         t:Dispose()
         return false
     end

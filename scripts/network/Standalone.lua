@@ -5,6 +5,7 @@
 
 local Settings = require("config.Settings")
 local Util = require("core.Util")
+local Telemetry = require("core.Telemetry")
 local Profile = require("core.Profile")
 local World = require("core.World")
 local Entities = require("game.Entities")
@@ -108,6 +109,7 @@ function Standalone.Start()
     end)
 
     print("[Standalone] 雪帽大作战（单机 3v3）已启动")
+    Telemetry.Log("boot", { mode = "solo", difficulty = difficulty_ })
 end
 
 --- 暂停时同时冻结场景更新（PhysicsWorld2D 由场景驱动，否则角色会凭残余速度继续滑行）
@@ -148,6 +150,7 @@ function Standalone.StartMatch(charId)
         end
     end
     sim_:StartMatch(assignments)
+    Telemetry.Log("match_start", { mode = "solo", char = charId, difficulty = difficulty_ })
     Hud.OnMatchStart()
     Hud.SetRecord(nil)
     Menu.SetState(sim_.state)
@@ -159,6 +162,7 @@ function Standalone.Restart()
     paused_ = false
     ApplyScenePaused(false)
     sim_:ResetMatch()
+    Telemetry.Log("restart", { mode = "solo", difficulty = difficulty_ })
     Hud.OnMatchReset()
     Hud.SetRecord(nil)
     Menu.SetState(sim_.state)
@@ -171,6 +175,7 @@ function Standalone.BackToSelect()
     paused_ = false
     ApplyScenePaused(false)
     sim_:ResetMatch()
+    Telemetry.Log("back_to_select", { mode = "solo" })
     Hud.OnMatchReset()
     Hud.SetRecord(nil)
     Menu.SetState(sim_.state)
@@ -208,6 +213,7 @@ function Standalone.SetDifficulty(level)
     difficulty_ = level
     Bot.SetDifficulty(level)
     Hud.SetDifficulty(level)
+    Telemetry.Log("difficulty", { mode = "solo", level = level })
 end
 
 ---@return integer
@@ -248,6 +254,7 @@ end
 
 ---@param dt number
 function Standalone.Update(dt)
+    dt = Util.ClampDt(dt)
     local g = GetGraphics()
     View.Resize(g:GetWidth(), g:GetHeight())
 
@@ -291,6 +298,17 @@ function Standalone.Update(dt)
 
     -- 表现事件
     for _, ev in ipairs(sim_:DrainEvents()) do
+        if ev.event == "Score" then
+            Telemetry.Log("score", {
+                mode = "solo", camp = ev.camp, delta = ev.delta,
+                blue = sim_.blueScore, red = sim_.redScore,
+            })
+        elseif ev.event == "GameOver" then
+            Telemetry.Log("game_over", {
+                mode = "solo", winner = ev.winner, reason = ev.reason,
+                blue = sim_.blueScore, red = sim_.redScore, elapsed = sim_.elapsed,
+            })
+        end
         View.OnEvent(ev)
         Hud.OnEvent(ev)
         Sfx.OnEvent(ev)
