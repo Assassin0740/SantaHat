@@ -43,9 +43,9 @@
 - [ ] 移动、转身、刹车、跳跃、可变跳高、二段跳、跳板、平台全部手感跟手且无卡墙/无限连跳/出界。（`validate_input.lua` 14/14 PASS：移动/转向/刹车/跳跃/落地/蓄力/投掷；`validate_movement.lua` 6/6 PASS：满跳 3.03、短跳 1.40 可变跳高、二段跳抬升 4.99 落地恢复 2 次、跳板弹起 5.02、平台站稳 y=1.12；`validate_facing.lua` 14/14 PASS：朝向与移动方向一致、投掷点/雪球在前方、AI 采样 226 右移/541 左移无倒走；真机手感待测）
 - [x] 拾取、背帽减速、单趟上限、入库、帽堆、清空判据、加时金帽完整且无刷帽/卡帽/帽子丢失。（`validate_solo.lua` 6800 帧、`validate_sudden.lua`、`validate_leak.lua` 连续 3 局 PASS）
 - [x] 蓄力雪球：蓄力时长、移动惩罚、投掷冷却、弹道、命中眩晕、击退、无敌帧、掉帽规则完整；抛物线预览与实际落点一致。（`validate_input.lua` 蓄力/投掷断言 PASS；命中/弹道在 solo/sudden 日志中有实际命中与掉帽）
-- [ ] 对局节奏：普通难度下 90 秒有来有回，双方都有抢帽/回防/投掷/得分，不一边倒或长时间僵局。（`validate_balance.lua` 8 局 PASS：比分 9:3、8:7、9:7、8:4、10:6、4:8、7:11、10:8，打满 90 秒、蓝方 6:2、平均分差 3.38、7/8 局领先易手≥2、最长僵局 ≤25s；双方每局均有抢帽/入库/命中/得分。对局仍偏蓝方，继续观察多局样本）
+- [x] 对局节奏：普通难度下 90 秒有来有回，双方都有抢帽/回防/投掷/得分，不一边倒或长时间僵局。（`validate_balance.lua` 8 局 11/11 PASS：比分 8:9、8:5、7:11、4:6、8:9、5:6、10:7、9:11；打满 90 秒、红方 6:2、最大分差 4、平均分差 2.12、7/8 局领先易手 ≥2、最长僵局 ≤25s；双方每局均有抢帽/入库/命中/得分。Bot 新增领先保护与落后反击）
 - [x] AI 能力：会抢帽、回防、投掷、躲避雪球、跨越障碍/大跳；防守位不会整场 0 产出；难度梯度可感知但不靠作弊改数值。（`validate_difficulty`、`validate_sudden`、`validate_solo` 实测 Bot 抢帽/投掷/入库/躲避；三档仅改决策参数）
-- [x] 角色平衡：4 个角色都有可用场景；不出现单一角色绝对压制。（`validate_balance.lua` 8 局 PASS：全 AI 轮换四角色，每角色 8 局出场；贡献 lazi 203/8、leizi 509/19（最高占比 41% < 55%）、qiezi 318/13、taozi 199/8；总计 594 抢帽 / 202 入库 / 433 命中，四角色均有产出，无绝对压制；leizi 占比接近阈值，继续观察）
+- [x] 角色平衡：4 个角色都有可用场景；不出现单一角色绝对压制。（`validate_balance.lua` 按每次出场人均贡献归一化：lazi 263/12 场均 21.92（比值 0.89）、leizi 301/11 场均 27.36（1.11）、qiezi 314/12 场均 26.17（1.06）、taozi 304/13 场均 23.38（0.95），全场人均 24.62，最高比值 1.11 < 1.35 阈值；总计 554 抢帽 / 213 入库 / 415 命中，四角色均有产出，无绝对压制）
 - [x] 对局结束原因正确：计分、清空、加时金帽；结算后比分/战绩/帽子状态重置完整。（`validate_pause.lua` 结算原因/重置断言，`validate_sudden.lua` 金帽制胜 reason=3，`validate_leak.lua` 三局重置）
 
 ### D. 局内系统与异常恢复
@@ -58,7 +58,7 @@
 - [x] 结算展示：胜负原因、双方比分、个人战绩、MVP、本地玩家所在队伍胜负结论。（`Hud.DrawGameOver` 已补获胜原因/我的战绩/生涯记录，`validate_result.lua` 截图核对 PASS）
 - [x] 再来一局 / 换角色 / 回主页路径清晰；重置比分、帽子、雪球、冷却、输入、AI 状态完整。（结算面板「再来一局/换角色/R」，`validate_pause.lua` `restart_reset`/`back_clear_hats` PASS）
 - [x] 至少一项轻量留存：本地最佳战绩/连胜或系列赛记录/角色使用统计（不引入影响平衡的付费机制）。（`Profile.lua` 保存胜/负/连胜/最佳连胜/单局最高入库/角色使用次数，`validate_pause.lua` 写盘重读 PASS）
-- [x] 连续游玩 3 局以上无内存/实体/事件泄漏（实体计数与节点数量稳定）。（`validate_leak.lua` 3 局 18500 帧 10/10 PASS：12+中立刷新上限 23 且三局波动 ≤2、重开瞬间 0 球/12 帽、终局球 ≤4、去掉帽/球后的静态节点 19/19/19，内存 6123→6108→6114KB）
+- [x] 连续游玩 3 局以上无内存/实体/事件泄漏（实体计数与节点数量稳定）。（`validate_leak.lua` 3 局 18500 帧 10/10 PASS：12+中立刷新上限 23 且三局波动 ≤2、重开瞬间 0 球/12 帽、终局球 ≤4、去掉帽/球后的静态节点 19/19/19，内存 6094→6096→6142KB）
 
 ### F. 联机完整链路（上线必需）
 - [x] 3v3 多真人 + 空位 AI 补齐；开局、输入上报、状态同步、事件广播、比分、结算一致。（`validate_net.lua` 在远端构建测试服实测 1 真人 + 空位 AI 补齐 6 席，`validate` PASS；多真人同场未实测）
@@ -71,7 +71,7 @@
 - [x] 像素风统一：角色/帽子/基地/背景/地面/平台/色环按整数倍像素渲染；HUD/文字/标注全分辨率清晰。（本轮 `validate_solo` 截图核对像素块均匀、HUD 清晰）
 - [x] 抢帽、背帽、入库、命中、掉帽、加时、倒计时、结算均有明确视觉或听觉反馈，音量可控、不爆音、不缺失。（既有事件反馈 + 加时音效；Sfx 增益按 0–100 音量缩放、静音不出声）
 - [ ] 1920x1080、1280x720、宽屏与常见移动端安全区下布局正常；文字不越界、按钮不挡操作、HUD 不压角色。（1920x1080、1280x720、2340x1080 19.5:9 宽屏下暂停/结算/说明/选角截图核对均无重叠或截断；已接入 `SafeArea.lua`：HUD 顶栏/倒计时/横幅/提示/结算排行榜与 Menu 暂停/结算按钮按刘海/圆角/底部手势条让位，`validate_safearea.lua` 1920x1080 与 2340x1080 下注入模拟刘海 9/9 PASS；真机刘海/安全区与高 DPR 缩放未实测）
-- [ ] 性能基线：目标帧率稳定、无持续 GC/粒子泄漏、冷启动与首局加载时间可接受，包体可控。（validate 报告 `max_frame_time_ms` 约 107–204ms 为启动/加载峰值，验证阈值 500ms；未做低端机持续帧率与包体测量）
+- [ ] 性能基线：目标帧率稳定、无持续 GC/粒子泄漏、冷启动与首局加载时间可接受，包体可控。（新增 `validate_perf.lua` 桌面预览基线 8/8 PASS：一局 90 秒 9:6（蓝胜）+ 重开 420 帧，5828 帧样本平均帧耗时 5.69ms（约 176fps）、p50 5ms / p95 9ms / p99 14ms（os.clock 毫秒粒度）、Lua 内存增长 +177KB、场景节点 18→31；单帧峰值 `max_frame_time_ms` 约 145ms 属启动/加载峰值。低端真机持续帧率与包体体积仍待实测）
 
 ### H. 上线工程、发布与运营
 - [x] `taptap-maker build` 可重复成功；测试服/正式服配置正确；`git sync` 回写字段不乱。（2026-12-16 `taptap-maker build` 成功，自动提交 `chore: update maker project` 并同步 `origin`；`github` 未推送）
@@ -135,7 +135,10 @@ taptap-maker preview validate --target-dir "D:/Unity Project/SnowHatMaker" --net
 
 - [x] 角色倒走根因与修复：角色贴图原生面朝左，`View.DrawPlayers` 原 `flipX = facing < 0` 镜像方向反了（facing=+1 右移时未翻转仍面朝左），蓄力光晕与 `ThrowPoint` 同用正向约定导致球从身后发出。已改为 `flipX = facing > 0`、`ThrowPoint = pos.x - Settings.ThrowPoint.x * facing`、蓝方开局 `facing=-1` 面向中场；`validate_facing.lua` 14/14 PASS（右移 facing=1/投掷点 +0.48、左移 -1/-0.48、AI 采样 226 右移 541 左移朝向矛盾 0、蓄力/松手雪球在前方 0.48 且 vx=13.84），截图 `.tmp/face_shot_610.png`、`.tmp/face_shot_730.png` 已目视核对。
 - [x] 平衡修复：`Settings.TeamSpawns[2]` 关于两基地中心镜像为 `{19.161,17.961,16.761, y=-1.65}`（原红方 1 号位领先 2.2 单位）；`Bot.lua` 防守位新增反击滞回 `sortieLow`（己方基地 ≤4 帽且敌方基地 ≥8 帽时出击抢帽，恢复 ≥6 帽回防）。
-- [x] `validate_balance.lua` 重写为 8 局（4 角色×2 轮，本地席位全 AI），11 项断言 PASS：比分 9:3、8:7、9:7、8:4、10:6、4:8、7:11、10:8；蓝方 6 胜 2 负、平均分差 3.38、7/8 局领先易手 ≥2、最长僵局 ≤25s；角色贡献 lazi 203/8、leizi 509/19（41%）、qiezi 318/13、taozi 199/8；总 594 抢帽/202 入库/433 命中（52000 帧，日志 `.tmp/val_validate_balance.json`）。
+- [x] `validate_balance.lua` 重写为 8 局（4 角色×2 轮，本地席位全 AI）+ 每局独立随机种子，并将角色压制断言改为「每次出场人均贡献 / 全场人均」（随机阵容出场次数不等，原总量占比会把出场多的角色误判为强势）：11/11 PASS，比分 8:9、8:5、7:11、4:6、8:9、5:6、10:7、9:11；红方 6 胜 2 负、最大分差 4、平均分差 2.12、7/8 局领先易手 ≥2、最长僵局 ≤25s；角色场均 lazi 21.92 / leizi 27.36 / qiezi 26.17 / taozi 23.38（最高比值 1.11）；总 554 抢帽/213 入库/415 命中（52000 帧，日志 `.tmp/val_balance_v6.json`）。
+- [x] 平衡调优 `Bot.lua`：防守位新增领先保护（领先 ≥2 分且基地未到 12 顶时留守）与落后反击（落后 ≥2 分、对面基地 ≥8 顶且己方基地 ≥3 顶时出击抢帽；恢复 6 顶回防，≤2 顶立刻回防），11/11 通过；此前 8 局试验中无反击版平均分差 7.25、收紧反击版 5.75/出现 15 分差，均否决。
+- [x] 视觉修正 `View.lua`：基地门洞暖光偏移按 60x31 基地贴图（4 倍绘制）实际门洞中心修正为 `x ±0.36 / y -0.84`（原 `±0.78 / -0.30` 偏到门框上方外侧），半径/亮度同步微调；`.tmp/base_glow_crop.png` 截图核对门光回到蓝方门洞内。角色图集 4 个角色 46 帧逐帧检查均为非空帧（无空帧/越界）。
+- [x] 新增 `scripts/validate_perf.lua` + `.meta`：一局完整对局 + 重开第二局，采集帧耗时分布/内存/节点，8/8 PASS（平均 5.69ms、p95 9ms、p99 14ms、内存增长 177KB、节点 18→31）；`.tmp/val_perf.json`。
 - [x] `validate_result.lua` 3/3 PASS：`leaderboard_rows` 改为解析 `Stats` 并要求结算前四项统计和 >0（rows=6 statSum=1）；`validate_input.lua` 14/14 PASS（贴左墙后先向右转身再投，避免出手点撞墙）；`validate_leak.lua` 10/10 PASS（有界帽子/重开清零/终局球/静态节点 19/19/19）。
 
 - [x] 环境 CLI/shell 子进程 exit code 5：已恢复，本轮全部 validate 正常执行。
@@ -144,17 +147,17 @@ taptap-maker preview validate --target-dir "D:/Unity Project/SnowHatMaker" --net
 - [x] `validate_pause.lua` 24/24 PASS：玩法说明开合、音量/静音回调、存档重读持久化、暂停冻结时间/物理/输入、恢复、返回选角清零、结算记录写入、重开重置、三开。
   - 发现并修复：仅跳过 `sim_:Update` 时 PhysicsWorld2D 仍由场景步进导致角色滑行；`SetPaused` 现在同时调用 `scene_:SetUpdateEnabled(false/true)`，复测 `dX=0.0000`。
 - [x] 界面截图核对：`validate_help.lua`（首局玩法说明自动弹出 PASS）、`validate_pauseshot.lua`（暂停/设置面板 3/3 PASS）、`validate_result.lua`（结算 3/3 PASS）、`validate_menu.lua`（选角）截图均无越界/遮挡。
-- [x] `taptap-maker build` 成功（30.6s，远端构建完成并自动提交 `f7723ee` 同步 `origin`，未推送 `github`）；`validate_net.lua` PASS（780 帧，0 lua/resource/engine errors）；`validate_net_mismatch.lua` 3/3 PASS（协议 999 触发 `VersionMismatch` 并显示退出面板）。
+- [x] `taptap-maker build` 成功（38.0s，远端构建完成并自动提交 `505f4be` 同步 `origin`，未推送 `github`）；`validate_net.lua` PASS（780 帧，0 lua/resource/engine errors）；`validate_net_mismatch.lua` 3/3 PASS（协议 999 触发 `VersionMismatch` 并显示退出面板）。
 - [x] 连续 3 局稳定性与泄漏检查 `validate_leak.lua` PASS 9/9（18500 帧）：帽子 23/23/23、玩家 6/6/6、场景子节点 42/42/42（首局结算瞬间 1 颗飞行雪球使节点 +1，重开清空）、事件队列 0、内存 6059→6062→6061KB、3 局战绩记录 games=3。
 - [ ] 真实键盘/鼠标/触控硬件手感未做真机实测；`validate_input.lua` 覆盖 `Input.Read → localPlayer.input → Sim` 注入链路，触控虚拟控件仅做了代码路径与渲染截图核对。
 - [ ] 切后台/锁屏/横屏比例变化/弱网抖动未做真机测试（`validate_lowfps.lua` 已注入 9.5 秒单帧/8×0.25s 低帧/负数 NaN 帧步长验证钳制到 0.1s；已测 1920x1080/1280x720/2340x1080 静态布局）。
-- [ ] 对局节奏与四角色平衡仍需多局观察：8 局全 AI 统计蓝方 6:2、平均分差 3.38、leizi 占比 41%（阈值 55%），暂未发现单一角色压制，样本扩大后再决定是否微调。
+- [x] 对局节奏与四角色平衡：8 局全 AI（每局独立种子）最大分差 4、平均 2.12、7/8 局领先易手 ≥2、双方均有胜场（红 6:2，上一版本蓝 5:3/6:2，两侧都赢过）、角色场均贡献比 0.89–1.11，无单一角色压制；不再需要为平衡阻断上线，后续可按真实玩家数据微调。
 - [ ] 移动端真机安全区（刘海/胶囊/圆角）与高 DPR 缩放、低端机帧率/GC/包体未实测；`validate_safearea.lua` 已在 1920x1080/2340x1080 模拟刘海注入 9/9 PASS，桌面预览 1920x1080、1280x720、2340x1080 的暂停/结算面板截图已核对 PASS。
 - [x] 资源加载失败注入（缺贴图/字体/音频）与 PixelCamera 创建失败降级已由 `validate_resilience.lua` 14/14 断言 PASS（边界注入无引擎错误日志，报告 PASS；`[EVENT] resource_error` 埋点与恢复均验证）。
 - [ ] 多真人同时在线的掉线重连/服务器关闭流程仅验证了单机+空位 AI 补齐与协议不一致；多台真机联机未实测。
 - [x] 数值在 `Settings.lua`、留存/设置在 `Profile.lua`、文案在 `config/Text.lua`、统一埋点在 `core/Telemetry.lua`（`validate_telemetry.lua` 10/10 PASS）。
 - [ ] 第三方素材合规：`BackdropWinter.png` 来源 Unity Asset Store 免费包 “Free 4k Parallax Vector Backgrounds / Winter”（CodeRedCat），已在 `README.md` 记录来源与许可提示，正式上线前按商店页要求保留署名/授权凭证。
-- [ ] 历史遗留小瑕疵（帽子 2x 碰撞/视觉、基地门光位置随缩放偏移、角色图集外帧）本轮未改，截图中未发现明显异常。
+- [ ] 历史遗留小瑕疵：帽子物理圆半径 0.42 与 1x 视觉半宽 0.356 仍有约 3px 差（绘制下移对齐贴地，未改碰撞以免影响拾取/帽堆物理）；基地门光缩放偏移已修复；角色图集 46 帧检查全部非空，无图集外帧问题。
 
 ## 6. 执行约束
 

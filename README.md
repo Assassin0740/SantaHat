@@ -33,6 +33,7 @@ TapTap 制造（UrhoX + Lua 5.4）版 3v3 抢帽对战小游戏：单机 3v3 人
 - **结算**：显示获胜方/获胜原因、双方比分、个人战绩、MVP 与全员榜单、本地队伍胜负结论；提供「再来一局」「换角色」。
 - **轻量留存**：本地保存音量/静音/引导已读，以及胜、负、当前连胜、最佳连胜、单局最高入库、角色使用次数（不保存任何账号或个人信息，不上传）。
 - **联机兜底**：开局携带协议版本（当前 v2），服务器不一致回 `VersionMismatch` 并弹出阻断提示；本地断线先提示等待重连，超时弹出退出面板；服务器对掉线/离开玩家转 AI 接管并广播房间提示。
+- **平衡调优**：防守位 AI 带领先保护（领先 ≥2 分且基地未到 12 顶留守）与落后反击（落后 ≥2 分、敌方 ≥8 顶且己方 ≥3 顶出击抢帽，恢复 6 顶回防），8 局全 AI 平均分差 2.12、最大 4、7/8 局领先易手 ≥2、角色人均贡献比 0.89–1.11（`validate_balance.lua` 11/11 PASS）。
 
 ## 本地验证
 
@@ -65,7 +66,8 @@ taptap-maker preview validate --target-dir "D:/Unity Project/SnowHatMaker" \
 | `validate_safearea.lua` | 安全区读取/异常钳制/Menu 按钮让位/HUD 实际应用（模拟刘海屏注入，9 项） |
 | `validate_lowfps.lua` | 帧步长钳制：9.5 秒单帧/连续 0.25 秒低帧/负数与 NaN 帧（10 项） |
 | `validate_resilience.lua` | 资源缺失与 PixelCamera 创建失败边界注入（14 项，无引擎错误日志，报告 PASS） |
-| `validate_balance.lua` | 全 AI 四角色轮换 8 局统计：节奏/分差/领先易手/双方产出/角色占比 11 项 |
+| `validate_balance.lua` | 全 AI 四角色轮换 8 局（每局独立种子）统计：节奏/分差/领先易手/双方产出/按出场归一化角色压制 11 项 |
+| `validate_perf.lua` | 桌面性能基线：一局 + 重开帧耗时 p50/p95/p99/均值、Lua 内存增长、场景节点 8 项 |
 | `validate_telemetry.lua` | 统一 `[EVENT]` 埋点格式/历史上限/开局/得分/结算/重开/返回选角（10 项） |
 
 构建：`taptap-maker build --target-dir "D:/Unity Project/SnowHatMaker" --json`（会自动提交并同步到 `origin`，不会推送 `github`）。
@@ -82,7 +84,8 @@ taptap-maker preview validate --target-dir "D:/Unity Project/SnowHatMaker" \
 ## 已知限制（待真机/线上确认）
 
 - 未在真实手机与低端机上实测触控手感、刘海/胶囊安全区、高 DPR 缩放与长时帧率；桌面预览已在 1920x1080、1280x720、2340x1080 下核对暂停/结算面板截图无重叠或截断，并覆盖输入注入链路、模拟刘海安全区注入（1920x1080/2340x1080）、帧步长注入（`validate_lowfps.lua`）。
-- 资源缺失/PixelCamera 创建失败已用边界注入验证（`validate_resilience.lua` 14/14 断言 PASS，报告无引擎错误）；全 AI 8 局统计见 `validate_balance.lua`（11/11 PASS：平均分差 3.38、7/8 局领先易手、leizi 最高占比 41% < 55%）。
+- 资源缺失/PixelCamera 创建失败已用边界注入验证（`validate_resilience.lua` 14/14 断言 PASS，报告无引擎错误）；全 AI 8 局统计见 `validate_balance.lua`（11/11 PASS：平均分差 2.12、最大分差 4、7/8 局领先易手 ≥2、角色人均贡献比 0.89–1.11）。
+- 桌面预览性能基线：`validate_perf.lua` 8/8 PASS（平均帧耗时 5.69ms、p95 9ms、p99 14ms、Lua 内存增长 177KB、节点 18→31）；低端真机持续帧率与包体体积仍需真机实测。
 - 关键事件埋点为本地结构化日志 `[EVENT]`（不联网上报），见 `scripts/core/Telemetry.lua`；全部界面/联机提示文案集中在 `scripts/config/Text.lua`。
 - 多真人同时在线的掉线重连仅由测试服最小链路/本机断线提示覆盖，尚未做多台真机实测。
 - 远端构建与 `origin` 同步已验证；推送到 `github` 需确认后手动执行。

@@ -59,5 +59,13 @@
 - 回归：`validate_facing` 14/14、`validate_input` 14/14、`validate_movement` 6/6、`validate_difficulty` 8/8、`validate_sudden` PASS、`validate_pause` 24/24、`validate_help` PASS、`validate_pauseshot` 3/3、`validate_menu` PASS、`validate_result` 3/3、`validate_safearea` 9/9、`validate_lowfps` 10/10、`validate_resilience` 14/14、`validate_telemetry` 10/10、`validate_solo` 6800 帧 PASS、`validate_leak` 10/10、`validate_balance` 11/11，均 0 lua/resource/engine errors。
 - `taptap-maker build` 成功（30.6s，提交 `f7723ee` 同步 `origin`，未推 `github`）；`validate_net.lua` PASS（780 帧）、`validate_net_mismatch.lua` 3/3 PASS。
 
+### 平衡调优 / 性能基线 / 门光修正（后续补充）
+- `Bot.lua` 防守位策略：领先 ≥2 分且基地未到 12 顶时留守（领先保护）；落后 ≥2 分、对面基地 ≥8 顶且己方基地 ≥3 顶时出击抢帽（落后反击，恢复 6 顶回防、≤2 顶立刻回防）；普通防守仍为基地 ≥8 顶出门、≤4 顶回防。
+- `validate_balance.lua`：每局独立随机种子（`Util.Seed(20261225 + matchIdx * 7919)`），角色压制断言改为按「每次出场人均贡献 / 全场人均」比值（阈值 1.35），避免随机阵容出场次数不等造成总量占比误判；8 局 11/11 PASS：8:9、8:5、7:11、4:6、8:9、5:6、10:7、9:11，最大分差 4、平均 2.12、7/8 局领先易手 ≥2、红方 6:2；lazi 21.92 / leizi 27.36 / qiezi 26.17 / taozi 23.38，最高比值 1.11；总 554 抢帽/213 入库/415 命中。
+- 新增 `scripts/validate_perf.lua` + `.meta`：桌面性能基线 8/8 PASS，完整一局 + 重开第二局，5828 帧样本平均帧耗时 5.69ms（约 176fps）、p50 5ms / p95 9ms / p99 14ms、Lua 内存增长 177KB、场景节点 18→31。
+- `View.DrawBases` 门洞暖光中心由 `±0.78 / -0.30` 修正为 `x ±0.36 / y -0.84`（按 60x31 基地贴图 4 倍绘制的实际门洞中心），半径 0.72/0.38 与亮度微调；`.tmp/base_glow_crop.png` 目视核对门光位于蓝色冰屋门洞内。角色图集 4 角色 ×46 帧逐帧检查全部非空。
+- 回归：`validate_facing` 14/14、`validate_solo` 6800 帧 PASS、`validate_sudden` PASS（reason=3 金帽）、`validate_input` 14/14、`validate_leak` 10/10（内存 6094→6096→6142KB）、`validate_perf` 8/8、`validate_balance` 11/11，均 0 lua/resource/engine errors。
+- 构建：`taptap-maker build` 成功（38.0s，提交 `505f4be` 同步 `origin`，未推 `github`）；`validate_net.lua` PASS（780 帧）、`validate_net_mismatch.lua` 3/3 PASS。
+
 ### 已知未完成
-- 真机手机触控/安全区、低端机性能与内存长时测量、多台真机联机掉线重连实测尚未执行；全 AI 8 局仍偏蓝方 6:2、leizi 占比 41%，继续多局观察。
+- 真机手机触控/安全区、低端机性能与内存长时测量、多台真机联机掉线重连实测尚未执行；平衡 8 局结果已通过，仍可结合真实玩家数据继续微调。
