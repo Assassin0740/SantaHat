@@ -77,7 +77,7 @@
 - [x] `taptap-maker build` 可重复成功；测试服/正式服配置正确；`git sync` 回写字段不乱。（2026-12-16 `taptap-maker build` 成功，自动提交 `chore: update maker project` 并同步 `origin`；`github` 未推送）
 - [x] 资源/数值/文案集中配置，便于后续平衡与改文案。（数值在 `Settings.lua`、留存/设置在 `Profile.lua`、全部 HUD/Menu 与联机提示文案集中到 `config/Text.lua`；`Hud.lua`/`Menu.lua`/`Client.lua`/`Server.lua` 无用户可见中文硬编码）
 - [x] 关键事件埋点/日志可读：启动、选角、开局、得分、结算、重开、联机失败、资源失败。（新增 `core/Telemetry.lua` 统一 `[EVENT] 事件 key=value` 结构化日志 + 内存 64 条历史：boot/match_start/restart/back_to_select/score/game_over/difficulty/net_error/net_reconnect/resource_error 等；`validate_telemetry.lua` 10/10 PASS，联机/资源失败埋点在 net_mismatch/resilience 日志中核对）
-- [x] 合规与商店信息：隐私说明、权限最小化、健康游戏/适龄提示、版本号、更新日志、无第三方侵权素材。（见 `README.md` 合规章节与 `CHANGELOG.md`；背景已改为 `tools/gen_backdrop.py` 纯程序化生成，无外部素材许可依赖）
+- [x] 合规与商店信息：隐私说明、权限最小化、健康游戏/适龄提示、版本号、更新日志、无第三方侵权素材。（见 `README.md` 合规章节与 `CHANGELOG.md`；背景已改为 `assets/generators/gen_backdrop.py` 纯程序化生成，无外部素材许可依赖）
 - [x] 可维护：README/GOAL/变更记录齐全，本地提交规范，未经确认不 push。（已新增 `README.md`、`CHANGELOG.md` 并更新 GOAL/HANDOFF；`github` 未推送）
 
 ## 3. 优先级
@@ -156,7 +156,7 @@ taptap-maker preview validate --target-dir "D:/Unity Project/SnowHatMaker" --net
 - [x] 资源加载失败注入（缺贴图/字体/音频）与 PixelCamera 创建失败降级已由 `validate_resilience.lua` 14/14 断言 PASS（边界注入无引擎错误日志，报告 PASS；`[EVENT] resource_error` 埋点与恢复均验证）。
 - [ ] 多真人同时在线的掉线重连/服务器关闭流程仅验证了单机+空位 AI 补齐与协议不一致；多台真机联机未实测。
 - [x] 数值在 `Settings.lua`、留存/设置在 `Profile.lua`、文案在 `config/Text.lua`、统一埋点在 `core/Telemetry.lua`（`validate_telemetry.lua` 10/10 PASS）。
-- [x] 第三方素材合规：背景 `BackdropWinter.png` 已改为工程内 `tools/gen_backdrop.py` 纯程序化生成（738x415，固定种子，无外部素材包/许可凭证依赖）；其余贴图与音效为自有原工程移植或运行时合成，`README.md` 已更新素材来源说明。
+- [x] 第三方素材合规：背景 `BackdropWinter.png` 已改为工程内 `assets/generators/gen_backdrop.py` 纯程序化生成（738x415，固定种子，无外部素材包/许可凭证依赖）；其余贴图与音效为自有原工程移植或运行时合成，`README.md` 已更新素材来源说明。
 - [ ] 历史遗留小瑕疵：帽子物理圆半径 0.42 与 1x 视觉半宽 0.356 仍有约 3px 差（绘制下移对齐贴地，未改碰撞以免影响拾取/帽堆物理）；基地门光缩放偏移已修复；角色图集 46 帧检查全部非空，无图集外帧问题。
 
 ## 6. 执行约束

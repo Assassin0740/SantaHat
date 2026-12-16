@@ -75,7 +75,7 @@ taptap-maker preview validate --target-dir "D:/Unity Project/SnowHatMaker" \
 ## 合规与素材说明
 
 - **素材来源（无第三方素材）**：
-  - 冬夜背景 `assets/image/game/BackdropWinter.png`（738x415 像素版）由工程内 `tools/gen_backdrop.py` 纯程序化生成（固定随机种子，完全自绘夜空/云层/月亮/雪山/雪地，不依赖任何外部图片或付费/免费素材包），可随时复现，无外部许可与署名义务。
+  - 冬夜背景 `assets/image/game/BackdropWinter.png`（738x415 像素版）由工程内 `assets/generators/gen_backdrop.py` 纯程序化生成（固定随机种子，完全自绘夜空/云层/月亮/雪山/雪地，不依赖任何外部图片或付费/免费素材包），可随时复现，无外部许可与署名义务。
   - 角色/帽子/基地贴图与音效来自自有 Unity 原工程（`D:/Unity Project/My project (2)`）或工程内程序化/移植资源；音效由 `urhox-libs/Audio/SoundSynth` 运行时合成，无外部音频素材。
 - **隐私说明**：游戏不收集、不上传个人信息，无账号与定位/通讯录等权限；仅在本机沙箱存档 `snowhat_profile.json` 保存设置与战绩，可由玩家清除应用数据一并删除。
 - **健康游戏提示**：适度游戏益脑，沉迷游戏伤身；建议未成年人在监护人指导下合理安排游戏时间。
