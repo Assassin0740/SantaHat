@@ -25,6 +25,8 @@
   - `validate_lowfps.lua`（10/10：9.5 秒单帧只推进 0.1s、8×0.25s 低帧只推进 0.8s、负数/NaN 帧 0 推进）
   - `validate_telemetry.lua`（10/10：boot/match_start/score/game_over/restart/back_to_select 埋点与历史上限）
   - `validate_resilience.lua`（12/12 断言 PASS：缺失贴图/字体/音效、PixelCamera 纹理与 video 创建失败回退；注入产生预期 `resource_errors=1 engine_errors=3`）
+  - 构建后联机：`validate_net.lua` PASS、`validate_net_mismatch.lua` 3/3 PASS（`[EVENT] net_error reason=version_mismatch`）
+  - `validate_difficulty.lua` 8/8 PASS、`validate_sudden.lua` PASS、`validate_leak.lua` 9/9 PASS（3 局 memKB 6080→6095→6105）
   - `validate_pauseshot.lua` 改为进入对局后再暂停（避免 splash 阶段冻结场景）；暂停/说明/结算/暂停面板回归均 PASS
   - `taptap-maker build` 成功（40s，远端构建并自动同步 `origin`；`github` 未推送）
 - `.project/settings.json` 保持 `multiplayer.enabled = true`；validate 必须带 `--network`（不带会报 `UNSUPPORTED`）。不要为了单机验证把它改成 `false`（确需临时改，改完记得改回 `true`）。

@@ -38,7 +38,9 @@
 - `validate_lowfps.lua` 10/10 PASS：9.5 秒单帧只推进 0.1s（timeLeft 89.65→89.55、state=2）、8×0.25s 低帧仅推进 0.8s、负数/NaN 帧 0 推进。
 - `validate_telemetry.lua` 10/10 PASS：`[EVENT] boot/match_start/score/game_over/restart/back_to_select` 字段完整，历史记录 64 条上限生效。
 - `validate_resilience.lua` 12/12 断言 PASS：缺失贴图/字体/未知音效不崩、缺失贴图不就绪且绘制安全、PixelCamera 纹理与 nvgCreateVideo 失败均回退直绘并恢复；注入时产生预期 `resource_errors=1 engine_errors=3` 引擎错误日志（报告判 FAIL 属预期）与 `[EVENT] resource_error` 日志。
-- `validate_movement.lua` 6/6、`validate_pause.lua`、`validate_result.lua` 回归 PASS；`validate_solo.lua` 6800 帧 PASS（修复后日志 `[EVENT] game_over blue=0 red=14`）。
+- `validate_movement.lua` 6/6、`validate_pause.lua` 24/24、`validate_result.lua` 3/3 回归 PASS；`validate_solo.lua` 6800 帧 PASS（日志 `[EVENT] game_over blue=0 red=14`）。
+- 构建后联机实测：`taptap-maker build` 成功（remote_build）；`validate_net.lua` PASS（`[EVENT] boot/net_connected/match_request/match_start`）；`validate_net_mismatch.lua` 3/3 PASS（`[EVENT] net_error reason=version_mismatch`）。
+- 回归：`validate_difficulty.lua` 8/8 PASS；`validate_sudden.lua` PASS（金帽制胜 reason=3）；`validate_leak.lua` 3 局 9/9 PASS（memKB 6080→6095→6105，帽子 23/23/23、玩家 6/6/6、事件队列 0）。
 
 ### 已知未完成
 - 真机手机触控/安全区、低端机性能与内存长时测量、多台真机联机掉线重连实测尚未执行。
