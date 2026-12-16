@@ -337,7 +337,7 @@ function Client.HandleMatchEvent(eventType, eventData)
         end
     elseif name == "Matchmaking" then
         local active = MapNum(eventData, "Active", 0) == 1
-        local me = MapNum(eventData, "Me", 0) == 1
+        local meFlag = MapNum(eventData, "Me", 0) == 1
         local st = {
             active = active,
             waitLeft = MapNum(eventData, "WaitLeft", 0),
@@ -345,10 +345,10 @@ function Client.HandleMatchEvent(eventType, eventData)
             humans = toInt(MapNum(eventData, "Humans", 0)),
             timeout = MapNum(eventData, "Timeout", Settings.Matchmaking.Timeout),
             maxHumans = toInt(MapNum(eventData, "MaxHumans", Settings.Network.MaxPlayers)),
-            me = me,
+            me = meFlag and 1 or 0,
         }
         Client.matchStatus = st
-        if active and me then
+        if active and meFlag then
             Menu.ShowMatchmaking(st)
             if not clientQueued_ then
                 clientQueued_ = true
