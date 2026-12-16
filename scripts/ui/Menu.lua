@@ -42,6 +42,7 @@ local state_ = 0          -- 当前对局状态（0 选角 / 1 倒计时 / 2 对
 local paused_ = false
 local helpVisible_ = false
 local helpWasTutorial_ = false
+local offlineText_ = ""
 local volume_ = 70        -- 0..100
 local muted_ = false
 
@@ -576,8 +577,14 @@ end
 --- 联机断线/超时/版本不一致的阻断提示（带退出路径）
 ---@param text string
 function Menu.ShowOffline(text)
-    if offlineLabel_ then offlineLabel_:SetText(text or "与服务器断开连接") end
+    offlineText_ = text or "与服务器断开连接"
+    if offlineLabel_ then offlineLabel_:SetText(offlineText_) end
     if offlinePanel_ then offlinePanel_:SetVisible(true) end
+end
+
+---@return string
+function Menu.GetOfflineText()
+    return offlineText_
 end
 
 function Menu.HideOffline()
