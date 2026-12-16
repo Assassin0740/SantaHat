@@ -25,6 +25,11 @@ local lastAimY_ = 0.35
 -- 正式运行保持 nil，不影响真实键鼠/摇杆输入。
 Input.override = nil
 
+--- 自动化验证钩子：返回虚拟控件引用（供 validate_touch 走触控路径；正式运行不调用）
+function Input.GetVirtualControls()
+    return { joystick = joystick_, jump = jumpButton_, charge = chargeButton_, aim = aimWheel_ }
+end
+
 -- 虚拟控件按基准像素视口布局，并随视口变化（转屏/窗口缩放/DPR）重同步
 local vcW_, vcH_, vcGen_ = nil, nil, nil
 local VC_DESIGN_W = 1920

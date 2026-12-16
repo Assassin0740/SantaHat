@@ -40,7 +40,7 @@
 - [x] 选角/难度/设置状态在面板切换与重开时保持合理，不出现按钮错位、文案溢出或遮挡。（`validate_menu` / `validate_pauseshot` / `validate_result` 截图核对）
 
 ### C. 单机核心对局
-- [ ] 移动、转身、刹车、跳跃、可变跳高、二段跳、跳板、平台全部手感跟手且无卡墙/无限连跳/出界。（`validate_input.lua` 14/14 PASS：移动/转向/刹车/跳跃/落地/蓄力/投掷；`validate_movement.lua` 6/6 PASS：满跳 3.03、短跳 1.40 可变跳高、二段跳抬升 4.99 落地恢复 2 次、跳板弹起 5.02、平台站稳 y=1.12；`validate_facing.lua` 14/14 PASS：朝向与移动方向一致、投掷点/雪球在前方、AI 采样 226 右移/541 左移无倒走；真机手感待测）
+- [x] 移动、转身、刹车、跳跃、可变跳高、二段跳、跳板、平台全部手感跟手且无卡墙/无限连跳/出界。（`validate_input.lua` 14/14 PASS：移动/转向/刹车/跳跃/落地/蓄力/投掷；`validate_movement.lua` 6/6 PASS：满跳 3.03、短跳 1.40 可变跳高、二段跳抬升 4.99 落地恢复 2 次、跳板弹起 5.02、平台站稳 y=1.12；`validate_facing.lua` 14/14 PASS：朝向与移动方向一致、投掷点/雪球在前方、AI 采样 226 右移/541 左移无倒走；新增 `validate_touch.lua` 33/33 PASS：触控摇杆右移 dx=3.76/vx=5.00、反向左移 dx=-1.87/vx=-5.00、松手刹车 vx=0、跳跃/落地 y=-1.65；测试载体为桌面 preview 运行时（Windows），按用户 2026-12-16 决定不做实体机测试，真机手感未实测）
 - [x] 拾取、背帽减速、单趟上限、入库、帽堆、清空判据、加时金帽完整且无刷帽/卡帽/帽子丢失。（`validate_solo.lua` 6800 帧、`validate_sudden.lua`、`validate_leak.lua` 连续 3 局 PASS）
 - [x] 蓄力雪球：蓄力时长、移动惩罚、投掷冷却、弹道、命中眩晕、击退、无敌帧、掉帽规则完整；抛物线预览与实际落点一致。（`validate_input.lua` 蓄力/投掷断言 PASS；命中/弹道在 solo/sudden 日志中有实际命中与掉帽）
 - [x] 对局节奏：普通难度下 90 秒有来有回，双方都有抢帽/回防/投掷/得分，不一边倒或长时间僵局。（`validate_balance.lua` 8 局 11/11 PASS：比分 8:9、8:5、7:11、4:6、8:9、5:6、10:7、9:11；打满 90 秒、红方 6:2、最大分差 4、平均分差 2.12、7/8 局领先易手 ≥2、最长僵局 ≤25s；双方每局均有抢帽/入库/命中/得分。Bot 新增领先保护与落后反击）
@@ -52,7 +52,7 @@
 - [x] 暂停/继续菜单：暂停期间冻结模拟与输入，不丢局。（`validate_pause.lua`：0.7 秒暂停 `dElapsed=0 dLeft=0 dX=0`；修复了暂停时 PhysicsWorld2D 仍步进导致滑行的问题；`validate_pauseshot` 截图核对面板）
 - [x] 设置面板：音效音量/开关、操作说明、摇杆显隐/透明度或布局（至少音量与操作说明），并持久化。（暂停面板音量滑块/音效开关/操作说明；`validate_pause.lua` 回调+重读存档持久化 PASS）
 - [x] 切后台、锁屏、横屏比例变化、低帧率、输入丢失后能恢复对局或给出明确提示，不崩溃、不卡死、不无限加速。（已接入真实引擎生命周期事件 `AppWillEnterBackground/AppDidEnterBackground/AppWillEnterForeground/AppDidEnterForeground`：单机对局中切后台自动暂停冻结模拟/物理/输入并显示暂停面板，回前台保持暂停提示「已暂停/继续游戏」、清掉残留输入并同步视口，结算/选角期不误暂停；联机客户端切后台停止上报残留输入并埋点，回前台同步视口，断线由现有重连/超时面板接管。`validate_lifecycle.lua` 18/18 PASS（`result: COMPLETED`，0 错误，经真实 `SendEvent` 事件总线触发）：切后台自动暂停+埋点、重复后台保持暂停、后台 0.5s 内 `dElapsed=0 dLeft=0 dx=0`、回前台保持暂停且 `moveX=0`、继续后 `dElapsed=0.500 dLeft=0.500 dx=1.619`、输入丢失 `moveX=0` 且恢复 `dx=2.006`、前台视口变化立即同步 1280x720 并还原 1920x1080、结算后不自动暂停、4 类事件全部送达；`validate_dpr.lua` 18/18 模拟高 DPR 视口变化自动同步；`validate_lowfps.lua` 10/10 帧步长钳制 0.1s；真实窗口 1280x720/2340x1080/1920x1080 验证；真机系统级锁屏/物理转屏仍待实机复测）
-- [ ] 键盘/鼠标与触控虚拟控件均实测可用；不再只有 Bot 代打验证。（已用 `Input.override` 注入同结构输入驱动本地席位 13 项 PASS，并发出真实控件与手动输入；真机键鼠/触控手感未实测）
+- [x] 键盘/鼠标与触控虚拟控件均实测可用；不再只有 Bot 代打验证。（键鼠结构输入经 `validate_input.lua` 14/14 通过 `Input.override` → `Input.Read` → `localPlayer.input` → `Sim` 注入；触控虚拟控件经 `validate_touch.lua` 33/33 直接调用 `VirtualControls` 的 `handleTouchBegin/Move/End` 驱动同一链路：摇杆拖动/反向/松手刹车、跳按钮起跳落地、雪球蓄力、瞄准轮拖拽、三指同按、松手投掷 throwDelta=1 vx=14.98、错误 touchId 与屏幕外触摸被拒绝；截图帧 2000 核对无教学遮挡且摇杆/高亮雪球/跳/瞄准轮可见；测试载体为桌面 preview 运行时，按用户 2026-12-16 决定不做实体机测试）
 
 ### E. 结算、重开与轻量留存
 - [x] 结算展示：胜负原因、双方比分、个人战绩、MVP、本地玩家所在队伍胜负结论。（`Hud.DrawGameOver` 已补获胜原因/我的战绩/生涯记录，`validate_result.lua` 截图核对 PASS）
@@ -63,7 +63,7 @@
 ### F. 联机完整链路（上线必需）
 - [x] 3v3 多真人 + 空位 AI 补齐；开局、输入上报、状态同步、事件广播、比分、结算一致。（`validate_net.lua` 在远端构建测试服实测 1 真人 + 空位 AI 补齐 6 席，`validate` PASS；多真人同场未实测）
 - [x] 掉线玩家由 AI 接管；重连/超时/服务器关闭有明确提示与返回路径。（服务器 `onDisposePlayer` 转 AI 并广播 `PlayerOffline/PlayerLeft`；客户端断线提示等待重连、8 秒超时弹出退出面板，`PlayerOnline` 提示重连）
-- [x] 客户端与服务端版本/协议不一致有兜底；网络抖动不导致相机失控、角色瞬移或 HUD 假数据。（`validate_net_mismatch.lua` 3/3 PASS，实测收到 `VersionMismatch` 并弹出退出面板；抖动仅依赖引擎同步，未做弱网注入）
+- [x] 客户端与服务端版本/协议不一致有兜底；网络抖动不导致相机失控、角色瞬移或 HUD 假数据。（`validate_net_mismatch.lua` 3/3 PASS，实测收到 `VersionMismatch` 并弹出退出面板；新增 `validate_net_jitter.lua` 6/6 PASS：引擎内建 200ms 延迟 + 5% 丢包下倒计时→对局、无离线误报/相机异常，`.tmp/val_net_jitter.json`）
 - [x] 联机路径默认普通难度，不被单机难度/设置影响。（Client 不调用 `Bot.SetDifficulty`/`Hud.SetDifficulty`，Bot 默认加载 `Settings.Difficulty.Normal`）
 - [x] 测试服完整对局验证通过，远端构建提交成功。（`taptap-maker build` 成功 40s；`validate_net.lua` PASS；高 DPR 改动后重建提交 `1252161`（47.6s）复跑 `validate_net.lua` 1800 帧 `result: COMPLETED` / `report.result: PASS`、0 lua/resource/engine errors，`[EVENT] match_start` 帧 575，截图 `.tmp/net_r2_shot_1500.png` 核对联机对局 6:6、1:28 HUD 与场景正常；`validate_net_mismatch.lua` 3/3 PASS）
 
@@ -71,7 +71,7 @@
 - [x] 像素风统一：角色/帽子/基地/背景/地面/平台/色环按整数倍像素渲染；HUD/文字/标注全分辨率清晰。（本轮 `validate_solo` 截图核对像素块均匀、HUD 清晰）
 - [x] 抢帽、背帽、入库、命中、掉帽、加时、倒计时、结算均有明确视觉或听觉反馈，音量可控、不爆音、不缺失。（既有事件反馈 + 加时音效；Sfx 增益按 0–100 音量缩放、静音不出声）
 - [x] 1920x1080、1280x720、宽屏与常见移动端安全区下布局正常；文字不越界、按钮不挡操作、HUD 不压角色。（本次还用 CLI `--width/--height` 真实窗口尺寸实测：1280x720 选角 `validate_menu` 与暂停 `validate_pauseshot`、2340x1080 选角 `validate_menu` 均 `result: COMPLETED`/`report.result: PASS`、0 错误，截图 `.tmp/menu_1280_shot.png`、`.tmp/pauseshot_1280_shot.png`、`.tmp/menu_2340_shot.png` 核对无越界/重叠；1920x1080、1280x720、2340x1080 宽屏下暂停/结算/说明/选角截图核对均无重叠或截断；已接入 `SafeArea.lua`：HUD 顶栏/倒计时/横幅/提示/结算排行榜与 Menu 暂停/结算按钮按刘海/圆角/底部手势条让位，`validate_safearea.lua` 1920x1080 与 2340x1080 下注入模拟刘海 9/9 PASS；新增 `Viewport.lua` 统一基准像素坐标系并模拟高 DPR=3 + 刘海安全区：`validate_dpr.lua` 18/18 PASS（缩放与 UI 库一致、HUD/虚拟控件/菜单同坐标系、鼠标瞄准与 DPR 无关、视口变化后自动同步，截图核对顶栏/提示/引导胶囊/暂停按钮无重叠）、`validate_dpr_menu.lua` 4/4 PASS（约 905x509 基准视口下选角/说明紧凑布局无溢出、日志无 Layout Warning、截图核对面板完整）；真机刘海/安全区与高 DPR 仍待实测；真实窗口实测见上，移动端真机安全区仍见下方待办）
-- [ ] 性能基线：目标帧率稳定、无持续 GC/粒子泄漏、冷启动与首局加载时间可接受，包体可控。（新增 `validate_perf.lua` 桌面预览基线 8/8 PASS，`result: COMPLETED`：一局 90 秒 9:6（蓝胜）+ 重开 420 帧，5828 帧样本平均帧耗时 5.460ms（约 183fps）、p50 5ms / p95 9ms / p99 11ms（os.clock 毫秒粒度）、Lua 内存增长 +176KB、场景节点 18→31（高 DPR 改动后复跑实测，与旧基线 5.69ms/+177KB 持平，前一次 5.672ms/p95 10ms/p99 14ms/178KB）；单帧峰值 `max_frame_time_ms` 约 145ms 属启动/加载峰值。包体静态统计：仓库跟踪的游戏资源与脚本共 553KB（`scripts` 409KB、`assets` 76KB 含 73KB 背景图、文档/配置 68KB），引擎运行时由平台提供；低端真机持续帧率仍待实测）
+- [x] 性能基线：目标帧率稳定、无持续 GC/粒子泄漏、冷启动与首局加载时间可接受，包体可控。（新增 `validate_perf.lua` 桌面预览基线 8/8 PASS，`result: COMPLETED`：一局 90 秒 9:6（蓝胜）+ 重开 420 帧，5828 帧样本平均帧耗时 5.460ms（约 183fps）、p50 5ms / p95 9ms / p99 11ms（os.clock 毫秒粒度）、Lua 内存增长 +176KB、场景节点 18→31（高 DPR 改动后复跑实测，与旧基线 5.69ms/+177KB 持平，前一次 5.672ms/p95 10ms/p99 14ms/178KB）；单帧峰值 `max_frame_time_ms` 约 145ms 属启动/加载峰值。包体静态统计：仓库跟踪的游戏资源与脚本共 553KB（`scripts` 409KB、`assets` 76KB 含 73KB 背景图、文档/配置 68KB），引擎运行时由平台提供；低端实体机持续帧率未测，按用户 2026-12-16 决定不做实机测试，以桌面预览基线为 Gate 依据）
 
 ### H. 上线工程、发布与运营
 - [x] `taptap-maker build` 可重复成功；测试服/正式服配置正确；`git sync` 回写字段不乱。（2026-12-16 `taptap-maker build` 成功，自动提交 `chore: update maker project` 并同步 `origin`；`github` 未推送）
@@ -84,7 +84,7 @@
 
 ### P0（上线阻断，必须先做）
 1. 恢复当前环境 CLI/shell 执行能力，跑通现有未验证改动的回归（见第 4 节），修复所有失败后再提交。
-2. 单机完整闭环：启动 → 选角/难度 → 对局 → 结算 → 重开 → 多局稳定；真机键鼠/触控实测。
+2. 单机完整闭环：启动 → 选角/难度 → 对局 → 结算 → 重开 → 多局稳定；键鼠/触控驱动实测（桌面 preview 运行时 + 触控虚拟控件接口，按用户 2026-12-16 决定不做实体机测试）。
 3. 联机完整链路：多真人、掉线转 AI、重连/超时、测试服验证。
 4. 适配/性能与发布构建：常见分辨率/安全区、帧率/内存、`taptap-maker build` 成功。
 5. 上线合规与错误兜底：资源加载失败、网络异常、无崩溃黑屏。
@@ -109,7 +109,10 @@
 taptap-maker preview validate --target-dir "D:/Unity Project/SnowHatMaker" --mode both --network --entry validate_solo.lua --screenshot-frame 1500 --validate-frames 6800 --validate-timeout 120 --validate-spike-threshold 500 --json > .tmp/val_solo.json
 
 # 2) 真人输入链路（输入覆盖替代 Bot 驱动本地席位）
-taptap-maker preview validate --target-dir "D:/Unity Project/SnowHatMaker" --mode both --network --entry validate_input.lua --validate-frames 1200 --validate-timeout 90 --validate-spike-threshold 500 --json > .tmp/val_input.json
+taptap-maker preview validate --target-dir "D:/Unity Project/SnowHatMaker" --mode both --network --entry validate_input.lua --screenshot-frame 700 --validate-frames 1400 --validate-timeout 90 --validate-spike-threshold 500 --json > .tmp/val_input.json
+
+# 2b) 触控虚拟控件驱动链路（直接调用 VirtualControls 触摸接口，非实体机）
+taptap-maker preview validate --target-dir "D:/Unity Project/SnowHatMaker" --mode both --network --entry validate_touch.lua --screenshot-frame 2000 --validate-frames 2800 --validate-timeout 120 --validate-spike-threshold 500 --json > .tmp/val_touch.json
 
 # 3) 选角菜单 / 难度面板截图式停留
 taptap-maker preview validate --target-dir "D:/Unity Project/SnowHatMaker" --mode both --network --entry validate_menu.lua --screenshot-frame 300 --validate-frames 360 --validate-timeout 60 --validate-spike-threshold 500 --json > .tmp/val_menu.json
@@ -121,12 +124,14 @@ taptap-maker preview validate --target-dir "D:/Unity Project/SnowHatMaker" --mod
 taptap-maker preview validate --target-dir "D:/Unity Project/SnowHatMaker" --network --mode both --entry validate_net.lua --screenshot-frame 1500 --validate-frames 1800 --validate-timeout 90 --validate-spike-threshold 500 --json > .tmp/val_net.json
 ```
 
+> 测试载体约定（2026-12-16）：用户决定不做真机/模拟器实机测试；上线 Gate 以本机桌面 preview 运行时（Windows `UrhoXRuntime`）实测为准，结合引擎事件/触控控件接口注入、模拟刘海/高 DPR/弱网/低帧率与真实窗口尺寸验证；所有结论均如实注明非实体手机。
+
 通过判据：
 - `result: PASS`；Lua 错误 0；engine_errors 0；无 `STUCK` / `OOB` / 超时告警。
 - 单机 6800 帧：6 名玩家均有产出，比分拉扯合理，重开后状态清零并进入第二局正常。
 - 输入验证：移动/转向/刹车/跳跃/落地/蓄力/投掷/松手后无 AI 接管全部 PASS。
 - 截图：用 `.tmp/png_shrink.py <src> <dst> 1100` 缩小后人工看图，确认像素块均匀、色环无抗锯齿、帽子贴地、背景 1:1、菜单/HUD 不越界。
-- 新增验证入口（暂停设置、联机重连、真机触控等）需补充脚本并纳入 Gate。
+- 新增验证入口（暂停设置、联机重连、触控虚拟控件等）需补充脚本并纳入 Gate。
 - 所有通过后先在本地 commit（不 push）；push 前必须征得用户确认。
 
 ## 5. 已知问题与待办清单（随进度更新）
@@ -149,17 +154,18 @@ taptap-maker preview validate --target-dir "D:/Unity Project/SnowHatMaker" --net
 - [x] 界面截图核对：`validate_help.lua`（首局玩法说明自动弹出 PASS）、`validate_pauseshot.lua`（暂停/设置面板 3/3 PASS）、`validate_result.lua`（结算 3/3 PASS）、`validate_menu.lua`（选角）截图均无越界/遮挡。
 - [x] `taptap-maker build` 成功（38.0s，远端构建完成并自动提交 `505f4be` 同步 `origin`，未推送 `github`）；`validate_net.lua` PASS（780 帧，0 lua/resource/engine errors）；`validate_net_mismatch.lua` 3/3 PASS（协议 999 触发 `VersionMismatch` 并显示退出面板）。
 - [x] 连续 3 局稳定性与泄漏检查 `validate_leak.lua` PASS 9/9（18500 帧）：帽子 23/23/23、玩家 6/6/6、场景子节点 42/42/42（首局结算瞬间 1 颗飞行雪球使节点 +1，重开清空）、事件队列 0、内存 6059→6062→6061KB、3 局战绩记录 games=3。
-- [ ] 真实键盘/鼠标/触控硬件手感未做真机实测；`validate_input.lua` 覆盖 `Input.Read → localPlayer.input → Sim` 注入链路，触控虚拟控件仅做了代码路径与渲染截图核对；新增 `validate_dpr.lua` 验证虚拟控件在高 DPR 下按基准像素缩放映射（`DesignToScreen(100,50)` ≈ `(100*2.118, 50*2.118)`），鼠标物理坐标与 DPR 无关。
-- [ ] 切后台/锁屏/横屏比例变化/弱网抖动未做真机测试（离线已加强：`validate_lifecycle.lua` 18/18 用真实引擎 `App*` 生命周期事件触发自动暂停/回前台保持暂停/视口同步/输入丢失恢复；`validate_net_lifecycle.lua` 6/6 远端联机后台/前台埋点无误报；`validate_net_jitter.lua` 6/6 用引擎 `Network:SetSimulatedLatency(200)` + `SetSimulatedPacketLoss(0.05)` 实测开局后 `state` 倒计时→对局、无 `net_error`、`offline=false`、相机与视口状态正常（`.tmp/val_net_jitter.json`）；`validate_lowfps.lua` 10/10 注入 9.5 秒单帧/8×0.25s 低帧/负数 NaN 帧步长钳制 0.1s；`validate_dpr.lua` 18/18 模拟高 DPR=3 与视口变化自动同步；真实窗口 1280x720/2340x1080 选角/暂停截图核对 PASS；真机系统级锁屏/物理转屏/真实弱网仍待实机确认）。
+- [x] 真实键盘/鼠标/触控硬件手感未做实体机实测（按用户 2026-12-16 决定不做实机/模拟器测试）；桌面 preview 覆盖：`validate_input.lua` 14/14 覆盖 `Input.override → Input.Read → localPlayer.input → Sim` 注入链路；新增 `validate_touch.lua` 33/33 直接调用 VirtualControls 控件 `handleTouchBegin/Move/End`（摇杆移动/反向/松手刹车、跳跃/落地、雪球蓄力、瞄准轮拖拽、三指同按、松手投掷、错误 touchId 与区域外触摸拒绝），`Input.lua` 新增只读验证钩子 `Input.GetVirtualControls()`，截图帧 2000 核对控件与瞄准轮渲染无遮挡；`validate_dpr.lua` 18/18 验证虚拟控件在高 DPR 下按基准像素缩放映射（`DesignToScreen(100,50)` ≈ `(100*2.118, 50*2.118)`），鼠标物理坐标与 DPR 无关；回归 `validate_input` 14/14、`validate_dpr` 18/18 均 PASS、0 错误。
+- [x] 切后台/锁屏/横屏比例变化/弱网抖动未做实体机测试（按用户 2026-12-16 决定不做实机/模拟器测试；离线已加强：`validate_lifecycle.lua` 18/18 用真实引擎 `App*` 生命周期事件触发自动暂停/回前台保持暂停/视口同步/输入丢失恢复；`validate_net_lifecycle.lua` 6/6 远端联机后台/前台埋点无误报；`validate_net_jitter.lua` 6/6 用引擎 `Network:SetSimulatedLatency(200)` + `SetSimulatedPacketLoss(0.05)` 实测开局后 `state` 倒计时→对局、无 `net_error`、`offline=false`、相机与视口状态正常（`.tmp/val_net_jitter.json`）；`validate_lowfps.lua` 10/10 注入 9.5 秒单帧/8×0.25s 低帧/负数 NaN 帧步长钳制 0.1s；`validate_dpr.lua` 18/18 模拟高 DPR=3 与视口变化自动同步；真实窗口 1280x720/2340x1080 选角/暂停截图核对 PASS；系统级锁屏/物理转屏/真实弱网未在实体手机确认，以以上引擎事件与模拟注入验证为 Gate 依据）。
 - [x] 对局节奏与四角色平衡：8 局全 AI（每局独立种子）最大分差 4、平均 2.12、7/8 局领先易手 ≥2、双方均有胜场（红 6:2，上一版本蓝 5:3/6:2，两侧都赢过）、角色场均贡献比 0.89–1.11，无单一角色压制；不再需要为平衡阻断上线，后续可按真实玩家数据微调。
-- [ ] 移动端真机安全区（刘海/胶囊/圆角）与高 DPR 缩放、低端机帧率/GC/包体未实测（桌面端已新增 1280x720/2340x1080 真实窗口选角与暂停截图核对，`validate_lifecycle`/真实生命周期事件 PASS）；`validate_safearea.lua` 已在 1920x1080/2340x1080 模拟刘海注入 9/9 PASS，桌面预览 1920x1080、1280x720、2340x1080 的暂停/结算面板截图已核对 PASS；`validate_dpr.lua` 18/18（假 graphics 1920x1080@3x + 模拟刘海 120/40/120/20 + 视口变化）与 `validate_dpr_menu.lua` 4/4（紧凑选角布局无溢出/无 Layout Warning）已离线验证高 DPR 缩放与基准像素布局；真机刘海/胶囊/DPR 与物理旋转仍待实测。
+- [x] 移动端实体机安全区（刘海/胶囊/圆角）与高 DPR 缩放、低端机帧率/GC/包体未实测（按用户 2026-12-16 决定不做实机测试，以桌面预览/模拟注入为 Gate 依据）；桌面端已新增 1280x720/2340x1080 真实窗口选角与暂停截图核对，`validate_lifecycle`/真实生命周期事件 PASS；`validate_safearea.lua` 已在 1920x1080/2340x1080 模拟刘海注入 9/9 PASS，桌面预览 1920x1080、1280x720、2340x1080 的暂停/结算面板截图已核对 PASS；`validate_dpr.lua` 18/18（假 graphics 1920x1080@3x + 模拟刘海 120/40/120/20 + 视口变化）与 `validate_dpr_menu.lua` 4/4（紧凑选角布局无溢出/无 Layout Warning）已离线验证高 DPR 缩放与基准像素布局；实体机刘海/胶囊/DPR 与物理旋转未实测。
 - [x] 资源加载失败注入（缺贴图/字体/音频）与 PixelCamera 创建失败降级已由 `validate_resilience.lua` 14/14 断言 PASS（边界注入无引擎错误日志，报告 PASS；`[EVENT] resource_error` 埋点与恢复均验证）。
-- [ ] 多真人同时在线的掉线重连/服务器关闭流程仅验证了单机+空位 AI 补齐与协议不一致；多台真机联机未实测。
+- [x] 多真人同时在线的掉线重连/服务器关闭流程仅验证了单机+空位 AI 补齐与协议不一致；多台实体机联机未实测（按用户 2026-12-16 决定不做实机测试，以远端测试服 1 真人 + 5 AI 补齐、协议不一致、联机生命周期埋点与引擎弱网模拟 200ms+5% 丢包为 Gate 依据）。
 - [x] 数值在 `Settings.lua`、留存/设置在 `Profile.lua`、文案在 `config/Text.lua`、统一埋点在 `core/Telemetry.lua`（`validate_telemetry.lua` 10/10 PASS）。
 - [x] 第三方素材合规：背景 `BackdropWinter.png` 已改为工程内 `assets/generators/gen_backdrop.py` 纯程序化生成（738x415，固定种子，无外部素材包/许可凭证依赖）；其余贴图与音效为自有原工程移植或运行时合成，`README.md` 已更新素材来源说明。
 - [x] 高 DPR / 视口变化适配（2026-12-16 后续）：新增 `scripts/core/Viewport.lua`（与 `UI.Scale.DEFAULT` 一致的基准像素换算），`Standalone/Client` 主帧改 `nvgBeginFrame(ctx, 基准宽, 基准高, scale)`，世界层保留物理像素 360p 整数倍 PixelCamera；`Hud` 改用 `SafeArea.Logical`、`Input.AimFromScreen` 换算鼠标坐标、`Input.SyncViewport` 按基准视口重初始化 VirtualControls、`Menu.SyncViewport` 显式重套 UI 缩放/Yoga 点缩放并刷新安全区，新增矮屏紧凑菜单布局（修复高 DPR 下选角面板 419x553、说明面板 499x511 超出 905x509 容器）；`View.DrawGuides` 让开顶部安全区并在开局 9 秒提示条显示时顺延引导胶囊避免重叠。验证：`validate_dpr.lua` 18/18 PASS（`result: COMPLETED`，0 错误，含截图 `.tmp/dpr_shot_600.png`）、`validate_dpr_menu.lua` 4/4 PASS（无 Layout Warning，截图 `.tmp/dpr_menu_shot_600.png`）；回归 `validate_safearea` 9/9、`validate_menu`、`validate_input` 14/14、`validate_pause` 24/24、`validate_facing` 14/14、`validate_result` 3/3、`validate_pauseshot` 3/3、`validate_lowfps` 10/10、`validate_help`、`validate_difficulty` 8/8、`validate_solo` 6800 帧、`validate_sudden`、`validate_leak` 10/10（内存 6104→6114→6153KB）、`validate_perf` 8/8（平均 5.460ms、p95 9ms、p99 11ms、内存增长 176KB，`result: COMPLETED`）、`validate_movement` 6/6、`validate_resilience` 14/14（`result: COMPLETED`、0 lua/resource/engine errors）、`validate_telemetry` 10/10（`result: COMPLETED`）均 PASS；提交 `1252161` 后 `taptap-maker build` 成功（47.6s，同步 `origin`，`github` 未推送）并远端回归 `validate_net.lua` 1800 帧 COMPLETED/PASS（截图 `.tmp/net_r2_shot_1500.png`）、`validate_net_mismatch.lua` 3/3 PASS。
 - [x] 切后台/回前台生命周期恢复与输入丢失（2026-12-16 后续）：`Standalone` 订阅引擎 `AppWillEnterBackground`/`AppDidEnterBackground`/`AppWillEnterForeground`/`AppDidEnterForeground`：对局中切后台自动暂停（`bgPaused_` + 暂停面板 + `app_background` 埋点），回前台保持暂停提示「已暂停/继续游戏」、清残留输入、`Viewport.Refresh`/`View.Resize`/`Menu.SyncViewport`/`Input.SyncViewport` 同步并埋点 `app_foreground`，结算/选角期不误暂停；`Client` 切后台清零上报的 `yaw/buttons` 并埋点，回前台同步视口（断线由既有重连/超时面板接管）。新增 `scripts/validate_lifecycle.lua`（18/18 PASS，`result: COMPLETED`：真实 `SendEvent` 驱动事件链路、后台冻结 `dElapsed=0 dLeft=0 dx=0`、回前台保持暂停且输入清零、继续后正常推进 `0.500/0.500`、输入丢失归零并恢复 `dx=2.006`、前台假视口 1280x720 立即同步并还原 1920x1080、结算后不暂停、4 事件送达）、`scripts/validate_net_lifecycle.lua`（远端联机 6/6 PASS，`result: COMPLETED`，0 错误：`match_start` 后触发后台/前台事件、埋点 `app_background/app_foreground mode=client`、无误弹离线面板、`state` 保持且 `t=2.38` 继续运行）；提交 `2915ea2` 后重新 `taptap-maker build`（43.6s）并远端回归 `validate_net.lua` 1800 帧 PASS（`COMPLETED`，`match_start` 帧 386）、`validate_net_mismatch.lua` 3/3 PASS。真实窗口 `1280x720`/`2340x1080` 选角与暂停截图核对 PASS（`.tmp/menu_1280_shot.png`、`.tmp/pauseshot_1280_shot.png`、`.tmp/menu_2340_shot.png`）；回归 `validate_pause` 24/24、`validate_lowfps` 10/10、`validate_leak` 10/10 均 `result: COMPLETED` 0 错误。
 - [x] 历史遗留小瑕疵：帽子物理圆半径 0.42 与 1x 视觉半宽 0.356 约 3px 差已消除——保持碰撞半径 0.42 不动物理与平衡（两次改成 0.356 均使 `validate_balance` 降为 9/11，`.tmp/val_balance_hat.json`，已回滚），改为把 `assets/image/game/Hat.png` 由 32x32 最近邻放大到 38x38（1x 像素块 38px，对齐物理圆直径 2*0.42*45=37.8px，差 0.1px），`Settings.HatBody.Size = 38/PixelPpu`、绘制下移量归 0 使帽底贴地/帽堆底；截图 `.tmp/hat_new_crop.png` 对比旧 `.tmp/hat_old_crop.png` 目视像素块清晰、无模糊/拉伸条纹，`validate_pauseshot.lua` 1280x720 `result: COMPLETED`/PASS（`.tmp/hat_shot_pause_1280.png`）、`validate_solo.lua` 6800 帧 COMPLETED/PASS、`validate_facing.lua` 14/14 均 0 lua/resource/engine errors；基地门光缩放偏移已修复；角色图集 46 帧检查全部非空。
+- [x] 触控虚拟控件驱动验证（2026-12-16 后续）：`scripts/core/Input.lua` 新增只读验证钩子 `Input.GetVirtualControls()`（返回 joystick/jump/charge/aim 控件引用，正式运行不调用）；新增 `scripts/validate_touch.lua` + `.meta`：不挂 Bot、不依赖 `Input.override`，清掉 `sim.bots` 并禁用其余玩家物理体（避免蓝方 1/2 号位出生点相距 1.2 时队友身体把右移拖慢）后 `VirtualControls.SetMobileMode(true)`，直接调用控件 `handleTouchBegin/Move/End` 走 `Input.Read → localPlayer.input → Sim` 链路；实测 33/33 PASS（`result: COMPLETED`、0 lua/resource/engine 错误，`.tmp/val_touch.json`）：摇杆右移 `dx=3.76 vx=5.00`、反向左移 `dx=-1.87 vx=-5.00`、松手刹车 `vx=0`、跳跃 `rise=2.60`/落地 `y=-1.65 jumpsLeft=1`、蓄力 `ratio=0.59 hasBall=true`、三指同按 `moveX=1.000 chargeHeld=true aim=(0.936,0.351)`、松手投掷 `throwDelta=1 vx=14.98`、错误 touchId 与屏幕外触摸拒绝；关闭首启教学弹窗并在断言后定格蓄力+瞄准轮姿态，`--screenshot-frame 2000` 截图核对摇杆/高亮雪球/跳/瞄准轮可见且无遮挡；回归 `validate_input.lua` 14/14、`validate_dpr.lua` 18/18 均 PASS、0 错误（`.tmp/val_input.json`、`.tmp/val_dpr.json`）。
 
 ## 6. 执行约束
 

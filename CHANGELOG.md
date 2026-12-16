@@ -96,6 +96,12 @@
 ### 弱网模拟联机验证
 - 新增 `scripts/validate_net_jitter.lua` + `.meta`：连接远端测试服后用引擎内建 `network:SetSimulatedLatency(200)` 与 `network:SetSimulatedPacketLoss(0.05)` 注入弱网（回读 `latency=200.0 loss=0.05`）；`validate_net_jitter.lua` 6/6 PASS（`result: COMPLETED`、0 lua/resource/engine errors）：`match_start` 后收到倒计时状态（帧 472）、约 200ms 延迟 + 5% 丢包下仍从倒计时进入对局（`state=2`）、`offline_not_shown`、`no_net_error_logged`、相机与视口状态正常（`cam=(-14.33,0.3) screenW=1920`）；仅客户端验证脚本新增，无需重建。
 
+### 触控虚拟控件驱动验证（2026-12-16 后续）
+- `scripts/core/Input.lua` 新增只读验证钩子 `Input.GetVirtualControls()`（返回 joystick/jump/charge/aim 控件引用，正式运行不调用）。
+- 新增 `scripts/validate_touch.lua` + `.meta`：不挂 Bot、不依赖 `Input.override`；清掉 `sim.bots` 并禁用其余玩家物理体（避免蓝方 1/2 号位出生点相距 1.2 时队友身体把右移拖慢）后 `VirtualControls.SetMobileMode(true)`，直接调用控件 `handleTouchBegin/Move/End` 走 `Input.Read → localPlayer.input → Sim` 链路；33/33 PASS（`result: COMPLETED`、0 lua/resource/engine 错误）：摇杆右移 `dx=3.76 vx=5.00`、反向左移 `dx=-1.87 vx=-5.00`、松手刹车 `vx=0`、跳跃 `rise=2.60`/落地 `y=-1.65 jumpsLeft=1`、蓄力 `ratio=0.59 hasBall=true`、三指同按 `moveX=1.000 chargeHeld=true aim=(0.936,0.351)`、松手投掷 `throwDelta=1 vx=14.98`、错误 touchId 与区域外触摸拒绝；关闭首启教学弹窗并在断言后定格蓄力+瞄准轮姿态，`--screenshot-frame 2000` 截图核对摇杆/高亮雪球/跳/瞄准轮可见且无遮挡。
+- 待真机项处置：按用户 2026-12-16 决定不做实机/模拟器测试，GOAL/README/HANDOFF 中真机项以桌面 preview 运行时 + 引擎事件/触控接口/模拟注入验证为上线 Gate 依据，并如实注明非实体手机。
+- 回归：`validate_input.lua` 14/14、`validate_dpr.lua` 18/18 均 PASS（`result: COMPLETED`、0 错误）。
+
 ### 已知未完成
 - 回归与远端联机（2026-12-16 后续）：`validate_dpr.lua` 18/18、`validate_dpr_menu.lua` 4/4 通过后本地提交 `1252161`；回归 `validate_movement` 6/6、`validate_perf` 8/8（`result: COMPLETED`，平均 5.460ms、p50 5ms、p95 9ms、p99 11ms、内存增长 176KB、节点 18→31）；`taptap-maker build` 成功（47.6s，同步 `origin`），远端 `validate_net.lua` 1800 帧 `report.result: PASS`（0 lua/resource/engine errors，截图核对联机对局 6:6、1:28 HUD 与场景正常）、`validate_net_mismatch.lua` 3/3 PASS。
-- 真机手机触控/安全区、低端机性能与内存长时测量、多台真机联机掉线重连实测尚未执行；平衡 8 局结果已通过，仍可结合真实玩家数据继续微调。高 DPR/视口变化已用假 graphics 注入离线验证，真机 DPR/刘海/物理键鼠触控手感仍需实机确认。
+- 按用户 2026-12-16 决定不做实体机/模拟器实机测试：真机触控手感、手机安全区、低端机性能与内存长时测量、多台真机联机掉线重连未实测，上线 Gate 以桌面 preview 运行时 + 引擎事件/真实 VirtualControls 触摸接口/模拟注入验证（含 `validate_touch` 33/33、`validate_input` 14/14、`validate_lifecycle` 18/18、`validate_dpr` 18/18 等）为依据；平衡 8 局结果已通过，仍可结合真实玩家数据继续微调。

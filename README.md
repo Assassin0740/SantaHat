@@ -53,6 +53,7 @@ taptap-maker preview validate --target-dir "D:/Unity Project/SnowHatMaker" \
 |------|------|
 | `validate_solo.lua` | 单机 6800 帧完整对局 + 重开第二局（截图） |
 | `validate_input.lua` | 14 项真人输入链路（移动/转向/刹车/跳/落地/蓄力/投掷/不被 AI 接管），含贴墙先转身再投 |
+| `validate_touch.lua` | 33 项触控虚拟控件驱动链路：摇杆移动/反向/松手刹车、跳跃/落地、雪球蓄力、瞄准轮、三指同按、松手投掷、错误 touchId/区域外拒绝（直接调用 VirtualControls 触摸接口，含截图） |
 | `validate_facing.lua` | 朝向与倒走回归 14 项（facing、投掷点、蓄力/松手雪球方向、AI 连续采样） |
 | `validate_difficulty.lua` | 8 项难度切换与 AI 跳跃 |
 | `validate_sudden.lua` | 加时金帽生成/被抢/入库/制胜 |
@@ -88,11 +89,12 @@ taptap-maker preview validate --target-dir "D:/Unity Project/SnowHatMaker" \
 - **健康游戏提示**：适度游戏益脑，沉迷游戏伤身；建议未成年人在监护人指导下合理安排游戏时间。
 - **版本与更新记录**：版本 `1.0.0`，见 `CHANGELOG.md`（项目元数据 `.project/project.json`）。
 
-## 已知限制（待真机/线上确认）
+## 已知限制（未做实体机实测）
 
-- 未在真实手机与低端机上实测触控手感、刘海/胶囊安全区、高 DPR 缩放与长时帧率；已离线验证：桌面预览在 1920x1080、1280x720、2340x1080 下核对暂停/结算面板截图无重叠或截断；输入注入链路（`validate_input.lua` 14/14）；模拟刘海安全区注入（`validate_safearea.lua` 9/9）；模拟高 DPR=3 下全界面基准像素换算、安全区换算、鼠标坐标与视口变化同步（`validate_dpr.lua` 18/18，截图核对顶栏/引导/虚拟控件布局）；高 DPR 紧凑选角/说明面板（`validate_dpr_menu.lua` 4/4，截图核对完整显示）；帧步长注入（`validate_lowfps.lua` 10/10）。
+- 按用户 2026-12-16 决定不做真机/模拟器实机测试；以下结论均基于桌面 preview 运行时（Windows）与模拟/接口注入，不冒称实体手机通过。未在真实手机与低端机上实测触控手感、刘海/胶囊安全区、高 DPR 缩放与长时帧率。
+- 已覆盖验证：桌面预览 1920x1080、1280x720、2340x1080 暂停/结算/选角截图核对无重叠或截断；键鼠结构输入注入（`validate_input.lua` 14/14）；触控虚拟控件真实触摸接口驱动（`validate_touch.lua` 33/33：摇杆/跳/雪球蓄力/瞄准轮/三指同按/投掷/错误 touchId 与区域外拒绝，含截图）；模拟刘海安全区注入（`validate_safearea.lua` 9/9）；模拟高 DPR=3 下全界面基准像素换算、安全区换算、鼠标坐标与视口变化同步（`validate_dpr.lua` 18/18）；高 DPR 紧凑选角/说明面板（`validate_dpr_menu.lua` 4/4）；帧步长注入（`validate_lowfps.lua` 10/10）；真实引擎生命周期事件自动暂停/回前台恢复（`validate_lifecycle.lua` 18/18）。
 - 资源缺失/PixelCamera 创建失败已用边界注入验证（`validate_resilience.lua` 14/14 断言 PASS，报告无引擎错误）；全 AI 8 局统计见 `validate_balance.lua`（11/11 PASS：平均分差 2.12、最大分差 4、7/8 局领先易手 ≥2、角色人均贡献比 0.89–1.11）。
-- 桌面预览性能基线：`validate_perf.lua` 8/8 PASS（平均帧耗时 5.67ms、p95 10ms、p99 14ms、Lua 内存增长 178KB、节点 18→31）；游戏包体静态占用 553KB（脚本 409KB、素材 76KB，引擎运行时由平台提供）；低端真机持续帧率仍待实测。
+- 桌面预览性能基线：`validate_perf.lua` 8/8 PASS（平均帧耗时 5.460ms、p50 5ms、p95 9ms、p99 11ms、Lua 内存增长 176KB、节点 18→31）；游戏包体静态占用 553KB（脚本 409KB、素材 76KB，引擎运行时由平台提供）；低端实体机持续帧率未测（按用户决定不做实机测试）。
 - 关键事件埋点为本地结构化日志 `[EVENT]`（不联网上报），见 `scripts/core/Telemetry.lua`；全部界面/联机提示文案集中在 `scripts/config/Text.lua`。
-- 多真人同时在线的掉线重连仅由测试服最小链路/本机断线提示覆盖，尚未做多台真机实测。
+- 多真人同时在线的掉线重连由远端测试服最小链路（1 真人 + 5 AI 补齐）、协议不一致与引擎弱网模拟（`validate_net_jitter.lua` 6/6）覆盖，未做多台实体机联调（按用户决定不做实机测试）。
 - 远端构建与 `origin` 同步已验证；推送到 `github` 需确认后手动执行。

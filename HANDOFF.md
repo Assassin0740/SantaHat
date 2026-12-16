@@ -91,14 +91,16 @@
 - 逻辑：`scripts/game/Sim.lua`、`Entities.lua`（帽子挡墙分层、逐顶拾取、清空判据、加时金帽）、`Bot.lua`（防守位协作、单趟上限 carryCap、三档难度 `Bot.SetDifficulty`、按住跳跃修复）
 - 配置/缓存：`scripts/config/Settings.lua`（`PixelPpu=45`：帽子 38/45 1x、基地 240x124/45 4x、角色 64/45 2x、背景 738x415/45 1x）、`scripts/core/SpriteCache.lua`
 - UI/输入：`scripts/ui/Hud.lua`、`Menu.lua`（难度按钮 + 角色特性文案）、`scripts/core/Input.lua`
-- 验证：`scripts/validate_solo.lua`、`validate_menu.lua`、`validate_input.lua`、`validate_facing.lua`、`validate_difficulty.lua`、`validate_sudden.lua`、`validate_net.lua`、`validate_pause.lua`、`validate_help.lua`、`validate_pauseshot.lua`、`validate_result.lua`、`validate_net_mismatch.lua`、`validate_leak.lua`、`validate_movement.lua`、`validate_safearea.lua`、`validate_lowfps.lua`、`validate_resilience.lua`、`validate_telemetry.lua`、`validate_balance.lua`、`validate_perf.lua`、`validate_dpr.lua`、`validate_dpr_menu.lua`
+- 验证：`scripts/validate_solo.lua`、`validate_menu.lua`、`validate_input.lua`、`validate_touch.lua`、`validate_facing.lua`、`validate_difficulty.lua`、`validate_sudden.lua`、`validate_net.lua`、`validate_pause.lua`、`validate_help.lua`、`validate_pauseshot.lua`、`validate_result.lua`、`validate_net_mismatch.lua`、`validate_net_lifecycle.lua`、`validate_net_jitter.lua`、`validate_lifecycle.lua`、`validate_leak.lua`、`validate_movement.lua`、`validate_safearea.lua`、`validate_lowfps.lua`、`validate_resilience.lua`、`validate_telemetry.lua`、`validate_balance.lua`、`validate_perf.lua`、`validate_dpr.lua`、`validate_dpr_menu.lua`
 
 ## 6. 已知遗留（2026-12-16）
 
-1. 真机键鼠/触屏手感、切后台/锁屏/旋转/低帧率、低端机帧率与包体未实测；安全区已用模拟刘海注入验证（`validate_safearea.lua`），高 DPR 与视口变化/转屏后的界面缩放、安全区同步已用假 graphics 注入离线验证（`validate_dpr.lua` 18/18、`validate_dpr_menu.lua` 4/4），真机刘海/胶囊、物理旋转与触控手感仍待实测。
-2. 多台真机同时在线/掉线重连/服务器关闭只做了单机空位 AI 与协议不一致兜底验证，未做多端真机联调。
+> 按用户 2026-12-16 决定：不再进行真机/模拟器实机测试，以下“未实测”项以桌面 preview 运行时 + 引擎事件/触控接口/模拟注入验证为上线 Gate 依据，所有结论均不冒称实体手机通过。
+
+1. 实体机键鼠/触屏手感、切后台/锁屏/物理旋转、低端机帧率与包体未实测。桌面运行时覆盖：`validate_input.lua` 14/14（键鼠结构输入经 `Input.override` 注入）；`validate_touch.lua` 33/33（直接调用 `VirtualControls` 的 `handleTouchBegin/Move/End` 驱动摇杆/跳/雪球蓄力/瞄准轮/三指同按/投掷/区域外拒绝，`Input.lua` 新增只读 `Input.GetVirtualControls()` 钩子；截图帧 2000 核对控件与瞄准轮渲染）；`validate_lifecycle.lua` 18/18（真实引擎 `App*` 事件自动暂停/恢复/视口同步/输入丢失恢复）；`validate_lowfps.lua` 10/10；`validate_dpr.lua` 18/18 与 `validate_dpr_menu.lua` 4/4（假 graphics 高 DPR=3 + 模拟刘海 + 视口变化）；`validate_safearea.lua` 9/9（模拟刘海注入）；真实窗口 1280x720/2340x1080 截图核对。
+2. 多台实体机同时在线/掉线重连/服务器关闭未做真机联调；已有远端测试服 1 真人 + 5 AI 补齐（`validate_net.lua`）、协议不一致（`validate_net_mismatch.lua` 3/3）、联机生命周期埋点（`validate_net_lifecycle.lua` 6/6）、引擎弱网模拟 200ms 延迟 + 5% 丢包（`validate_net_jitter.lua` 6/6）与掉线转 AI/重连/超时面板逻辑覆盖。
 3. 对局节奏与四角色平衡已通过 8 局全 AI 校验（最大分差 4、平均 2.12、7/8 局领先易手≥2、红 6:2、角色人均比值 0.89–1.11）；8 局随机样本有限，真实玩家数据可继续微调。
 4. 历史小瑕疵：帽子视觉 3px 差已通过 38x38 最近邻放大贴图消除（1x 38px vs 碰撞直径 37.8px）；基地门光缩放偏移已修；角色图集 46 帧逐帧检查均非空。
-5. 性能基线已补桌面预览数据（`validate_perf.lua` 8/8 PASS），低端真机帧率/包体仍需真机测量。
-5. 素材合规：背景已改为 `assets/generators/gen_backdrop.py` 程序化生成（无第三方素材），详见 `README.md`。
-6. 本轮改动已在本地提交并同步 `origin`（构建自动提交）；`github` 远端尚未推送，推送前需用户确认。
+5. 性能基线已补桌面预览数据（`validate_perf.lua` 8/8 PASS：平均帧耗时 5.460ms、p50 5ms、p95 9ms、p99 11ms、Lua 内存增长 176KB、节点 18→31）；低端实体机帧率/包体未测（按用户决定不做实机测试）。
+6. 素材合规：背景已改为 `assets/generators/gen_backdrop.py` 程序化生成（无第三方素材），详见 `README.md`。
+7. 本轮改动已在本地提交并同步 `origin`（构建自动提交）；`github` 远端尚未推送，推送前需用户确认。
