@@ -85,7 +85,7 @@ taptap-maker preview validate --target-dir "D:/Unity Project/SnowHatMaker" \
 
 - 未在真实手机与低端机上实测触控手感、刘海/胶囊安全区、高 DPR 缩放与长时帧率；桌面预览已在 1920x1080、1280x720、2340x1080 下核对暂停/结算面板截图无重叠或截断，并覆盖输入注入链路、模拟刘海安全区注入（1920x1080/2340x1080）、帧步长注入（`validate_lowfps.lua`）。
 - 资源缺失/PixelCamera 创建失败已用边界注入验证（`validate_resilience.lua` 14/14 断言 PASS，报告无引擎错误）；全 AI 8 局统计见 `validate_balance.lua`（11/11 PASS：平均分差 2.12、最大分差 4、7/8 局领先易手 ≥2、角色人均贡献比 0.89–1.11）。
-- 桌面预览性能基线：`validate_perf.lua` 8/8 PASS（平均帧耗时 5.69ms、p95 9ms、p99 14ms、Lua 内存增长 177KB、节点 18→31）；低端真机持续帧率与包体体积仍需真机实测。
+- 桌面预览性能基线：`validate_perf.lua` 8/8 PASS（平均帧耗时 5.69ms、p95 9ms、p99 14ms、Lua 内存增长 177KB、节点 18→31）；游戏包体静态占用 553KB（脚本 409KB、素材 76KB，引擎运行时由平台提供）；低端真机持续帧率仍待实测。
 - 关键事件埋点为本地结构化日志 `[EVENT]`（不联网上报），见 `scripts/core/Telemetry.lua`；全部界面/联机提示文案集中在 `scripts/config/Text.lua`。
 - 多真人同时在线的掉线重连仅由测试服最小链路/本机断线提示覆盖，尚未做多台真机实测。
 - 远端构建与 `origin` 同步已验证；推送到 `github` 需确认后手动执行。
