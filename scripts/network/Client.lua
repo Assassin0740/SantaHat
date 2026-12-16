@@ -6,6 +6,7 @@
 local Settings = require("config.Settings")
 local Text = require("config.Text")
 local Util = require("core.Util")
+local Viewport = require("core.Viewport")
 local Telemetry = require("core.Telemetry")
 local Profile = require("core.Profile")
 local World = require("core.World")
@@ -272,8 +273,10 @@ end
 ---@param dt number
 function Client.Update(dt)
     dt = Util.ClampDt(dt)
-    local g = GetGraphics()
-    View.Resize(g:GetWidth(), g:GetHeight())
+    local vw, vh = Viewport.Refresh()
+    View.Resize(vw, vh)
+    Menu.SyncViewport()
+    Input.SyncViewport()
 
     local conn = network:GetServerConnection()
     local myNode = FindMyNode()
@@ -369,19 +372,19 @@ end
 
 function Client.Render()
     if nvg_ == nil then return end
-    local g = GetGraphics()
-    local w, h = g:GetWidth(), g:GetHeight()
+    local w, h, scale = Viewport.Refresh()
+    local pw, ph = Viewport.physW, Viewport.physH
     local ents = View.Collect()
 
-    -- 像素摄像机：世界渲染到低分辨率纹理
-    PixelCamera.DrawWorld(nvg_, w, h, function(lw, lh)
+    -- 像素摄像机：世界渲染到低分辨率纹理（倍率按物理像素选整数）
+    PixelCamera.DrawWorld(nvg_, pw, ph, function(lw, lh)
         View.Resize(lw, lh)
         View.Draw(ents)
     end)
 
-    -- 全分辨率一层：放大世界 → 浮字/标注/引导 → HUD
+    -- 全分辨率一层（基准像素坐标 × scale）：放大世界 → 浮字/标注/引导 → HUD
     View.Resize(w, h)
-    nvgBeginFrame(nvg_, w, h, 1.0)
+    nvgBeginFrame(nvg_, w, h, scale)
     PixelCamera.Blit(nvg_, w, h)
 
     -- 对局状态节点可能晚于首帧同步到，用它驱动 HUD

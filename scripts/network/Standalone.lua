@@ -5,6 +5,7 @@
 
 local Settings = require("config.Settings")
 local Util = require("core.Util")
+local Viewport = require("core.Viewport")
 local Telemetry = require("core.Telemetry")
 local Profile = require("core.Profile")
 local World = require("core.World")
@@ -255,8 +256,11 @@ end
 ---@param dt number
 function Standalone.Update(dt)
     dt = Util.ClampDt(dt)
-    local g = GetGraphics()
-    View.Resize(g:GetWidth(), g:GetHeight())
+    -- 基准像素视口（高 DPR 按 scale 换算）；视口变化时同步安全区与虚拟控件
+    local vw, vh = Viewport.Refresh()
+    View.Resize(vw, vh)
+    Menu.SyncViewport()
+    Input.SyncViewport()
 
     -- 暂停：P / Esc 切换；暂停期间冻结模拟与输入，只保留 UI 交互
     if (sim_.state == Sim.STATE.Countdown or sim_.state == Sim.STATE.Playing)
@@ -342,19 +346,21 @@ end
 
 function Standalone.Render()
     if nvg_ == nil then return end
-    local g = GetGraphics()
-    local w, h = g:GetWidth(), g:GetHeight()
+    local w, h, scale = Viewport.Refresh()
+    local pw, ph = Viewport.physW, Viewport.physH
     local ents = View.Collect()
 
     -- 像素摄像机：世界（背景/地面/角色/特效）渲染到约 640x360 的低分辨率纹理
-    PixelCamera.DrawWorld(nvg_, w, h, function(lw, lh)
+    -- 低分辨率尺寸按物理像素选整数放大倍率，保证像素块均匀
+    PixelCamera.DrawWorld(nvg_, pw, ph, function(lw, lh)
         View.Resize(lw, lh)
         View.Draw(ents)
     end)
 
-    -- 全分辨率一层：最近邻放大世界 → 清晰的浮字/标注/引导 → HUD → 虚拟控件
+    -- 全分辨率一层（基准像素坐标 × scale 输出到物理像素）：最近邻放大世界 →
+    -- 清晰的浮字/标注/引导 → HUD → 虚拟控件
     View.Resize(w, h)
-    nvgBeginFrame(nvg_, w, h, 1.0)
+    nvgBeginFrame(nvg_, w, h, scale)
     PixelCamera.Blit(nvg_, w, h)
 
     View.DrawOverlay(ents)

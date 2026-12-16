@@ -7,6 +7,7 @@ local Settings = require("config.Settings")
 local Text = require("config.Text")
 local Util = require("core.Util")
 local SafeArea = require("core.SafeArea")
+local Viewport = require("core.Viewport")
 local Entities = require("game.Entities")
 
 local Hud = {}
@@ -24,7 +25,7 @@ Hud.pulse = 0
 Hud.difficulty = Settings.Difficulty.Normal
 Hud.record = nil       -- 本局结算后由宿主写入的生涯快照
 Hud.notice = nil       -- 持续提示（如联机断开等待重连）
-Hud.insets = { left = 0, top = 0, right = 0, bottom = 0 }  -- 当前帧安全区（物理像素）
+Hud.insets = { left = 0, top = 0, right = 0, bottom = 0 }  -- 当前帧安全区（基准像素）
 
 -- ----------------------------------------------------------------------------
 -- 初始化
@@ -243,7 +244,8 @@ end
 ---@param h integer
 function Hud.Draw(ctx, w, h)
     local st = ReadState()
-    Hud.insets = SafeArea.Physical(w, h)
+    -- w/h 为基准像素；安全区按同一套换算（高 DPR 时物理刘海边距 ÷ scale）
+    Hud.insets = SafeArea.Logical(w, h, Viewport.scale)
 
     Hud.DrawTopBar(ctx, w, st)
 

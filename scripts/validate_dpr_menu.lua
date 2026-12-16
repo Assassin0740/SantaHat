@@ -1,0 +1,98 @@
+-- ============================================================================
+-- validate_dpr_menu.lua — 高 DPR 下选角/玩法说明菜单紧凑布局验证（截图）
+-- 启动前注入假 graphics（DPR=3，物理 1920x1080，模拟刘海安全区），
+-- 让 Menu 以手机基准视口（约 905x509）构建紧凑布局；首帧教程说明面板先显示
+-- 触发溢出检查，随后关闭并停留在选角面板供截图人工核对。
+-- 断言：Viewport / UI 缩放一致、菜单安全区换算正确；日志不得出现 Layout Warning。
+-- ============================================================================
+
+local realGraphics = graphics
+local realGetGraphics = GetGraphics
+local realSafeArea = GetSafeAreaInsets
+
+local fake = { width = 1920, height = 1080, dpr = 3.0, insets = { 120, 40, 120, 20 } }
+local proxy = setmetatable({
+    GetDPR = function() return fake.dpr end,
+    GetWidth = function() return fake.width end,
+    GetHeight = function() return fake.height end,
+}, {
+    __index = function(_, k)
+        if k == "width" then return fake.width end
+        if k == "height" then return fake.height end
+        return realGraphics[k]
+    end,
+})
+_G.graphics = proxy
+_G.GetGraphics = function() return proxy end
+_G.GetSafeAreaInsets = function()
+    local i = fake.insets
+    return { min = { x = i[1], y = i[2] }, max = { x = i[3], y = i[4] } }
+end
+
+local Standalone = require("network.Standalone")
+local Viewport = require("core.Viewport")
+local Profile = require("core.Profile")
+local Menu = require("ui.Menu")
+local View = require("game.View")
+local UI = require("urhox-libs/UI")
+
+Standalone.Start()
+
+local pass, fail = 0, 0
+local t = 0
+local phase = "help"
+local reported = false
+
+local function P(fmt, ...)
+    print("[DPRMENU] " .. string.format(fmt, ...))
+end
+
+local function Check(name, cond, detail)
+    if cond then pass = pass + 1 else fail = fail + 1 end
+    P("CHECK %s %s %s", name, cond and "PASS" or "FAIL", detail or "")
+end
+
+local function Near(a, b, eps)
+    return type(a) == "number" and type(b) == "number" and math.abs(a - b) <= (eps or 0.01)
+end
+
+local function Report()
+    local scale = Viewport.scale
+    local uiScale = UI.GetScale()
+    local lay = Menu.GetSafeAreaLayout()
+    Check("dpr_scale_match", Near(scale, 2.12132, 1e-3) and Near(scale, uiScale, 1e-3) and Viewport.dpr == 3,
+        string.format("view=%.4f ui=%.4f dpr=%.2f", scale, uiScale, Viewport.dpr))
+    Check("logical_viewport", Near(View.screenW, 1920 / scale, 0.05) and Near(View.screenH, 1080 / scale, 0.05),
+        string.format("%.2fx%.2f", View.screenW or -1, View.screenH or -1))
+    Check("safe_area_menu", lay.applied == true
+        and Near(lay.pauseTop, 12 + 40 / uiScale, 0.6)
+        and Near(lay.pauseRight, 14 + 120 / uiScale, 0.6)
+        and Near(lay.overBottom, 20 / uiScale + 16, 0.6),
+        string.format("top=%s right=%s bottom=%s", tostring(lay.pauseTop),
+            tostring(lay.pauseRight), tostring(lay.overBottom)))
+    Check("select_visible", Menu.IsHelpVisible() == false, "help closed before screenshot")
+    P("RESULT pass=%d fail=%d", pass, fail)
+end
+
+Standalone.onTick = function(dt)
+    t = t + dt
+    if phase == "help" and t > 0.1 and not Menu.IsHelpVisible() then
+        Menu.ShowHelp()
+        return
+    end
+    if phase == "help" and t > 0.5 then
+        -- 教程说明已显示过（触发布局溢出检查），关闭后停在选角面板
+        Profile.SetTutorialSeen(true)
+        Menu.HideHelp()
+        Menu.SetState(0)
+        phase = "select"
+        return
+    end
+    if phase == "select" and not reported and t > 1.0 then
+        reported = true
+        Report()
+        phase = "done"
+    end
+end
+
+P("entry loaded")

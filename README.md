@@ -34,6 +34,7 @@ TapTap 制造（UrhoX + Lua 5.4）版 3v3 抢帽对战小游戏：单机 3v3 人
 - **轻量留存**：本地保存音量/静音/引导已读，以及胜、负、当前连胜、最佳连胜、单局最高入库、角色使用次数（不保存任何账号或个人信息，不上传）。
 - **联机兜底**：开局携带协议版本（当前 v2），服务器不一致回 `VersionMismatch` 并弹出阻断提示；本地断线先提示等待重连，超时弹出退出面板；服务器对掉线/离开玩家转 AI 接管并广播房间提示。
 - **平衡调优**：防守位 AI 带领先保护（领先 ≥2 分且基地未到 12 顶留守）与落后反击（落后 ≥2 分、敌方 ≥8 顶且己方 ≥3 顶出击抢帽，恢复 6 顶回防），8 局全 AI 平均分差 2.12、最大 4、7/8 局领先易手 ≥2、角色人均贡献比 0.89–1.11（`validate_balance.lua` 11/11 PASS）。
+- **高 DPR / 分辨率适配**：`core/Viewport.lua` 统一物理像素与基准像素换算，HUD/浮字/引导/安全区/菜单/虚拟控件共用与 `UI.Scale.DEFAULT` 相同的缩放（桌面 DPR=1 时逐像素不变，高 DPR 手机按 DPR+密度放大文字与按钮）；转屏/窗口尺寸/DPR 变化时自动重建虚拟控件尺寸、刷新菜单缩放与安全区边距；矮屏下选角/玩法说明面板自动收紧间距（按钮保持 44 基准像素触控高度）；开局引导胶囊让开玩法目标提示条与顶部安全区，不重叠。
 
 ## 本地验证
 
@@ -69,6 +70,8 @@ taptap-maker preview validate --target-dir "D:/Unity Project/SnowHatMaker" \
 | `validate_balance.lua` | 全 AI 四角色轮换 8 局（每局独立种子）统计：节奏/分差/领先易手/双方产出/按出场归一化角色压制 11 项 |
 | `validate_perf.lua` | 桌面性能基线：一局 + 重开帧耗时 p50/p95/p99/均值、Lua 内存增长、场景节点 8 项 |
 | `validate_telemetry.lua` | 统一 `[EVENT]` 埋点格式/历史上限/开局/得分/结算/重开/返回选角（10 项） |
+| `validate_dpr.lua` | 高 DPR 缩放（模拟 DPR=3 + 刘海安全区）：基准像素换算与 UI 库一致、HUD/VirtualControls/Menu 同坐标系、鼠标瞄准与 DPR 无关；模拟视口变化 1920x1080@3x→1280x720@1x 后全部自动同步刷新（18 项，含截图） |
+| `validate_dpr_menu.lua` | 高 DPR 手机基准视口（约 905x509）下选角/玩法说明紧凑布局无溢出（4 项，含截图；日志无 Layout Warning） |
 
 构建：`taptap-maker build --target-dir "D:/Unity Project/SnowHatMaker" --json`（会自动提交并同步到 `origin`，不会推送 `github`）。
 
@@ -83,9 +86,9 @@ taptap-maker preview validate --target-dir "D:/Unity Project/SnowHatMaker" \
 
 ## 已知限制（待真机/线上确认）
 
-- 未在真实手机与低端机上实测触控手感、刘海/胶囊安全区、高 DPR 缩放与长时帧率；桌面预览已在 1920x1080、1280x720、2340x1080 下核对暂停/结算面板截图无重叠或截断，并覆盖输入注入链路、模拟刘海安全区注入（1920x1080/2340x1080）、帧步长注入（`validate_lowfps.lua`）。
+- 未在真实手机与低端机上实测触控手感、刘海/胶囊安全区、高 DPR 缩放与长时帧率；已离线验证：桌面预览在 1920x1080、1280x720、2340x1080 下核对暂停/结算面板截图无重叠或截断；输入注入链路（`validate_input.lua` 14/14）；模拟刘海安全区注入（`validate_safearea.lua` 9/9）；模拟高 DPR=3 下全界面基准像素换算、安全区换算、鼠标坐标与视口变化同步（`validate_dpr.lua` 18/18，截图核对顶栏/引导/虚拟控件布局）；高 DPR 紧凑选角/说明面板（`validate_dpr_menu.lua` 4/4，截图核对完整显示）；帧步长注入（`validate_lowfps.lua` 10/10）。
 - 资源缺失/PixelCamera 创建失败已用边界注入验证（`validate_resilience.lua` 14/14 断言 PASS，报告无引擎错误）；全 AI 8 局统计见 `validate_balance.lua`（11/11 PASS：平均分差 2.12、最大分差 4、7/8 局领先易手 ≥2、角色人均贡献比 0.89–1.11）。
-- 桌面预览性能基线：`validate_perf.lua` 8/8 PASS（平均帧耗时 5.69ms、p95 9ms、p99 14ms、Lua 内存增长 177KB、节点 18→31）；游戏包体静态占用 553KB（脚本 409KB、素材 76KB，引擎运行时由平台提供）；低端真机持续帧率仍待实测。
+- 桌面预览性能基线：`validate_perf.lua` 8/8 PASS（平均帧耗时 5.67ms、p95 10ms、p99 14ms、Lua 内存增长 178KB、节点 18→31）；游戏包体静态占用 553KB（脚本 409KB、素材 76KB，引擎运行时由平台提供）；低端真机持续帧率仍待实测。
 - 关键事件埋点为本地结构化日志 `[EVENT]`（不联网上报），见 `scripts/core/Telemetry.lua`；全部界面/联机提示文案集中在 `scripts/config/Text.lua`。
 - 多真人同时在线的掉线重连仅由测试服最小链路/本机断线提示覆盖，尚未做多台真机实测。
 - 远端构建与 `origin` 同步已验证；推送到 `github` 需确认后手动执行。

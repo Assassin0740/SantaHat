@@ -7,12 +7,20 @@ local Settings = require("config.Settings")
 local Text = require("config.Text")
 local Profile = require("core.Profile")
 local SafeArea = require("core.SafeArea")
+local Viewport = require("core.Viewport")
 
 local UI = require("urhox-libs/UI")
 
 local Menu = {}
 
 local root_ = nil
+local viewportGen_ = nil
+local selectCard_ = nil
+local cardsPanel_ = nil
+local helpCard_ = nil
+local startButton_ = nil
+local compactApplied_ = nil
+local ApplyDensity = nil
 local selectPanel_ = nil
 local overPanel_ = nil
 local pausePanel_ = nil
@@ -116,6 +124,12 @@ function Menu.Shutdown()
     paused_ = false
     helpVisible_ = false
     safeAreaApplied_ = false
+    viewportGen_ = nil
+    selectCard_ = nil
+    cardsPanel_ = nil
+    helpCard_ = nil
+    startButton_ = nil
+    compactApplied_ = nil
 end
 
 ---@return string
@@ -160,6 +174,11 @@ function Menu.Build()
         table.insert(cards, CharCard(id))
     end
 
+    cardsPanel_ = UI.Panel {
+            gap = 8,
+            marginTop = 8,
+            children = cards,
+        }
     local childList = {
         UI.Label {
             text = Text.gameTitle,
@@ -173,11 +192,7 @@ function Menu.Build()
             fontColor = { 170, 190, 220, 220 },
             textAlign = "center",
         },
-        UI.Panel {
-            gap = 8,
-            marginTop = 8,
-            children = cards,
-        },
+        cardsPanel_,
     }
     if onDifficulty_ ~= nil then
         difficultyButton_ = UI.Button {
@@ -208,14 +223,15 @@ function Menu.Build()
         end,
     }
     table.insert(childList, helpButton_)
-    table.insert(childList, UI.Button {
+    startButton_ = UI.Button {
         text = Text.startButton,
         variant = "primary",
         marginTop = 4,
         onClick = function()
             if onStart_ then onStart_(selected_) end
         end,
-    })
+    }
+    table.insert(childList, startButton_)
     table.insert(childList, UI.Label {
         text = Text.controlsShort,
         fontSize = 12,
@@ -223,16 +239,7 @@ function Menu.Build()
         textAlign = "center",
     })
 
-    selectPanel_ = UI.Panel {
-        id = "selectPanel",
-        position = "absolute",
-        top = 0, left = 0, right = 0, bottom = 0,
-        justifyContent = "center",
-        alignItems = "center",
-        backgroundColor = { 10, 16, 28, 130 },
-        pointerEvents = "auto",
-        children = {
-            UI.Panel {
+    selectCard_ = UI.Panel {
                 width = "90%",
                 maxWidth = 420,
                 padding = 22,
@@ -243,8 +250,16 @@ function Menu.Build()
                 borderColor = { 90, 110, 150, 120 },
                 alignItems = "stretch",
                 children = childList,
-            },
-        },
+            }
+    selectPanel_ = UI.Panel {
+        id = "selectPanel",
+        position = "absolute",
+        top = 0, left = 0, right = 0, bottom = 0,
+        justifyContent = "center",
+        alignItems = "center",
+        backgroundColor = { 10, 16, 28, 130 },
+        pointerEvents = "auto",
+        children = { selectCard_ },
     }
 
     -- 对局中右上角暂停按钮（触屏可用，键鼠也可按 P / Esc）
@@ -420,17 +435,7 @@ function Menu.Build()
             Menu.HideHelp()
         end,
     }
-    helpPanel_ = UI.Panel {
-        id = "helpPanel",
-        visible = false,
-        position = "absolute",
-        top = 0, left = 0, right = 0, bottom = 0,
-        justifyContent = "center",
-        alignItems = "center",
-        backgroundColor = { 8, 12, 22, 185 },
-        pointerEvents = "auto",
-        children = {
-            UI.Panel {
+    helpCard_ = UI.Panel {
                 width = "94%",
                 maxWidth = 500,
                 padding = 20,
@@ -441,8 +446,17 @@ function Menu.Build()
                 borderColor = { 90, 110, 150, 140 },
                 alignItems = "stretch",
                 children = helpChildren,
-            },
-        },
+            }
+    helpPanel_ = UI.Panel {
+        id = "helpPanel",
+        visible = false,
+        position = "absolute",
+        top = 0, left = 0, right = 0, bottom = 0,
+        justifyContent = "center",
+        alignItems = "center",
+        backgroundColor = { 8, 12, 22, 185 },
+        pointerEvents = "auto",
+        children = { helpCard_ },
     }
 
     offlineLabel_ = UI.Label {
@@ -504,8 +518,11 @@ function Menu.Build()
     }
     UI.SetRoot(root_)
 
+    compactApplied_ = nil
+    ApplyDensity()
     Menu.RefreshSelection()
     Menu.SetState(state_)
+    viewportGen_ = Viewport.generation
 end
 
 --- 用文本前缀标记当前选中（Button 没有 SetVariant，用 SetText 最稳）
@@ -519,6 +536,47 @@ function Menu.RefreshSelection()
 end
 
 local safeAreaApplied_ = false
+
+--- 矮屏（高 DPR 手机基准视口高约 480–530）收紧选角/玩法说明面板的间距与内边距，
+--- 不缩小按钮高度（保持 ≥44 基准像素的触控目标），避免面板纵向溢出。
+ApplyDensity = function()
+    if selectCard_ == nil then return end
+    local _, vh = Viewport.Refresh()
+    local compact = vh < 640
+    if compactApplied_ == compact then return end
+    compactApplied_ = compact
+    selectCard_:SetProp("padding", compact and 12 or 22)
+    selectCard_:SetProp("gap", compact and 4 or 10)
+    if cardsPanel_ then
+        cardsPanel_:SetProp("gap", compact and 3 or 8)
+        cardsPanel_:SetProp("marginTop", compact and 0 or 8)
+    end
+    if difficultyButton_ then difficultyButton_:SetProp("marginTop", compact and 0 or 8) end
+    if startButton_ then startButton_:SetProp("marginTop", compact and 0 or 4) end
+    if helpCard_ then
+        helpCard_:SetProp("padding", compact and 12 or 20)
+        helpCard_:SetProp("gap", compact and 4 or 8)
+    end
+end
+
+--- 视口变化（转屏 / 窗口尺寸 / DPR）后重新套用安全区边距（UI 库自己会重算布局）
+function Menu.SyncViewport()
+    if viewportGen_ == Viewport.generation then return end
+    viewportGen_ = Viewport.generation
+    -- UI 库自己的 scale 重算只在 updateScreenMetrics 发现宽高变化时触发；
+    -- 若本帧已有布局先按新宽度跑了 Layout（screenWidth_ 已被覆盖），scale 会停在旧值。
+    -- 这里显式按 UI.Scale.DEFAULT 重新套用缩放，保持 HUD/Menu/VirtualControls 同一基准像素。
+    pcall(function()
+        if UI.SetScale and UI.Scale and UI.Scale.DEFAULT then
+            UI.SetScale(UI.Scale.DEFAULT)
+        end
+        if YGConfigGetDefault and YGConfigSetPointScaleFactor then
+            YGConfigSetPointScaleFactor(YGConfigGetDefault(), Viewport.scale)
+        end
+    end)
+    ApplyDensity()
+    Menu.RefreshSafeArea()
+end
 
 --- 把暂停按钮/结算按钮让进安全区（刘海/圆角/底部手势条）；桌面无安全区时与原先一致
 function Menu.RefreshSafeArea()

@@ -34,6 +34,9 @@
 - 2026-12-16 后续修复：AI/玩家倒走（`View.lua` `flipX = facing > 0`、`Entities.ThrowPoint` 按 `facing` 镜像、蓝方开局 `facing=-1`）、`TeamSpawns[2]` 镜像、项目显示名「雪帽大作战」、`View.DrawBases` 门洞暖光中心改为 `x ±0.36 / y -0.84`。
 - 平衡调优（`Bot.lua`）：防守位领先 ≥2 分且基地 <12 顶留守；落后 ≥2 分、对面 ≥8 顶且己方 ≥3 顶反击抢帽（恢复 6 顶回防、≤2 顶立刻回防）；普通仍 ≥8 顶出门、≤4 顶回防。
 - 后续实测 PASS：`validate_facing.lua` 14/14；`validate_input.lua` 14/14；`validate_result.lua` 3/3；`validate_leak.lua` 10/10（内存 6094→6096→6142KB）；`validate_balance.lua` 11/11（每局独立种子、按出场归一化角色压制：8 局 8:9/8:5/7:11/4:6/8:9/5:6/10:7/9:11，最大分差 4、平均 2.12、7/8 局领先易手 ≥2、红 6:2；角色场均 21.92–27.36、最高比值 1.11）；`validate_perf.lua` 8/8（平均 5.69ms、p95 9ms、p99 14ms、内存增长 177KB、节点 18→31）；`validate_solo` 6800 帧、`validate_sudden` PASS。全量回归 0 lua/resource/engine errors。
+- 2026-12-16 高 DPR / 视口变化：新增 `scripts/core/Viewport.lua`（基准像素 = 物理像素 ÷ `scale`，`scale` 与 `UI.Scale.DEFAULT` 一致；桌面 DPR=1 时 scale=1 不变）。`Standalone/Client` 主帧改 `nvgBeginFrame(ctx, 基准宽, 基准高, scale)`，世界层仍按物理像素选 360p 整数倍 PixelCamera 纹理；`Hud` 安全区改用 `SafeArea.Logical`；`Input.AimFromScreen` 把鼠标物理像素 ÷ scale；`Input.SyncViewport` 在视口变化时按基准像素视口重初始化 VirtualControls；`Menu.SyncViewport` 显式重套 `UI.SetScale(UI.Scale.DEFAULT)` + Yoga 点缩放并刷新安全区；`Menu` 新增矮屏紧凑布局（基准高 <640 收紧间距，按钮高度保持 44）；`View.DrawGuides` 按顶部安全区下移，开局 9 秒提示条显示时引导胶囊顺延到下方避免重叠。
+- 新增 `validate_dpr.lua`（18/18 PASS，含高 DPR 截图 `.tmp/dpr_shot_600.png`，`result: COMPLETED`）：纯函数 8 组尺寸/DPR 与 `UI.Scale.DEFAULT` 一致；启动前注入假 `graphics`（1920x1080@3x + 模拟刘海安全区）验证视口/缩放/ppu/虚拟控件映射/HUD 与 Menu 安全区/鼠标瞄准；再模拟视口变化 1920x1080@3x→1280x720@1x 验证 View/UI/VirtualControls/Menu 自动同步。新增 `validate_dpr_menu.lua`（4/4 PASS，无 `Layout Warning`，截图 `.tmp/dpr_menu_shot_600.png`）。
+- 高 DPR 回归：`validate_safearea` 9/9、`validate_menu`、`validate_input` 14/14、`validate_pause` 24/24、`validate_facing` 14/14、`validate_result` 3/3、`validate_pauseshot` 3/3、`validate_lowfps` 10/10、`validate_help`、`validate_difficulty` 8/8、`validate_solo` 6800 帧、`validate_sudden`、`validate_leak` 10/10（内存 6104→6114→6153KB）、`validate_perf` 8/8（平均 5.672ms、内存增长 178KB、节点 18→31），均 0 lua/resource/engine errors。
 - 2026-12-16 构建提交 `505f4be`（`taptap-maker build` 38.0s，自动同步 `origin`，`github` 未推送）；随后 `validate_net.lua` PASS（780 帧）、`validate_net_mismatch.lua` 3/3 PASS。
 - `.project/settings.json` 保持 `multiplayer.enabled = true`；validate 必须带 `--network`（不带会报 `UNSUPPORTED`）。不要为了单机验证把它改成 `false`（确需临时改，改完记得改回 `true`）。
 - **注意**：`taptap-maker build` 会自动在本地提交 `chore: update maker project` 并同步到 `origin`；不会推 `github`。想让远端测试服跑新服务端代码必须 build 一次。
@@ -84,11 +87,11 @@
 - 逻辑：`scripts/game/Sim.lua`、`Entities.lua`（帽子挡墙分层、逐顶拾取、清空判据、加时金帽）、`Bot.lua`（防守位协作、单趟上限 carryCap、三档难度 `Bot.SetDifficulty`、按住跳跃修复）
 - 配置/缓存：`scripts/config/Settings.lua`（`PixelPpu=45`：帽子 32/45 1x、基地 240x124/45 4x、角色 64/45 2x、背景 738x415/45 1x）、`scripts/core/SpriteCache.lua`
 - UI/输入：`scripts/ui/Hud.lua`、`Menu.lua`（难度按钮 + 角色特性文案）、`scripts/core/Input.lua`
-- 验证：`scripts/validate_solo.lua`、`validate_menu.lua`、`validate_input.lua`、`validate_facing.lua`、`validate_difficulty.lua`、`validate_sudden.lua`、`validate_net.lua`、`validate_pause.lua`、`validate_help.lua`、`validate_pauseshot.lua`、`validate_result.lua`、`validate_net_mismatch.lua`、`validate_leak.lua`、`validate_movement.lua`、`validate_safearea.lua`、`validate_lowfps.lua`、`validate_resilience.lua`、`validate_telemetry.lua`、`validate_balance.lua`、`validate_perf.lua`
+- 验证：`scripts/validate_solo.lua`、`validate_menu.lua`、`validate_input.lua`、`validate_facing.lua`、`validate_difficulty.lua`、`validate_sudden.lua`、`validate_net.lua`、`validate_pause.lua`、`validate_help.lua`、`validate_pauseshot.lua`、`validate_result.lua`、`validate_net_mismatch.lua`、`validate_leak.lua`、`validate_movement.lua`、`validate_safearea.lua`、`validate_lowfps.lua`、`validate_resilience.lua`、`validate_telemetry.lua`、`validate_balance.lua`、`validate_perf.lua`、`validate_dpr.lua`、`validate_dpr_menu.lua`
 
 ## 6. 已知遗留（2026-12-16）
 
-1. 真机键鼠/触屏手感、切后台/锁屏/旋转/低帧率、低端机帧率与包体未实测；安全区已用模拟刘海注入验证（`validate_safearea.lua`），真机刘海/胶囊与高 DPR 缩放仍待实测。
+1. 真机键鼠/触屏手感、切后台/锁屏/旋转/低帧率、低端机帧率与包体未实测；安全区已用模拟刘海注入验证（`validate_safearea.lua`），高 DPR 与视口变化/转屏后的界面缩放、安全区同步已用假 graphics 注入离线验证（`validate_dpr.lua` 18/18、`validate_dpr_menu.lua` 4/4），真机刘海/胶囊、物理旋转与触控手感仍待实测。
 2. 多台真机同时在线/掉线重连/服务器关闭只做了单机空位 AI 与协议不一致兜底验证，未做多端真机联调。
 3. 对局节奏与四角色平衡已通过 8 局全 AI 校验（最大分差 4、平均 2.12、7/8 局领先易手≥2、红 6:2、角色人均比值 0.89–1.11）；8 局随机样本有限，真实玩家数据可继续微调。
 4. 历史小瑕疵：帽子物理圆半径 0.42 与 1x 视觉半宽 0.356 仍有约 3px 差（绘制已下移对齐贴地）；基地门光缩放偏移已修；角色图集 46 帧逐帧检查均非空。

@@ -51,7 +51,7 @@
 ### D. 局内系统与异常恢复
 - [x] 暂停/继续菜单：暂停期间冻结模拟与输入，不丢局。（`validate_pause.lua`：0.7 秒暂停 `dElapsed=0 dLeft=0 dX=0`；修复了暂停时 PhysicsWorld2D 仍步进导致滑行的问题；`validate_pauseshot` 截图核对面板）
 - [x] 设置面板：音效音量/开关、操作说明、摇杆显隐/透明度或布局（至少音量与操作说明），并持久化。（暂停面板音量滑块/音效开关/操作说明；`validate_pause.lua` 回调+重读存档持久化 PASS）
-- [ ] 切后台、锁屏、横屏比例变化、低帧率、输入丢失后能恢复对局或给出明确提示，不崩溃、不卡死、不无限加速。（`Util.ClampDt` 为 Sim/单机/联机客户端/服务器统一限制单帧最多 0.1s；`validate_lowfps.lua` 10/10 PASS：注入 9.5 秒单帧只推进 0.1s、连续 8×0.25s 低帧只推进 0.8s、负数/NaN 不推进且保持对局；联机断线等待/超时与首次连接 8 秒超时面板已实现；真机切后台/锁屏/旋转未做真机测试）
+- [ ] 切后台、锁屏、横屏比例变化、低帧率、输入丢失后能恢复对局或给出明确提示，不崩溃、不卡死、不无限加速。（`Util.ClampDt` 为 Sim/单机/联机客户端/服务器统一限制单帧最多 0.1s；`validate_lowfps.lua` 10/10 PASS：注入 9.5 秒单帧只推进 0.1s、连续 8×0.25s 低帧只推进 8×0.1s、负数/NaN 不推进且保持对局；`validate_dpr.lua` 18/18 PASS 用假 graphics 注入模拟视口变化 1920x1080@3x→1280x720@1x 后 View/UI 缩放/VirtualControls/Menu 安全区自动同步并继续渲染；联机断线等待/超时与首次连接 8 秒超时面板已实现；真机切后台/锁屏/物理转屏未做真机测试）
 - [ ] 键盘/鼠标与触控虚拟控件均实测可用；不再只有 Bot 代打验证。（已用 `Input.override` 注入同结构输入驱动本地席位 13 项 PASS，并发出真实控件与手动输入；真机键鼠/触控手感未实测）
 
 ### E. 结算、重开与轻量留存
@@ -70,8 +70,8 @@
 ### G. 反馈、像素风与适配性能
 - [x] 像素风统一：角色/帽子/基地/背景/地面/平台/色环按整数倍像素渲染；HUD/文字/标注全分辨率清晰。（本轮 `validate_solo` 截图核对像素块均匀、HUD 清晰）
 - [x] 抢帽、背帽、入库、命中、掉帽、加时、倒计时、结算均有明确视觉或听觉反馈，音量可控、不爆音、不缺失。（既有事件反馈 + 加时音效；Sfx 增益按 0–100 音量缩放、静音不出声）
-- [ ] 1920x1080、1280x720、宽屏与常见移动端安全区下布局正常；文字不越界、按钮不挡操作、HUD 不压角色。（1920x1080、1280x720、2340x1080 19.5:9 宽屏下暂停/结算/说明/选角截图核对均无重叠或截断；已接入 `SafeArea.lua`：HUD 顶栏/倒计时/横幅/提示/结算排行榜与 Menu 暂停/结算按钮按刘海/圆角/底部手势条让位，`validate_safearea.lua` 1920x1080 与 2340x1080 下注入模拟刘海 9/9 PASS；真机刘海/安全区与高 DPR 缩放未实测）
-- [ ] 性能基线：目标帧率稳定、无持续 GC/粒子泄漏、冷启动与首局加载时间可接受，包体可控。（新增 `validate_perf.lua` 桌面预览基线 8/8 PASS：一局 90 秒 9:6（蓝胜）+ 重开 420 帧，5828 帧样本平均帧耗时 5.69ms（约 176fps）、p50 5ms / p95 9ms / p99 14ms（os.clock 毫秒粒度）、Lua 内存增长 +177KB、场景节点 18→31；单帧峰值 `max_frame_time_ms` 约 145ms 属启动/加载峰值。包体静态统计：仓库跟踪的游戏资源与脚本共 553KB（`scripts` 409KB、`assets` 76KB 含 73KB 背景图、文档/配置 68KB），引擎运行时由平台提供；低端真机持续帧率仍待实测）
+- [ ] 1920x1080、1280x720、宽屏与常见移动端安全区下布局正常；文字不越界、按钮不挡操作、HUD 不压角色。（1920x1080、1280x720、2340x1080 宽屏下暂停/结算/说明/选角截图核对均无重叠或截断；已接入 `SafeArea.lua`：HUD 顶栏/倒计时/横幅/提示/结算排行榜与 Menu 暂停/结算按钮按刘海/圆角/底部手势条让位，`validate_safearea.lua` 1920x1080 与 2340x1080 下注入模拟刘海 9/9 PASS；新增 `Viewport.lua` 统一基准像素坐标系并模拟高 DPR=3 + 刘海安全区：`validate_dpr.lua` 18/18 PASS（缩放与 UI 库一致、HUD/虚拟控件/菜单同坐标系、鼠标瞄准与 DPR 无关、视口变化后自动同步，截图核对顶栏/提示/引导胶囊/暂停按钮无重叠）、`validate_dpr_menu.lua` 4/4 PASS（约 905x509 基准视口下选角/说明紧凑布局无溢出、日志无 Layout Warning、截图核对面板完整）；真机刘海/安全区与高 DPR 仍待实测）
+- [ ] 性能基线：目标帧率稳定、无持续 GC/粒子泄漏、冷启动与首局加载时间可接受，包体可控。（新增 `validate_perf.lua` 桌面预览基线 8/8 PASS，`result: COMPLETED`：一局 90 秒 9:6（蓝胜）+ 重开 420 帧，5828 帧样本平均帧耗时 5.460ms（约 183fps）、p50 5ms / p95 9ms / p99 11ms（os.clock 毫秒粒度）、Lua 内存增长 +176KB、场景节点 18→31（高 DPR 改动后复跑实测，与旧基线 5.69ms/+177KB 持平，前一次 5.672ms/p95 10ms/p99 14ms/178KB）；单帧峰值 `max_frame_time_ms` 约 145ms 属启动/加载峰值。包体静态统计：仓库跟踪的游戏资源与脚本共 553KB（`scripts` 409KB、`assets` 76KB 含 73KB 背景图、文档/配置 68KB），引擎运行时由平台提供；低端真机持续帧率仍待实测）
 
 ### H. 上线工程、发布与运营
 - [x] `taptap-maker build` 可重复成功；测试服/正式服配置正确；`git sync` 回写字段不乱。（2026-12-16 `taptap-maker build` 成功，自动提交 `chore: update maker project` 并同步 `origin`；`github` 未推送）
@@ -138,7 +138,7 @@ taptap-maker preview validate --target-dir "D:/Unity Project/SnowHatMaker" --net
 - [x] `validate_balance.lua` 重写为 8 局（4 角色×2 轮，本地席位全 AI）+ 每局独立随机种子，并将角色压制断言改为「每次出场人均贡献 / 全场人均」（随机阵容出场次数不等，原总量占比会把出场多的角色误判为强势）：11/11 PASS，比分 8:9、8:5、7:11、4:6、8:9、5:6、10:7、9:11；红方 6 胜 2 负、最大分差 4、平均分差 2.12、7/8 局领先易手 ≥2、最长僵局 ≤25s；角色场均 lazi 21.92 / leizi 27.36 / qiezi 26.17 / taozi 23.38（最高比值 1.11）；总 554 抢帽/213 入库/415 命中（52000 帧，日志 `.tmp/val_balance_v6.json`）。
 - [x] 平衡调优 `Bot.lua`：防守位新增领先保护（领先 ≥2 分且基地未到 12 顶时留守）与落后反击（落后 ≥2 分、对面基地 ≥8 顶且己方基地 ≥3 顶时出击抢帽；恢复 6 顶回防，≤2 顶立刻回防），11/11 通过；此前 8 局试验中无反击版平均分差 7.25、收紧反击版 5.75/出现 15 分差，均否决。
 - [x] 视觉修正 `View.lua`：基地门洞暖光偏移按 60x31 基地贴图（4 倍绘制）实际门洞中心修正为 `x ±0.36 / y -0.84`（原 `±0.78 / -0.30` 偏到门框上方外侧），半径/亮度同步微调；`.tmp/base_glow_crop.png` 截图核对门光回到蓝方门洞内。角色图集 4 个角色 46 帧逐帧检查均为非空帧（无空帧/越界）。
-- [x] 新增 `scripts/validate_perf.lua` + `.meta`：一局完整对局 + 重开第二局，采集帧耗时分布/内存/节点，8/8 PASS（平均 5.69ms、p95 9ms、p99 14ms、内存增长 177KB、节点 18→31）；`.tmp/val_perf.json`。
+- [x] 新增 `scripts/validate_perf.lua` + `.meta`：一局完整对局 + 重开第二局，采集帧耗时分布/内存/节点，8/8 PASS（平均 5.69ms、p95 9ms、p99 14ms、内存增长 177KB、节点 18→31）；`.tmp/val_perf.json`。高 DPR 改动后复跑 8/8 PASS 且 `result: COMPLETED`（`--screenshot-frame 4200 --validate-frames 7000`）：平均 5.460ms、p50 5ms、p95 9ms、p99 11ms、内存 +176KB、节点 18→31（`.tmp/val_perf_r2.json`）。
 - [x] `validate_result.lua` 3/3 PASS：`leaderboard_rows` 改为解析 `Stats` 并要求结算前四项统计和 >0（rows=6 statSum=1）；`validate_input.lua` 14/14 PASS（贴左墙后先向右转身再投，避免出手点撞墙）；`validate_leak.lua` 10/10 PASS（有界帽子/重开清零/终局球/静态节点 19/19/19）。
 
 - [x] 环境 CLI/shell 子进程 exit code 5：已恢复，本轮全部 validate 正常执行。
@@ -149,14 +149,15 @@ taptap-maker preview validate --target-dir "D:/Unity Project/SnowHatMaker" --net
 - [x] 界面截图核对：`validate_help.lua`（首局玩法说明自动弹出 PASS）、`validate_pauseshot.lua`（暂停/设置面板 3/3 PASS）、`validate_result.lua`（结算 3/3 PASS）、`validate_menu.lua`（选角）截图均无越界/遮挡。
 - [x] `taptap-maker build` 成功（38.0s，远端构建完成并自动提交 `505f4be` 同步 `origin`，未推送 `github`）；`validate_net.lua` PASS（780 帧，0 lua/resource/engine errors）；`validate_net_mismatch.lua` 3/3 PASS（协议 999 触发 `VersionMismatch` 并显示退出面板）。
 - [x] 连续 3 局稳定性与泄漏检查 `validate_leak.lua` PASS 9/9（18500 帧）：帽子 23/23/23、玩家 6/6/6、场景子节点 42/42/42（首局结算瞬间 1 颗飞行雪球使节点 +1，重开清空）、事件队列 0、内存 6059→6062→6061KB、3 局战绩记录 games=3。
-- [ ] 真实键盘/鼠标/触控硬件手感未做真机实测；`validate_input.lua` 覆盖 `Input.Read → localPlayer.input → Sim` 注入链路，触控虚拟控件仅做了代码路径与渲染截图核对。
-- [ ] 切后台/锁屏/横屏比例变化/弱网抖动未做真机测试（`validate_lowfps.lua` 已注入 9.5 秒单帧/8×0.25s 低帧/负数 NaN 帧步长验证钳制到 0.1s；已测 1920x1080/1280x720/2340x1080 静态布局）。
+- [ ] 真实键盘/鼠标/触控硬件手感未做真机实测；`validate_input.lua` 覆盖 `Input.Read → localPlayer.input → Sim` 注入链路，触控虚拟控件仅做了代码路径与渲染截图核对；新增 `validate_dpr.lua` 验证虚拟控件在高 DPR 下按基准像素缩放映射（`DesignToScreen(100,50)` ≈ `(100*2.118, 50*2.118)`），鼠标物理坐标与 DPR 无关。
+- [ ] 切后台/锁屏/横屏比例变化/弱网抖动未做真机测试（`validate_lowfps.lua` 已注入 9.5 秒单帧/8×0.25s 低帧/负数 NaN 帧步长验证钳制到 0.1s；已测 1920x1080/1280x720/2340x1080 静态布局；`validate_dpr.lua` 18/18 模拟高 DPR=3 与视口变化 1920x1080@3x→1280x720@1x，菜单缩放/安全区/虚拟控件自动同步）；桌面端 2340x1080 与 1280x720 真实窗口尺寸截图回归见 `validate_result`/`validate_pauseshot` 多分辨率记录。
 - [x] 对局节奏与四角色平衡：8 局全 AI（每局独立种子）最大分差 4、平均 2.12、7/8 局领先易手 ≥2、双方均有胜场（红 6:2，上一版本蓝 5:3/6:2，两侧都赢过）、角色场均贡献比 0.89–1.11，无单一角色压制；不再需要为平衡阻断上线，后续可按真实玩家数据微调。
-- [ ] 移动端真机安全区（刘海/胶囊/圆角）与高 DPR 缩放、低端机帧率/GC/包体未实测；`validate_safearea.lua` 已在 1920x1080/2340x1080 模拟刘海注入 9/9 PASS，桌面预览 1920x1080、1280x720、2340x1080 的暂停/结算面板截图已核对 PASS。
+- [ ] 移动端真机安全区（刘海/胶囊/圆角）与高 DPR 缩放、低端机帧率/GC/包体未实测；`validate_safearea.lua` 已在 1920x1080/2340x1080 模拟刘海注入 9/9 PASS，桌面预览 1920x1080、1280x720、2340x1080 的暂停/结算面板截图已核对 PASS；`validate_dpr.lua` 18/18（假 graphics 1920x1080@3x + 模拟刘海 120/40/120/20 + 视口变化）与 `validate_dpr_menu.lua` 4/4（紧凑选角布局无溢出/无 Layout Warning）已离线验证高 DPR 缩放与基准像素布局；真机刘海/胶囊/DPR 与物理旋转仍待实测。
 - [x] 资源加载失败注入（缺贴图/字体/音频）与 PixelCamera 创建失败降级已由 `validate_resilience.lua` 14/14 断言 PASS（边界注入无引擎错误日志，报告 PASS；`[EVENT] resource_error` 埋点与恢复均验证）。
 - [ ] 多真人同时在线的掉线重连/服务器关闭流程仅验证了单机+空位 AI 补齐与协议不一致；多台真机联机未实测。
 - [x] 数值在 `Settings.lua`、留存/设置在 `Profile.lua`、文案在 `config/Text.lua`、统一埋点在 `core/Telemetry.lua`（`validate_telemetry.lua` 10/10 PASS）。
 - [x] 第三方素材合规：背景 `BackdropWinter.png` 已改为工程内 `assets/generators/gen_backdrop.py` 纯程序化生成（738x415，固定种子，无外部素材包/许可凭证依赖）；其余贴图与音效为自有原工程移植或运行时合成，`README.md` 已更新素材来源说明。
+- [x] 高 DPR / 视口变化适配（2026-12-16 后续）：新增 `scripts/core/Viewport.lua`（与 `UI.Scale.DEFAULT` 一致的基准像素换算），`Standalone/Client` 主帧改 `nvgBeginFrame(ctx, 基准宽, 基准高, scale)`，世界层保留物理像素 360p 整数倍 PixelCamera；`Hud` 改用 `SafeArea.Logical`、`Input.AimFromScreen` 换算鼠标坐标、`Input.SyncViewport` 按基准视口重初始化 VirtualControls、`Menu.SyncViewport` 显式重套 UI 缩放/Yoga 点缩放并刷新安全区，新增矮屏紧凑菜单布局（修复高 DPR 下选角面板 419x553、说明面板 499x511 超出 905x509 容器）；`View.DrawGuides` 让开顶部安全区并在开局 9 秒提示条显示时顺延引导胶囊避免重叠。验证：`validate_dpr.lua` 18/18 PASS（`result: COMPLETED`，0 错误，含截图 `.tmp/dpr_shot_600.png`）、`validate_dpr_menu.lua` 4/4 PASS（无 Layout Warning，截图 `.tmp/dpr_menu_shot_600.png`）；回归 `validate_safearea` 9/9、`validate_menu`、`validate_input` 14/14、`validate_pause` 24/24、`validate_facing` 14/14、`validate_result` 3/3、`validate_pauseshot` 3/3、`validate_lowfps` 10/10、`validate_help`、`validate_difficulty` 8/8、`validate_solo` 6800 帧、`validate_sudden`、`validate_leak` 10/10（内存 6104→6114→6153KB）、`validate_perf` 8/8（平均 5.672ms、p95 10ms、p99 14ms、内存增长 178KB）均 PASS。
 - [ ] 历史遗留小瑕疵：帽子物理圆半径 0.42 与 1x 视觉半宽 0.356 仍有约 3px 差（绘制下移对齐贴地，未改碰撞以免影响拾取/帽堆物理）；基地门光缩放偏移已修复；角色图集 46 帧检查全部非空，无图集外帧问题。
 
 ## 6. 执行约束

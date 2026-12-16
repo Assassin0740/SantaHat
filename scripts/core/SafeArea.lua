@@ -57,6 +57,18 @@ function SafeArea.Physical(w, h)
     return { left = left, top = top, right = right, bottom = bottom }
 end
 
+--- 读取基准像素安全区边距（供以基准像素绘制的 NanoVG 层使用）
+---@param w number 基准像素宽
+---@param h number 基准像素高
+---@param scale number 基准像素 → 物理像素倍率
+---@return table { left, top, right, bottom }
+function SafeArea.Logical(w, h, scale)
+    local s = tonumber(scale)
+    if s == nil or s ~= s or s <= 0 then s = 1 end
+    local p = SafeArea.Physical((tonumber(w) or 0) * s, (tonumber(h) or 0) * s)
+    return { left = p.left / s, top = p.top / s, right = p.right / s, bottom = p.bottom / s }
+end
+
 --- 读取 UI 基准像素安全区边距（供 urhox-libs/UI 控件定位）
 --- 依赖 UI 已初始化；不可用时返回全 0。
 ---@return table { left, top, right, bottom }

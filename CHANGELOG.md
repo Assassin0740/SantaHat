@@ -69,5 +69,16 @@
 - 回归：`validate_facing` 14/14、`validate_solo` 6800 帧 PASS、`validate_sudden` PASS（reason=3 金帽）、`validate_input` 14/14、`validate_leak` 10/10（内存 6094→6096→6142KB）、`validate_perf` 8/8、`validate_balance` 11/11，均 0 lua/resource/engine errors。
 - 构建：`taptap-maker build` 成功（38.0s，提交 `505f4be` 同步 `origin`，未推 `github`）；`validate_net.lua` PASS（780 帧）、`validate_net_mismatch.lua` 3/3 PASS。
 
+### 高 DPR 基准像素视口 / 视口变化恢复（后续补充）
+- 新增 `scripts/core/Viewport.lua`：统一物理像素、DPR 与基准像素换算（`scale` 与 `urhox-libs/UI` 的 `UI.Scale.DEFAULT` 完全一致，桌面 DPR=1 时 `scale=1` 逐像素不变），提供 `Compute`/`Refresh`/`ToLogical` 与尺寸变化代数 `generation`。
+- `Standalone`/`Client` 渲染路径：世界层仍按物理像素选 360p 整数放大倍率画进 PixelCamera 纹理；主帧改为 `nvgBeginFrame(ctx, 基准宽, 基准高, scale)`，HUD/浮字/引导/安全区/菜单/虚拟控件统一到基准像素坐标系，高 DPR 手机上文字与触控按钮不再按物理像素缩小。
+- `SafeArea.Logical`：物理安全区边距按 `scale` 换算为基准像素；`Hud.Draw` 使用新的逻辑安全区，`Menu.RefreshSafeArea` 沿用 UI 基准像素。
+- `Input.SyncViewport`：视口变化（转屏/窗口缩放/DPR 变化）时按当前基准像素视口重新初始化 `VirtualControls` 缩放（保持按钮 ≥44 基准像素）；新增纯函数 `Input.AimFromScreen`，鼠标物理像素坐标按 `scale` 换算后再计算瞄准方向。
+- `Menu.SyncViewport`：视口变化时显式重新套用 `UI.SetScale(UI.Scale.DEFAULT)` 与 Yoga 点缩放（修复布局先于 `UI.Update` 刷新时 `scale_` 停在旧值的问题），并刷新安全区布局；新增矮屏紧凑布局（基准视口高 <640 时收紧选角/玩法说明面板内边距与间距，按钮高度不变），修复高 DPR 手机基准视口约 905x509 下选角面板高 553、说明面板高 511 的纵向溢出。
+- `View.DrawGuides`：引导胶囊按顶部安全区下移；开局前 9 秒玩法目标提示条显示期间，引导胶囊顺延到提示条下方，不再与提示条重叠。
+- 新增 `scripts/validate_dpr.lua` + `.meta`：纯函数校验 `Viewport.Compute` 与 `UI.Scale.DEFAULT` 在 8 组设备尺寸/DPR 下一致；启动前注入假 `graphics`（1920x1080@3x + 模拟刘海安全区）验证缩放/视口/相机 ppu/虚拟控件缩放与映射/HUD 与 Menu 安全区/鼠标瞄准与 DPR 无关；再模拟视口变化 1920x1080@3x→1280x720@1x 验证 View/Viewport/UI scale/VirtualControls/Menu 安全区全部自动同步；18/18 PASS，`result: COMPLETED`、0 lua/resource/engine 错误，截图（帧 600）核对顶栏、倒计时、引导胶囊、暂停按钮无重叠。
+- 新增 `scripts/validate_dpr_menu.lua` + `.meta`：高 DPR 紧凑布局验证 4/4 PASS（缩放一致、逻辑视口、安全区菜单布局、选角可见），运行日志无 `Layout Warning`，截图核对选角面板完整可见。
+- 回归（本机桌面预览，均 `result: COMPLETED`、0 lua/resource/engine 错误）：`validate_safearea` 9/9、`validate_menu` PASS、`validate_input` 14/14、`validate_pause` 24/24、`validate_facing` 14/14、`validate_result` 3/3、`validate_pauseshot` 3/3、`validate_lowfps` 10/10、`validate_help` PASS、`validate_difficulty` 8/8、`validate_solo` 6800 帧 PASS、`validate_sudden` PASS、`validate_leak` 10/10（内存 6104→6114→6153KB）、`validate_perf` 8/8（平均 5.672ms、p95 10ms、p99 14ms、内存增长 178KB、节点 18→31）。
+
 ### 已知未完成
-- 真机手机触控/安全区、低端机性能与内存长时测量、多台真机联机掉线重连实测尚未执行；平衡 8 局结果已通过，仍可结合真实玩家数据继续微调。
+- 真机手机触控/安全区、低端机性能与内存长时测量、多台真机联机掉线重连实测尚未执行；平衡 8 局结果已通过，仍可结合真实玩家数据继续微调。高 DPR/视口变化已用假 graphics 注入离线验证，真机 DPR/刘海/物理键鼠触控手感仍需实机确认。

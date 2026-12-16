@@ -5,6 +5,8 @@
 
 local Settings = require("config.Settings")
 local Util = require("core.Util")
+local Viewport = require("core.Viewport")
+local SafeArea = require("core.SafeArea")
 local World = require("core.World")
 local SpriteCache = require("core.SpriteCache")
 
@@ -157,8 +159,8 @@ end
 
 --- 确保屏幕尺寸已就绪。首帧 NanoVGRender 可能早于 Update，Resize 还没跑过
 function View.EnsureSize()
-    local g = GetGraphics()
-    View.Resize(g:GetWidth(), g:GetHeight())
+    local w, h = Viewport.Refresh()
+    View.Resize(w, h)
 end
 
 --- 相机跟随本地玩家，并夹在左右边界内
@@ -1251,14 +1253,24 @@ function View.DrawGuides(ents)
     local col = { math.floor(color[1] * 255), math.floor(color[2] * 255), math.floor(color[3] * 255) }
 
     -- 目标提示（顶栏下方居中）：圆角胶囊底 + 左侧阵营色小圆点
+    -- 基准像素坐标下让开顶部安全区；开局前 9 秒玩法目标提示条占用顶栏下方位置，
+    -- 此时引导胶囊顺延到提示条下方，避免两层文字/底板互相重叠
     local hint = (hats > 0) and "把帽子带回你的基地！" or "去抢对面的帽子！"
+    local insetTop = 0
+    do
+        local ok, ins = pcall(SafeArea.Logical, View.screenW or 1920, View.screenH or 1080, Viewport.scale)
+        if ok and ins ~= nil then insetTop = ins.top or 0 end
+    end
+    local timeLeft = GetNum(ents.match, "TimeLeft", Settings.Match.Duration)
+    local elapsed = Settings.Match.Duration - timeLeft
+    local introVisible = elapsed >= 0 and elapsed < 9
     nvgFontSize(ctx, 20)
     nvgFontFace(ctx, "sans")
     nvgTextAlign(ctx, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE)
     local adv = nvgTextBounds(ctx, 0, 0, hint, nil)
     local tw = adv or (#hint * 20)
     local pillW, pillH = tw + 62, 38
-    local pillX, pillY = View.screenW * 0.5 - pillW * 0.5, 72
+    local pillX, pillY = View.screenW * 0.5 - pillW * 0.5, insetTop + (introVisible and 118 or 72)
     nvgBeginPath(ctx)
     nvgRoundedRect(ctx, pillX, pillY, pillW, pillH, pillH * 0.5)
     nvgFillColor(ctx, nvgRGBA(10, 20, 38, 150))

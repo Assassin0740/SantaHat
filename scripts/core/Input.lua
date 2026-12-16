@@ -5,6 +5,7 @@
 
 local Settings = require("config.Settings")
 local Util = require("core.Util")
+local Viewport = require("core.Viewport")
 
 local VirtualControls = require("urhox-libs.UI.VirtualControls")
 
@@ -24,12 +25,30 @@ local lastAimY_ = 0.35
 -- 正式运行保持 nil，不影响真实键鼠/摇杆输入。
 Input.override = nil
 
+-- 虚拟控件按基准像素视口布局，并随视口变化（转屏/窗口缩放/DPR）重同步
+local vcW_, vcH_, vcGen_ = nil, nil, nil
+local VC_DESIGN_W = 1920
+local VC_DESIGN_H = 1080
+
+--- 视口变化时重新同步 VirtualControls 的设计分辨率与缩放（同一基准像素坐标系）
+function Input.SyncViewport()
+    local w, h = Viewport.width, Viewport.height
+    if vcGen_ == Viewport.generation and vcW_ == w and vcH_ == h then return end
+    vcGen_ = Viewport.generation
+    vcW_, vcH_ = w, h
+    -- 传入当前基准像素视口（取整，库内日志按整数 %d 输出）：
+    -- _designShortSide = min(w, h)，scaleFactor = min(物理宽, 物理高) / min(w, h) ≈ Viewport.scale
+    VirtualControls.Initialize(math.floor(w + 0.5), math.floor(h + 0.5))
+end
+
 -- ----------------------------------------------------------------------------
 -- 初始化
 -- ----------------------------------------------------------------------------
 
 function Input.Init()
-    VirtualControls.Initialize()
+    Viewport.Refresh()
+    vcGen_ = nil
+    Input.SyncViewport()
 
     joystick_ = VirtualControls.CreateJoystick({
         keyBinding = "WASD",
@@ -94,6 +113,24 @@ end
 -- 读取
 -- ----------------------------------------------------------------------------
 
+--- 鼠标屏幕坐标（物理像素）→ 世界瞄准向量；view 为基准像素视口（View.screenW/H/ppu）
+---@param view table
+---@param px number 本地玩家世界 x
+---@param py number 本地玩家世界 y
+---@param mx number 鼠标物理像素 x
+---@param my number 鼠标物理像素 y
+---@param scale number 基准像素 → 物理像素倍率
+---@return number aimX
+---@return number aimY
+function Input.AimFromScreen(view, px, py, mx, my, scale)
+    local s = tonumber(scale)
+    if s == nil or s ~= s or s <= 0 then s = 1 end
+    local lx, ly = mx / s, my / s
+    local wx = view.cameraX + (lx - view.screenW * 0.5) / view.ppu
+    local wy = view.cameraY - (ly - view.screenH * 0.5) / view.ppu
+    return wx - px, wy - (py + 0.6)
+end
+
 ---@param view table 用于屏幕坐标换算
 ---@param px number 本地玩家世界 x
 ---@param py number 本地玩家世界 y
@@ -145,13 +182,10 @@ function Input.Read(view, px, py)
             end
         end
 
-        -- 鼠标位置换算到世界坐标（PC 键鼠瞄准）
+        -- 鼠标位置（物理像素）先换算到基准像素，再换算到世界坐标（PC 键鼠瞄准）
         local mp = input.mousePosition
         if mp ~= nil then
-            local wx = view.cameraX + (mp.x - view.screenW * 0.5) / view.ppu
-            local wy = view.cameraY - (mp.y - view.screenH * 0.5) / view.ppu
-            local dx = wx - px
-            local dy = wy - (py + 0.6)
+            local dx, dy = Input.AimFromScreen(view, px, py, mp.x, mp.y, Viewport.scale)
             if dx * dx + dy * dy > 0.04 then
                 out.aimX, out.aimY = dx, dy
                 lastAimX_, lastAimY_ = dx, dy
