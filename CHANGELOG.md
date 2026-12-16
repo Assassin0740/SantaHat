@@ -88,6 +88,11 @@
 - 真实窗口尺寸实测（CLI `--width/--height`）：`validate_menu.lua` 1280x720 与 2340x1080、`validate_pauseshot.lua` 1280x720 均 `result: COMPLETED`/`report.result: PASS`、0 错误，截图 `.tmp/menu_1280_shot.png`、`.tmp/menu_2340_shot.png`、`.tmp/pauseshot_1280_shot.png` 已目视核对面板完整、无越界/重叠。
 - 回归：`validate_pause` 24/24、`validate_lowfps` 10/10、`validate_leak` 10/10，均 `result: COMPLETED`、0 lua/resource/engine errors。
 
+### 帽子视觉与碰撞圆统一（消除历史 3px 差）
+- 保留物理碰撞半径 `Settings.HatBody.ColliderHalf = 0.42`（改小到 0.356 两次实测均使 `validate_balance` 从 11/11 降至 9/11，回滚不改物理）。
+- 将 `assets/image/game/Hat.png` 由 32x32 最近邻放大为 38x38（1x 像素块仍 1:1 映射 360p 画布，无插值模糊），`Settings.HatBody.Size = 38 / PixelPpu`，1x 绘制直径 38px 与物理圆直径 2*0.42*45=37.8px 仅差 0.1px；`View.DrawHats` 下移量自动归 0，帽底继续贴地/帽堆底。
+- 验证：`validate_pauseshot` 1280x720 `result: COMPLETED`/PASS（`.tmp/hat_shot_pause_1280.png`；新旧裁剪 `.tmp/hat_new_crop.png`/`.tmp/hat_old_crop.png` 目视清晰无畸变）、`validate_solo` 6800 帧 COMPLETED/PASS、`validate_facing` 14/14，0 lua/resource/engine errors；Sim 未改，平衡不变。
+
 ### 已知未完成
 - 回归与远端联机（2026-12-16 后续）：`validate_dpr.lua` 18/18、`validate_dpr_menu.lua` 4/4 通过后本地提交 `1252161`；回归 `validate_movement` 6/6、`validate_perf` 8/8（`result: COMPLETED`，平均 5.460ms、p50 5ms、p95 9ms、p99 11ms、内存增长 176KB、节点 18→31）；`taptap-maker build` 成功（47.6s，同步 `origin`），远端 `validate_net.lua` 1800 帧 `report.result: PASS`（0 lua/resource/engine errors，截图核对联机对局 6:6、1:28 HUD 与场景正常）、`validate_net_mismatch.lua` 3/3 PASS。
 - 真机手机触控/安全区、低端机性能与内存长时测量、多台真机联机掉线重连实测尚未执行；平衡 8 局结果已通过，仍可结合真实玩家数据继续微调。高 DPR/视口变化已用假 graphics 注入离线验证，真机 DPR/刘海/物理键鼠触控手感仍需实机确认。

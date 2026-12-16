@@ -886,8 +886,8 @@ end
 function View.DrawHats(ents)
     local ctx = View.ctx
     local ps = PxScale()
-    -- 帽子视觉按 1 倍整数像素绘制（32/45 世界单位），比物理圆（半径 0.42）略小；
-    -- 绘制时下移两者半径差，让帽底仍贴地/贴帽堆底，不悬空
+    -- 帽子视觉按 1 倍整数像素绘制（38/45 世界单位 ≈ 物理圆直径 2*0.42，差 0.1px），
+    -- 仍按半径差计算微调像素（当前为 0），让帽底贴地/贴帽堆底
     local drop = math.floor(
         (Settings.HatBody.ColliderHalf - Settings.HatBody.Size * 0.5) * View.ppu + 0.5)
     for _, n in ipairs(ents.hats) do
