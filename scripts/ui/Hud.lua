@@ -4,6 +4,7 @@
 -- ============================================================================
 
 local Settings = require("config.Settings")
+local Text = require("config.Text")
 local Util = require("core.Util")
 local SafeArea = require("core.SafeArea")
 local Entities = require("game.Entities")
@@ -79,7 +80,7 @@ function Hud.SetMatchNode(node)
 end
 
 function Hud.OnMatchStart()
-    Hud.ShowBanner("准备！", 1.0, { 255, 255, 255 })
+    Hud.ShowBanner(Text.bannerReady, 1.0, { 255, 255, 255 })
 end
 
 function Hud.OnMatchReset()
@@ -96,9 +97,9 @@ end
 ---@param ev table
 function Hud.OnEvent(ev)
     if ev.event == "Go" then
-        Hud.ShowBanner("开始！", 0.9, { 255, 217, 77 })
+        Hud.ShowBanner(Text.bannerGo, 0.9, { 255, 217, 77 })
     elseif ev.event == "SuddenDeath" then
-        Hud.ShowBanner("加时：金帽", 1.6, { 255, 215, 64 })
+        Hud.ShowBanner(Text.bannerSudden, 1.6, { 255, 215, 64 })
     elseif ev.event == "Score" then
         Hud.pulse = 0.35
     end
@@ -273,7 +274,7 @@ function Hud.DrawIntroHint(ctx, w, h, elapsed)
     if elapsed < 0.6 then alpha = elapsed / 0.6 end
     if elapsed > 7.5 then alpha = math.max(0, 1 - (elapsed - 7.5) / 1.5) end
     if alpha <= 0.01 then return end
-    local text = "抢对面的帽子 → 背回己方基地入库 → 90 秒帽子多者胜"
+    local text = Text.introHint
     local fs = 16
     nvgFontFace(ctx, "sans")
     nvgFontSize(ctx, fs)
@@ -351,7 +352,7 @@ function Hud.DrawTopBar(ctx, w, st)
         nvgFontFace(ctx, "sans")
         nvgTextAlign(ctx, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE)
         nvgFillColor(ctx, nvgRGBA(150, 178, 215, 205))
-        nvgText(ctx, ins.left + 18, contentY, "AI 难度：" .. d.name, nil)
+        nvgText(ctx, ins.left + 18, contentY, string.format(Text.difficultyHudFormat, d.name), nil)
     end
     local br, bg, bb = math.floor(bc[1] * 255), math.floor(bc[2] * 255), math.floor(bc[3] * 255)
     local rr, rg, rb = math.floor(rc[1] * 255), math.floor(rc[2] * 255), math.floor(rc[3] * 255)
@@ -395,7 +396,7 @@ function Hud.DrawTopBar(ctx, w, st)
     local mm = math.floor(secs / 60)
     local ss = secs % 60
     local text = string.format("%d:%02d", mm, ss)
-    if st.suddenDeath then text = "加时 " .. text end
+    if st.suddenDeath then text = Text.suddenPrefix .. text end
     local urgent = st.timeLeft <= 10 and st.state == 2
 
     local timerW = 132
@@ -506,11 +507,11 @@ function Hud.DrawGameOver(ctx, w, h, st)
     -- 单机：直接告诉玩家自己所在队伍的胜负，减少「我赢了吗」的歧义
     local reasonText = nil
     if st.reason == 2 then
-        reasonText = "获胜原因：清空对手基地全部帽子"
+        reasonText = Text.reasonClean
     elseif st.reason == 3 then
-        reasonText = "获胜原因：加时赛抢到金帽并入库"
+        reasonText = Text.reasonSudden
     elseif st.reason == 1 then
-        reasonText = "获胜原因：90 秒结束，基地帽子更多"
+        reasonText = Text.reasonScore
     end
     if Hud.localPlayer then
         local myCamp = Hud.localPlayer.camp
@@ -519,7 +520,7 @@ function Hud.DrawGameOver(ctx, w, h, st)
         nvgFillColor(ctx, won and nvgRGBA(255, 230, 120, 255)
             or nvgRGBA(185, 202, 232, 235))
         nvgText(ctx, ux, uy + uh * 0.335,
-            won and "你所在的队伍获胜！" or "惜败，再来一局！", nil)
+            won and Text.winText or Text.loseText, nil)
     end
 
     if reasonText then
@@ -538,8 +539,7 @@ function Hud.DrawGameOver(ctx, w, h, st)
         if mine then
             nvgFontSize(ctx, 16)
             nvgFillColor(ctx, nvgRGBA(235, 240, 250, 235))
-            nvgText(ctx, ux, uy + uh * 0.408, string.format(
-                "我的战绩：抢帽 %d · 入库 %d · 命中 %d · 被砸 %d",
+            nvgText(ctx, ux, uy + uh * 0.408, string.format(Text.myStatsFormat,
                 mine.stolen or 0, mine.deposited or 0, mine.hits or 0, mine.hitTaken or 0), nil)
         end
     end
@@ -550,10 +550,10 @@ function Hud.DrawGameOver(ctx, w, h, st)
     -- 轻量生涯留存（胜/负、连胜、单局最高入库）
     if Hud.record then
         local rec = Hud.record
-        local txt = string.format("生涯：%d 胜 %d 负 · 当前连胜 %d · 最佳连胜 %d · 单局最高入库 %d",
+        local txt = string.format(Text.careerFormat,
             rec.wins or 0, rec.losses or 0, rec.streak or 0, rec.bestStreak or 0, rec.bestDeposited or 0)
         local badge = ""
-        if rec.newBestStreak then badge = "  新连胜纪录！" elseif rec.newBestDeposited then badge = "  入库新纪录！" end
+        if rec.newBestStreak then badge = Text.newBestStreak elseif rec.newBestDeposited then badge = Text.newBestDeposit end
         nvgFontSize(ctx, 14)
         nvgFillColor(ctx, nvgRGBA(180, 200, 230, 230))
         nvgText(ctx, ux, tableTop + 50 + 6 * 30 + 6, txt .. badge, nil)
@@ -589,9 +589,9 @@ function Hud.DrawLeaderboard(ctx, w, h, rows, top)
     nvgFontSize(ctx, 15)
     nvgTextAlign(ctx, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE)
     nvgFillColor(ctx, nvgRGBA(150, 170, 205, 230))
-    nvgText(ctx, colName, top, "角色", nil)
+    nvgText(ctx, colName, top, Text.lbChar, nil)
     nvgTextAlign(ctx, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE)
-    local heads = { "抢帽", "入库", "命中", "被砸" }
+    local heads = { Text.lbStolen, Text.lbDeposited, Text.lbHits, Text.lbHitTaken }
     for i = 1, 4 do
         nvgText(ctx, cols[i], top, heads[i], nil)
     end

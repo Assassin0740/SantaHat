@@ -43,7 +43,7 @@ function Standalone.Start()
         print("[Standalone] 无法创建 NanoVG 上下文")
         return
     end
-    nvgCreateFont(nvg_, "sans", "Fonts/MiSans-Regular.ttf")
+    Util.CreateFont(nvg_, "sans", "Fonts/MiSans-Regular.ttf")
 
     -- 单机不需要同步：全部 LOCAL
     scene_ = World.Create(true)

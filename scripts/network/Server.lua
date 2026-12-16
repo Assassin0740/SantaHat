@@ -5,6 +5,7 @@
 -- ============================================================================
 
 local Settings = require("config.Settings")
+local Text = require("config.Text")
 local Util = require("core.Util")
 local Telemetry = require("core.Telemetry")
 local World = require("core.World")
@@ -227,9 +228,8 @@ function Server.HandleStartMatch(eventType, eventData)
     if proto ~= Shared.PROTOCOL then
         local vm = VariantMap()
         vm["Event"] = Variant("VersionMismatch")
-        vm["Message"] = Variant(string.format(
-            "客户端与服务器版本不一致（客户端 v%d / 服务器 v%d），请刷新页面或更新游戏后重试。",
-            proto, Shared.PROTOCOL))
+        vm["Message"] = Variant(string.format(Text.versionMismatchFormat,
+            tostring(proto), tostring(Shared.PROTOCOL)))
         connection:SendRemoteEvent(Shared.EVENTS.MATCH_EVENT, true, vm)
         print(string.format("[Server] 拒绝开局：协议不一致 client=%d server=%d",
             proto, Shared.PROTOCOL))

@@ -4,6 +4,7 @@
 -- ============================================================================
 
 local Settings = require("config.Settings")
+local Text = require("config.Text")
 local Profile = require("core.Profile")
 local SafeArea = require("core.SafeArea")
 
@@ -120,14 +121,14 @@ end
 ---@return string
 function Menu.DifficultyText()
     local d = Settings.Difficulties[difficulty_] or Settings.Difficulties[Settings.Difficulty.Normal]
-    return "AI 难度：" .. d.name .. "（点击切换）"
+    return string.format(Text.difficultyMenuFormat, d.name)
 end
 
 local function VolumeText()
     if muted_ then
-        return "音效音量：" .. tostring(volume_) .. "%（已静音）"
+        return string.format(Text.volumeMutedFormat, volume_)
     end
-    return "音效音量：" .. tostring(volume_) .. "%"
+    return string.format(Text.volumeFormat, volume_)
 end
 
 -- ----------------------------------------------------------------------------
@@ -150,17 +151,8 @@ local function CharCard(id)
     return btn
 end
 
---- 玩法说明正文（首局自动弹出 / 选角页可随时重看）
-local HELP_LINES = {
-    "目标：去对面基地抢帽子，背回己方基地入库；90 秒结束时，基地里帽子多的一方获胜。",
-    "① 碰到对方基地里的帽子就能背上，带回己方基地碰到基地即入库。",
-    "② 先把对手基地的帽子清空，直接获胜。",
-    "③ 平局进入加时：抢到金帽并成功入库的一方获胜。",
-    "④ 背上的帽子越多跑得越慢；被雪球砸中会眩晕并掉帽。",
-    "键鼠：WASD 移动 · 空格跳跃 · 按住 J 蓄力，鼠标瞄准，松开投掷。",
-    "触屏：左下摇杆移动 · 右下「跳 / 雪球」按钮 · 蓄力时用右侧摇杆瞄准。",
-    "角色：辣椒均衡 · 雷子蓄力快球更沉 · 茄子最快且可二段跳 · 桃子背帽减速减半、被砸只掉最顶一顶。",
-}
+--- 玩法说明正文（首局自动弹出 / 选角页可随时重看；文案在 config/Text.lua）
+local HELP_LINES = Text.helpLines
 
 function Menu.Build()
     local cards = {}
@@ -170,13 +162,13 @@ function Menu.Build()
 
     local childList = {
         UI.Label {
-            text = "雪帽大作战",
+            text = Text.gameTitle,
             fontSize = 26,
             fontColor = { 255, 255, 255, 255 },
             textAlign = "center",
         },
         UI.Label {
-            text = "3v3 抢帽对战 · 90 秒 · 基地里帽子多的一方获胜",
+            text = Text.subtitle,
             fontSize = 13,
             fontColor = { 170, 190, 220, 220 },
             textAlign = "center",
@@ -208,7 +200,7 @@ function Menu.Build()
         table.insert(childList, difficultyButton_)
     end
     helpButton_ = UI.Button {
-        text = "玩法说明",
+        text = Text.helpButton,
         variant = "secondary",
         onClick = function()
             helpWasTutorial_ = false
@@ -217,7 +209,7 @@ function Menu.Build()
     }
     table.insert(childList, helpButton_)
     table.insert(childList, UI.Button {
-        text = "开始对局",
+        text = Text.startButton,
         variant = "primary",
         marginTop = 4,
         onClick = function()
@@ -225,7 +217,7 @@ function Menu.Build()
         end,
     })
     table.insert(childList, UI.Label {
-        text = "移动 WASD/摇杆 · 跳跃 空格 · 蓄力投掷 J",
+        text = Text.controlsShort,
         fontSize = 12,
         fontColor = { 140, 160, 195, 200 },
         textAlign = "center",
@@ -258,7 +250,7 @@ function Menu.Build()
     -- 对局中右上角暂停按钮（触屏可用，键鼠也可按 P / Esc）
     pauseButton_ = UI.Button {
         id = "pauseButton",
-        text = "暂停",
+        text = Text.pauseButton,
         variant = "secondary",
         position = "absolute",
         top = 12, right = 14,
@@ -286,14 +278,14 @@ function Menu.Build()
                 pointerEvents = "box-none",
                 children = {
                     UI.Button {
-                        text = "再来一局",
+                        text = Text.againButton,
                         variant = "primary",
                         onClick = function()
                             if onRestart_ then onRestart_() end
                         end,
                     },
                     UI.Button {
-                        text = "换角色",
+                        text = Text.changeCharButton,
                         variant = "secondary",
                         onClick = function()
                             if onQuitToSelect_ then onQuitToSelect_() end
@@ -302,7 +294,7 @@ function Menu.Build()
                 },
             },
             UI.Label {
-                text = "按 R 快速再来一局",
+                text = Text.quickRestartHint,
                 fontSize = 13,
                 fontColor = { 190, 205, 230, 215 },
                 textAlign = "center",
@@ -329,7 +321,7 @@ function Menu.Build()
         end,
     }
     muteToggle_ = UI.Toggle {
-        label = "音效开关",
+        label = Text.muteLabel,
         value = not muted_,
         onChange = function(_, value)
             muted_ = not (value == true)
@@ -340,13 +332,13 @@ function Menu.Build()
 
     local pauseCard = {
         UI.Label {
-            text = "已暂停",
+            text = Text.pausedTitle,
             fontSize = 24,
             fontColor = { 255, 255, 255, 255 },
             textAlign = "center",
         },
         UI.Button {
-            text = "继续游戏",
+            text = Text.resumeButton,
             variant = "primary",
             onClick = function()
                 if onResume_ then onResume_() end
@@ -356,20 +348,20 @@ function Menu.Build()
         volumeSlider_,
         muteToggle_,
         UI.Label {
-            text = "操作说明：WASD / 左下摇杆移动；空格 / 跳跃按钮起跳；按住 J / 雪球按钮蓄力，鼠标或右侧摇杆瞄准，松开投掷。",
+            text = Text.pauseControls,
             fontSize = 12,
             fontColor = { 165, 182, 210, 225 },
             whiteSpace = "normal",
             maxWidth = "100%",
         },
         UI.Label {
-            text = "按 P / Esc 也可继续",
+            text = Text.pauseHint,
             fontSize = 12,
             fontColor = { 135, 150, 178, 200 },
             textAlign = "center",
         },
         UI.Button {
-            text = "返回选角",
+            text = Text.backToSelect,
             variant = "secondary",
             onClick = function()
                 if onQuitToSelect_ then onQuitToSelect_() end
@@ -404,7 +396,7 @@ function Menu.Build()
     -- 玩法说明 / 首次引导
     local helpChildren = {
         UI.Label {
-            text = "怎么玩《雪帽大作战》",
+            text = Text.helpTitle,
             fontSize = 22,
             fontColor = { 255, 255, 255, 255 },
             textAlign = "center",
@@ -421,7 +413,7 @@ function Menu.Build()
         }
     end
     helpChildren[#helpChildren + 1] = UI.Button {
-        text = "知道了",
+        text = Text.gotIt,
         variant = "primary",
         marginTop = 4,
         onClick = function()
@@ -454,7 +446,7 @@ function Menu.Build()
     }
 
     offlineLabel_ = UI.Label {
-        text = "与服务器断开连接",
+        text = Text.offlineDefault,
         fontSize = 18,
         fontColor = { 255, 235, 235, 250 },
         textAlign = "center",
@@ -484,7 +476,7 @@ function Menu.Build()
                 children = {
                     offlineLabel_,
                     UI.Label {
-                        text = "请检查网络后重新打开游戏；对局进度可能无法恢复。",
+                        text = Text.offlineHint,
                         fontSize = 13,
                         fontColor = { 190, 200, 220, 225 },
                         textAlign = "center",
@@ -492,7 +484,7 @@ function Menu.Build()
                         maxWidth = "100%",
                     },
                     UI.Button {
-                        text = "退出游戏",
+                        text = Text.exitButton,
                         variant = "primary",
                         onClick = function()
                             if engine then engine:Exit() end
@@ -617,7 +609,7 @@ end
 --- 联机断线/超时/版本不一致的阻断提示（带退出路径）
 ---@param text string
 function Menu.ShowOffline(text)
-    offlineText_ = text or "与服务器断开连接"
+    offlineText_ = text or Text.offlineDefault
     if offlineLabel_ then offlineLabel_:SetText(offlineText_) end
     if offlinePanel_ then offlinePanel_:SetVisible(true) end
 end

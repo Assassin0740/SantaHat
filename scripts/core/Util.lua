@@ -2,7 +2,26 @@
 -- Util.lua — 数学与通用小工具
 -- ============================================================================
 
+local Telemetry = require("core.Telemetry")
+
 local Util = {}
+
+--- 加载 NanoVG 字体；失败/返回负 id 时记录资源错误并继续（引擎使用兜底字体）
+---@param ctx any
+---@param name string
+---@param path string
+---@return boolean ok
+---@return any id
+function Util.CreateFont(ctx, name, path)
+    local ok, id = pcall(function() return nvgCreateFont(ctx, name, path) end)
+    local bad = not ok or id == nil or (type(id) == "number" and id < 0)
+    if bad then
+        print("[Util] 字体加载失败，使用引擎兜底: " .. tostring(path))
+        Telemetry.Log("resource_error", { kind = "font", reason = "load_failed", path = path })
+        return false, id
+    end
+    return true, id
+end
 
 --- 单帧最大推进时间（秒）：切后台恢复 / 严重卡顿时引擎可能给出数秒级 TimeStep，
 --- 不限制会让对局被一帧跳完。60fps≈0.0167、10fps=0.1，正常帧不受影响。

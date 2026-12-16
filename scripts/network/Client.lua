@@ -4,6 +4,7 @@
 -- ============================================================================
 
 local Settings = require("config.Settings")
+local Text = require("config.Text")
 local Util = require("core.Util")
 local Telemetry = require("core.Telemetry")
 local Profile = require("core.Profile")
@@ -79,7 +80,7 @@ function Client.Start()
         print("[Client] 无法创建 NanoVG 上下文")
         return
     end
-    nvgCreateFont(nvg_, "sans", "Fonts/MiSans-Regular.ttf")
+    Util.CreateFont(nvg_, "sans", "Fonts/MiSans-Regular.ttf")
 
     -- 客户端不建物理：只拿静态几何用于渲染
     scene_ = World.Create(false)
@@ -239,16 +240,16 @@ function Client.HandleMatchEvent(eventType, eventData)
         Hud.SetNotice(nil)
         offlineShown_ = true
         offlineReason_ = "version_mismatch"
-        Menu.ShowOffline(MapStr(eventData, "Message", "客户端与服务器版本不一致，请刷新页面或更新游戏后重试。"))
+        Menu.ShowOffline(MapStr(eventData, "Message", Text.versionMismatchFallback))
     elseif name == "PlayerOffline" then
         Telemetry.Log("player_offline", { mode = "client" })
-        Hud.ShowBanner("有玩家掉线，暂由 AI 接管", 1.8, { 255, 205, 120 })
+        Hud.ShowBanner(Text.noticePlayerOffline, 1.8, { 255, 205, 120 })
     elseif name == "PlayerOnline" then
         Telemetry.Log("player_online", { mode = "client" })
-        Hud.ShowBanner("玩家已重新连接", 1.5, { 140, 230, 170 })
+        Hud.ShowBanner(Text.noticePlayerOnline, 1.5, { 140, 230, 170 })
     elseif name == "PlayerLeft" then
         Telemetry.Log("player_left", { mode = "client" })
-        Hud.ShowBanner("玩家离开，已由 AI 接管", 1.6, { 255, 190, 130 })
+        Hud.ShowBanner(Text.noticePlayerLeft, 1.6, { 255, 190, 130 })
     end
 end
 
@@ -305,7 +306,7 @@ function Client.Update(dt)
             if connectTime_ >= CONNECT_POPUP_AFTER then
                 offlineShown_ = true
                 offlineReason_ = "connect_timeout"
-                Menu.ShowOffline("无法连接服务器，请检查网络后重试。")
+                Menu.ShowOffline(Text.connectTimeout)
                 Telemetry.Log("net_error", { mode = "client", reason = "connect_timeout" })
             end
         end
@@ -315,10 +316,10 @@ function Client.Update(dt)
             offlineShown_ = true
             offlineReason_ = "offline_timeout"
             Hud.SetNotice(nil)
-            Menu.ShowOffline("连接服务器超时，已断开连接。")
+            Menu.ShowOffline(Text.offlineTimeout)
             Telemetry.Log("net_error", { mode = "client", reason = "offline_timeout" })
         else
-            Hud.SetNotice(string.format("与服务器断开连接，正在等待重连…（%.0f 秒）", offlineTime_))
+            Hud.SetNotice(string.format(Text.reconnectingFormat, offlineTime_))
         end
     end
 
