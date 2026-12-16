@@ -73,6 +73,10 @@ function Bot.Create(p, opts)
         jumpHoldTimer = 0,
         dodgeJump = false,
         dodgeCooldown = 0,
+        strafeDir = (p.id % 2 == 0) and 1 or -1,
+        strafeTimer = 0,
+        chargeAimX = nil,
+        chargeAimY = nil,
     }
 end
 
@@ -145,6 +149,27 @@ local function FindIntruder(p)
         end
     end
     return best
+end
+
+--- 最近的存活敌人（只算给定水平/直线距离上限内）
+---@param p table
+---@param maxDist number
+---@return table|nil
+---@return number
+local function FindNearestEnemy(p, maxDist)
+    local pos = p.node.position2D
+    local best, bestD = nil, maxDist or math.huge
+    for _, other in pairs(Entities.Players) do
+        if other.camp ~= p.camp and not other.isStunned then
+            local op = other.node.position2D
+            local d = Util.Dist(pos.x, pos.y, op.x, op.y)
+            if d <= bestD then
+                bestD = d
+                best = other
+            end
+        end
+    end
+    return best, bestD
 end
 
 --- 有没有敌方雪球正朝自己飞过来
@@ -292,11 +317,13 @@ local function ChooseTarget(sim, bot)
             end
 
             -- 2c) 守在基地门口，等帽子刷新 / 等队友搬回来 / 等敌人上门
+            -- 在基地前沿来回巡逻（避免像木桩一样站着蓄力）
             bot.state = "Guard"
             bot.targetHatId = 0
             bot.targetPlayerId = 0
             if base then
-                bot.targetX = postX
+                local patrol = 0.5 + 0.5 * math.sin((sim.time or 0) * 1.6 + (p.id or 0) * 1.7)
+                bot.targetX = baseX + inward * (1.0 + 1.2 * patrol)
                 bot.targetY = postY
                 bot.hasTarget = true
                 return
@@ -418,6 +445,57 @@ local function DetectStuck(bot, dt)
 end
 
 -- ----------------------------------------------------------------------------
+-- 战斗走位（蓄力/近身时保持移动，不再站桩搓雪球）
+-- ----------------------------------------------------------------------------
+
+---@param sim table
+---@param bot table
+---@param dt number
+---@return boolean overridden 是否接管了本帧移动
+local function CombatMove(sim, bot, dt)
+    local p = bot.player
+    local pos = p.node.position2D
+    local enemy, dist = FindNearestEnemy(p, CHECK_DISTANCE)
+    if enemy == nil then return false end
+    local nearTarget = math.abs((bot.targetX or pos.x) - pos.x) < 0.8
+    -- 蓄力时必走位；在目标点停留且敌人贴近时也走位躲一下
+    if not (p.isCharging or (nearTarget and dist <= 5.5)) then return false end
+
+    bot.strafeTimer = bot.strafeTimer - dt
+    if bot.strafeTimer <= 0 then
+        bot.strafeTimer = 0.5 + Util.Random() * 0.4
+        bot.strafeDir = -(bot.strafeDir or 1)
+    end
+    local dir = bot.strafeDir or 1
+    local ex = enemy.node.position2D.x
+    -- 离敌人太近先拉开距离
+    if dist < 2.6 then
+        local away = Util.Sign(pos.x - ex)
+        if away == 0 then away = dir end
+        dir = away
+    end
+    -- 场地边界内收
+    local bounds = Settings.Level.CameraBounds
+    if pos.x <= bounds.leftEdge + 1.2 then
+        dir = 1
+    elseif pos.x >= bounds.rightEdge - 1.2 then
+        dir = -1
+    end
+    -- 防守位无入侵者时只在门岗附近小范围走位，不离岗
+    if bot.state == "Guard" and bot.targetPlayerId == 0 then
+        local home = bot.targetX or pos.x
+        if pos.x > home + 1.5 then
+            dir = -1
+        elseif pos.x < home - 1.5 then
+            dir = 1
+        end
+    end
+    p.input.moveX = dir
+    p.facing = dir
+    return true
+end
+
+-- ----------------------------------------------------------------------------
 -- 攻击
 -- ----------------------------------------------------------------------------
 
@@ -465,6 +543,9 @@ local function TryAttack(sim, bot)
         bot.nextAttackTime = sim.time + 0.5 * (diff_.cooldownScale or 1)
         return
     end
+    -- 记住本次瞄准的落点：蓄力期间走位导致朝向/出手点变化时每帧重算弹道
+    bot.chargeAimX = tx
+    bot.chargeAimY = ty
     bot.chargeUntil = sim.time + Util.Random(diff_.chargeMin or 0.5, diff_.chargeMax or 0.95)
 end
 
@@ -501,8 +582,13 @@ function Bot.Update(sim, bot, dt)
 
     -- 攻击节奏：蓄满就松手
     if p.isCharging then
+        if bot.chargeAimX ~= nil then
+            ComputeBallistic(bot, bot.chargeAimX, bot.chargeAimY)
+        end
         if sim.time >= bot.chargeUntil then
             Entities.EndCharge(sim, p)
+            bot.chargeAimX = nil
+            bot.chargeAimY = nil
             bot.nextAttackTime = sim.time + Util.Random(0.5, 1.2) * (diff_.cooldownScale or 1)
         end
     end
@@ -512,13 +598,15 @@ function Bot.Update(sim, bot, dt)
     else
         p.input.moveX = 0
     end
+    CombatMove(sim, bot, dt)
 
     TryAttack(sim, bot)
     DetectStuck(bot, dt)
 
     -- 躲雪球：有敌方雪球正朝自己飞来就起跳（受难度躲球率影响）
+    -- 蓄力/边打边走时也允许起跳躲避，否则困难档几乎全程在蓄力，永远不躲球
     bot.dodgeCooldown = math.max(0, bot.dodgeCooldown - dt)
-    if bot.dodgeCooldown <= 0 and p.isGrounded and not p.isCharging then
+    if bot.dodgeCooldown <= 0 and p.isGrounded then
         if IncomingSnowball(p) and Util.Random() < (diff_.dodgeChance or 0.75) then
             bot.jumpWanted = true
             bot.dodgeJump = true

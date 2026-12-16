@@ -8,6 +8,13 @@
 --       四角色均有产出且无单一角色压制。
 -- ============================================================================
 
+-- 验证运行时每帧固定推进 1/60 秒；关闭垂直同步避免 8 局约 52000 帧被显示器
+-- 刷新率限到 60fps（CLI --validate-timeout 上限 580 秒，不加锁帧会超时）
+pcall(function()
+    if graphics ~= nil and graphics.SetVSync ~= nil then graphics:SetVSync(false) end
+    if engine ~= nil then engine:SetMaxFps(0) end
+end)
+
 local Standalone = require("network.Standalone")
 local Settings = require("config.Settings")
 local Entities = require("game.Entities")

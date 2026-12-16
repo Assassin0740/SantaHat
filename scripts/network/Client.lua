@@ -102,7 +102,9 @@ function Client.Start()
 
     local prof = Profile.Get()
     Sfx.SetVolume(prof.volume / 100)
-    Sfx.SetMuted(prof.muted)
+    -- 每次启动默认静音，绝不自动外放；玩家可在暂停设置里手动打开
+    Sfx.SetMuted(true)
+    Sfx.SetMusicEnabled(prof.musicOn == true)
     everConnected_ = false
     offlineTime_ = 0
     offlineShown_ = false
@@ -125,7 +127,8 @@ function Client.Start()
     end, nil, nil, {
         mode = "online",
         initialVolume = prof.volume,
-        initialMuted = prof.muted,
+        initialMuted = true,
+        initialMusicOn = prof.musicOn == true,
         showHelp = not prof.tutorialSeen,
         onMatchCancel = function()
             Client.CancelMatch()
@@ -142,11 +145,16 @@ function Client.Start()
             Sfx.SetMuted(muted)
             Profile.SetMuted(muted)
         end,
+        onToggleMusic = function(enabled)
+            Sfx.SetMusicEnabled(enabled)
+            Profile.SetMusicOn(enabled)
+        end,
         onHelpClosed = function()
             Profile.SetTutorialSeen(true)
         end,
     })
     Input.Init()
+    Sfx.OnState(0)
 
     Shared.RegisterClientEvents()
     SubscribeToEvent(Shared.EVENTS.ASSIGN_PLAYER, Client.HandleAssignPlayer)
@@ -273,6 +281,7 @@ function Client.HandleAssignPlayer(eventType, eventData)
     myPlayerId_ = toInt(MapNum(eventData, "PlayerId", myPlayerId_))
     myCamp_ = toInt(MapNum(eventData, "Camp", myCamp_))
     View.localPlayerId = myPlayerId_
+    Sfx.SetLocalCamp(myCamp_)
     Hud.SetViewer(myPlayerId_, myCamp_)
 end
 
@@ -320,6 +329,7 @@ function Client.HandleMatchEvent(eventType, eventData)
         Hud.SetRecord(nil)
         Menu.HideMatchmaking()
         Menu.SetState(1)
+        Sfx.OnState(1)
     elseif name == "MatchReset" then
         Telemetry.Log("match_reset", { mode = "client" })
         gameOverPending_ = false
@@ -330,6 +340,7 @@ function Client.HandleMatchEvent(eventType, eventData)
         Hud.SetRecord(nil)
         Menu.HideMatchmaking()
         Menu.SetState(0)
+        Sfx.OnState(0)
         Menu.RefreshCoins()
         if pendingRequeue_ then
             pendingRequeue_ = false
@@ -517,6 +528,7 @@ function Client.Update(dt)
         if st >= 0 and st ~= lastState_ then
             lastState_ = st
             Menu.SetState(st)
+            Sfx.OnState(st)
             if st == 3 and not recordDone_ and not gameOverPending_ then
                 -- 兜底：GameOver 表现事件还没到/丢了，用节点里的 Winner 记录
                 gameOverPending_ = true

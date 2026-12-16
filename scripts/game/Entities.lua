@@ -355,12 +355,15 @@ function Entities.PickUpHat(sim, p, hat)
     sim:Emit("Pick", { playerId = p.id, x = p.node.position2D.x, y = p.node.position2D.y })
 end
 
---- 把身上的帽子摆到背上（对应 LockAllHatsTransform）
+--- 把捡到的帽子叠戴到头顶（对应 LockAllHatsTransform）
+--- 第一顶帽底压住角色头顶（见 Settings.Carry.HeadBaseY），后续逐顶向上叠加
 ---@param p table
 function Entities.LockHats(p)
     local pos = p.node.position2D
+    local baseY = Settings.Carry.HeadBaseY
+        or (Settings.CharacterSheet.WorldSize * 0.5 + Settings.HatBody.Size * 0.5 - 0.14)
     for i, hat in ipairs(p.wornHats) do
-        local y = pos.y + 1.0 + Settings.Carry.StackOffsetY * i + 0.2
+        local y = pos.y + baseY + Settings.Carry.StackOffsetY * (i - 1)
         hat.node:SetPosition2D(pos.x, y)
     end
 end
@@ -380,6 +383,8 @@ local function ReleaseHat(sim, hat, spreadX, upSpeed)
     hat.body.bodyType = BT_DYNAMIC
     hat.body.gravityScale = 1.0
     hat.body.fixedRotation = true
+    hat.shape.friction = Settings.HatBody.Friction or 0.16
+    hat.shape.restitution = Settings.HatBody.Restitution or 0.42
     hat.shape.categoryBits = Settings.Group.Hat
     hat.shape.maskBits = Settings.Group.World + Settings.Group.Hat + Settings.Group.HatGate
     hat.body.linearVelocity = Vector2(Util.Random(-spreadX, spreadX), upSpeed)
@@ -484,14 +489,14 @@ function Entities.CreateHat(sim, x, y, camp, opts)
     body.bodyType = BT_DYNAMIC
     body.gravityScale = 1.0
     body.fixedRotation = true
-    body.linearDamping = 0.0
+    body.linearDamping = Settings.HatBody.LinearDamping or 0.06
 
     local shape = node:CreateComponent("CollisionCircle2D", LOCAL)
     shape.radius = Settings.HatBody.ColliderHalf
     shape.density = 1.0
-    shape.friction = 0.6
-    shape.restitution = 0.0
-    -- 帽子不挡人、不挡雪球：靠范围拾取；会被地图边界和基地内侧挡墙（HatGate）拦住
+    shape.friction = Settings.HatBody.Friction or 0.16
+    shape.restitution = Settings.HatBody.Restitution or 0.42
+    -- 帽子有体积：与地面/平台/其他帽子/基地挡墙真实碰撞弹跳；不挡人、不挡雪球（靠范围拾取）
     shape.categoryBits = G.Hat
     shape.maskBits = G.World + G.Hat + G.HatGate
 

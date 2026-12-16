@@ -32,6 +32,9 @@ local difficulty_ = Settings.Difficulty.Normal
 local paused_ = false
 local bgPaused_ = false   -- 由切后台自动暂停（回到前台保持暂停，等玩家点继续）
 local mode_ = "solo"      -- 选角页选择的模式：solo=人机对战 / online=联机匹配（单机入口仅作说明，不实际联网）
+local attractPending_ = false
+local attractDelay_ = 0
+local ATTRACT_START_DELAY = 0.2
 
 -- ============================================================================
 -- 启动
@@ -66,7 +69,10 @@ function Standalone.Start()
 
     local prof = Profile.Get()
     Sfx.SetVolume(prof.volume / 100)
-    Sfx.SetMuted(prof.muted)
+    -- 每次启动默认静音，绝不自动外放；玩家可在暂停设置里手动打开
+    Sfx.SetMuted(true)
+    Sfx.SetMusicEnabled(prof.musicOn == true)
+    Sfx.SetLocalCamp(localPlayer_.camp)
     paused_ = false
 
     Hud.Init(sim_, localPlayer_, function(charId)
@@ -90,7 +96,8 @@ function Standalone.Start()
     end, difficulty_, {
         mode = "solo",
         initialVolume = prof.volume,
-        initialMuted = prof.muted,
+        initialMuted = true,
+        initialMusicOn = prof.musicOn == true,
         showHelp = not prof.tutorialSeen,
         onModeChange = function(mode)
             Standalone.SetMode(mode)
@@ -106,13 +113,21 @@ function Standalone.Start()
             Sfx.SetMuted(muted)
             Profile.SetMuted(muted)
         end,
+        onToggleMusic = function(enabled)
+            Sfx.SetMusicEnabled(enabled)
+            Profile.SetMusicOn(enabled)
+        end,
         onHelpClosed = function()
             Profile.SetTutorialSeen(true)
         end,
     })
     Menu.SetState(sim_.state)
+    Sfx.OnState(sim_.state)
     Menu.SetPaused(false)
     Input.Init()
+
+    -- 选角页背景：延迟一小段时间后开始 AI 3v3 演示对局（持续游玩）
+    Standalone.StartAttract()
 
     SubscribeToEvent("Update", function(_, eventData)
         Standalone.Update(eventData["TimeStep"]:GetFloat())
@@ -142,6 +157,8 @@ end
 function Standalone.Stop()
     paused_ = false
     bgPaused_ = false
+    attractPending_ = false
+    if sim_ ~= nil then sim_.attract = false end
     ApplyScenePaused(false)
     Input.Shutdown()
     Menu.Shutdown()
@@ -158,9 +175,57 @@ end
 -- 流程
 -- ============================================================================
 
+-- 结束选角页背景演示（若在演示中）并清除待启动标记
+local function EndAttractIfAny()
+    attractPending_ = false
+    attractDelay_ = 0
+    if sim_ ~= nil and sim_.attract then
+        sim_:StopAttract()
+    end
+end
+
+--- 开始选角页背景演示（延迟一小段时间等到 Update 再真正启动，期间保持干净选角态）
+function Standalone.StartAttract()
+    if sim_ == nil or sim_.state ~= Sim.STATE.Selecting then return end
+    attractPending_ = true
+    attractDelay_ = 0
+    -- 延迟到 Update 真正启动演示时才切镜头/标记本地席位为 Bot（返回选角后先保持本地视角）
+end
+
+--- 结束背景演示并恢复本地席位标识（回到选角/准备正式开局时调用）
+local function RestoreLocalSeat()
+    attractPending_ = false
+    attractDelay_ = 0
+    View.localPlayerId = localPlayer_.id
+    if localPlayer_ ~= nil and localPlayer_.node ~= nil and localPlayer_.node.SetVar ~= nil then
+        localPlayer_.node:SetVar("IsBot", Variant(false))
+    end
+end
+
+--- 背景演示镜头焦点：优先持帽最多者，其次最靠近中场的球员
+local function PickAttractFocus()
+    local bounds = Settings.Level.CameraBounds
+    local cx = (bounds.leftEdge + bounds.rightEdge) * 0.5
+    local best, bestHats, bestDist = nil, -1, math.huge
+    for _, p in pairs(Entities.Players) do
+        if p.node ~= nil then
+            local hats = #(p.wornHats or {})
+            local d = math.abs(p.node.position2D.x - cx)
+            if hats > bestHats or (hats == bestHats and d < bestDist) then
+                best, bestHats, bestDist = p, hats, d
+            end
+        end
+    end
+    return best
+end
+
 ---@param charId string
 function Standalone.StartMatch(charId)
     if sim_.state ~= Sim.STATE.Selecting then return end
+
+    -- 结束选角页背景演示并恢复本地席位，随后进入正式对局
+    EndAttractIfAny()
+    RestoreLocalSeat()
 
     local assignments = {}
     for _, p in pairs(Entities.Players) do
@@ -175,7 +240,12 @@ function Standalone.StartMatch(charId)
     Hud.OnMatchStart()
     Hud.SetRecord(nil)
     Menu.SetState(sim_.state)
+    Sfx.OnState(sim_.state)
     Menu.SetPaused(false)
+    View.localPlayerId = localPlayer_.id
+    if localPlayer_.node ~= nil and localPlayer_.node.SetVar ~= nil then
+        localPlayer_.node:SetVar("IsBot", Variant(false))
+    end
 end
 
 function Standalone.Restart()
@@ -184,12 +254,16 @@ function Standalone.Restart()
     bgPaused_ = false
     ApplyScenePaused(false)
     sim_:ResetMatch()
+    RestoreLocalSeat()
     Telemetry.Log("restart", { mode = "solo", difficulty = difficulty_ })
     Hud.OnMatchReset()
     Hud.SetRecord(nil)
     Menu.RefreshCoins()
     Menu.SetState(sim_.state)
+    Sfx.OnState(sim_.state)
     Menu.SetPaused(false)
+    -- 回到选角页后恢复背景 AI 演示对局
+    Standalone.StartAttract()
 end
 
 --- 返回选角（暂停中或结算后都可调用；不解散 6 个席位）
@@ -199,12 +273,16 @@ function Standalone.BackToSelect()
     bgPaused_ = false
     ApplyScenePaused(false)
     sim_:ResetMatch()
+    RestoreLocalSeat()
     Telemetry.Log("back_to_select", { mode = "solo" })
     Hud.OnMatchReset()
     Hud.SetRecord(nil)
     Menu.RefreshCoins()
     Menu.SetState(sim_.state)
+    Sfx.OnState(sim_.state)
     Menu.SetPaused(false)
+    -- 回到选角页后恢复背景 AI 演示对局
+    Standalone.StartAttract()
 end
 
 --- 暂停/继续：冻结模拟与输入，不丢局；只在倒计时/对局中生效
@@ -302,8 +380,11 @@ function Standalone.ForceEnd(winner)
     bgPaused_ = false
     ApplyScenePaused(false)
     Menu.SetPaused(false)
+    EndAttractIfAny()
+    RestoreLocalSeat()
     sim_:EndGame(winner or Settings.Camp.Blue, 1)
     Menu.SetState(sim_.state)
+    Sfx.OnState(sim_.state)
 end
 
 -- ============================================================================
@@ -324,6 +405,12 @@ end
 ---@return NVGContextWrapper|nil
 function Standalone.GetNvg()
     return nvg_
+end
+
+--- 当前是否处于选角页背景演示对局（供验证/UI 读取）
+---@return boolean
+function Standalone.IsAttractActive()
+    return sim_ ~= nil and sim_.attract == true and sim_.state == Sim.STATE.Selecting
 end
 
 ---@param dt number
@@ -352,11 +439,40 @@ function Standalone.Update(dt)
         return
     end
 
-    -- 只在真正能操作角色（倒计时 / 对局中）时显示虚拟摇杆和按钮
-    Input.SetVisible(sim_.state == Sim.STATE.Playing)
+    -- 选角页背景演示：延迟片刻后启动 AI 3v3 演示对局（持续游玩）
+    if attractPending_ then
+        if sim_.state == Sim.STATE.Selecting then
+            attractDelay_ = attractDelay_ + dt
+            if attractDelay_ >= ATTRACT_START_DELAY then
+                attractPending_ = false
+                attractDelay_ = 0
+                if not sim_.attract then
+                    View.localPlayerId = 0
+                    if localPlayer_ ~= nil and localPlayer_.node ~= nil
+                        and localPlayer_.node.SetVar ~= nil then
+                        localPlayer_.node:SetVar("IsBot", Variant(true))
+                    end
+                    sim_:StartAttract()
+                end
+            end
+        else
+            attractPending_ = false
+            attractDelay_ = 0
+        end
+    end
+    if sim_.attract and sim_.state ~= Sim.STATE.Selecting then
+        -- 安全兜底：演示标记只应存在于选角态
+        sim_.attract = false
+        sim_.attractTimer = 0
+        sim_.attractBots = {}
+    end
+    local attracting = sim_.attract == true and sim_.state == Sim.STATE.Selecting
 
-    -- 本地输入
-    if localPlayer_ ~= nil then
+    -- 只在真正能操作角色（对局中）时显示虚拟摇杆和按钮；背景演示由 AI 驱动不显示
+    Input.SetVisible(sim_.state == Sim.STATE.Playing and not attracting)
+
+    -- 本地输入（背景演示局本地席位也由 AI 接管，不读本地输入）
+    if not attracting and localPlayer_ ~= nil then
         local pp = localPlayer_.node.position2D
         local inp = Input.Read(View, pp.x, pp.y)
         localPlayer_.input.moveX = inp.moveX
@@ -367,29 +483,32 @@ function Standalone.Update(dt)
     end
 
     -- 结算后按 R 快速重开
-    if sim_.state == Sim.STATE.GameOver and input:GetKeyPress(KEY_R) then
+    if not attracting and sim_.state == Sim.STATE.GameOver and input:GetKeyPress(KEY_R) then
         Standalone.Restart()
     end
 
-    sim_:Update(dt)
+    -- 背景演示故意放慢节奏（0.65x），避免选角页背后乱成一团、看起来像加速
+    sim_:Update(attracting and dt * 0.65 or dt)
 
-    -- 表现事件
+    -- 表现事件（背景演示只做画面/音效表现，不记战绩、不发金币、不写遥测）
     for _, ev in ipairs(sim_:DrainEvents()) do
-        if ev.event == "Score" then
-            Telemetry.Log("score", {
-                mode = "solo", camp = ev.camp, delta = ev.delta,
-                blue = sim_.blueScore, red = sim_.redScore,
-            })
-        elseif ev.event == "GameOver" then
-            Telemetry.Log("game_over", {
-                mode = "solo", winner = ev.winner, reason = ev.reason,
-                blue = sim_.blueScore, red = sim_.redScore, elapsed = sim_.elapsed,
-            })
+        if not attracting then
+            if ev.event == "Score" then
+                Telemetry.Log("score", {
+                    mode = "solo", camp = ev.camp, delta = ev.delta,
+                    blue = sim_.blueScore, red = sim_.redScore,
+                })
+            elseif ev.event == "GameOver" then
+                Telemetry.Log("game_over", {
+                    mode = "solo", winner = ev.winner, reason = ev.reason,
+                    blue = sim_.blueScore, red = sim_.redScore, elapsed = sim_.elapsed,
+                })
+            end
         end
         View.OnEvent(ev)
         Hud.OnEvent(ev)
         Sfx.OnEvent(ev)
-        if ev.event == "GameOver" then
+        if ev.event == "GameOver" and not attracting then
             if localPlayer_ ~= nil and localPlayer_.stats ~= nil then
                 local won = ev.winner == localPlayer_.camp
                 local rec = Profile.RecordMatch({
@@ -404,12 +523,20 @@ function Standalone.Update(dt)
                 Telemetry.Log("reward", { mode = "solo", coins = rec.coinsEarned, total = rec.coins })
             end
             Menu.SetState(sim_.state)
+            Sfx.OnState(sim_.state)
         end
     end
 
-    -- 相机跟随本地玩家
-    if localPlayer_ ~= nil then
-        View.FollowCamera(localPlayer_.node.position2D.x, dt)
+    -- 相机跟随：背景演示跟随持帽最多/最靠近中场的球员，正式对局跟随本地玩家
+    local followX = nil
+    if attracting then
+        local focus = PickAttractFocus()
+        if focus ~= nil then followX = focus.node.position2D.x end
+    elseif localPlayer_ ~= nil then
+        followX = localPlayer_.node.position2D.x
+    end
+    if followX ~= nil then
+        View.FollowCamera(followX, dt)
     end
     View.Update(dt)
     Hud.Update(dt)
@@ -441,12 +568,16 @@ function Standalone.Render()
     PixelCamera.Blit(nvg_, w, h)
 
     View.DrawOverlay(ents)
-    -- 本地玩家的抛物线预览
-    if localPlayer_ ~= nil and localPlayer_.node ~= nil then
+    -- 本地玩家的抛物线预览（背景演示时不画）
+    if localPlayer_ ~= nil and localPlayer_.node ~= nil
+        and not (sim_.attract and sim_.state == Sim.STATE.Selecting) then
         View.DrawTrajectory(localPlayer_.node)
     end
 
-    Hud.Draw(nvg_, w, h)
+    -- 选角/主界面隐藏对局 HUD，保持背景演示画面干净
+    if sim_.state ~= Sim.STATE.Selecting then
+        Hud.Draw(nvg_, w, h)
+    end
     Input.Draw(nvg_, w, h)
 
     nvgEndFrame(nvg_)

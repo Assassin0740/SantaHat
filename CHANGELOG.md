@@ -1,5 +1,27 @@
 # 变更记录（CHANGELOG）
 
+## 2026-12-16 晚（像素 UI 换皮 / 真实音频 / 背景 AI 演示 / AI 走位 / 真实物理帽子）
+
+### 新增
+- **选角页背景 AI 演示局**：`scripts/game/Sim.lua` 新增 `attract/attractBots/attractDuration=26` 与 `StartAttract/ResetAttractRound/StopAttract`，选角页以 0.65× 速度持续播放 3v3 AI 对局（26 秒换轮随机角色、重摆帽子、追加 2 顶中立帽，不写战绩、不发金币、不显示对局 HUD）；点开始/重开/返回选角正确停止并恢复本地席位与输入。新增 `scripts/validate_attract.lua`（36 项断言）。
+- **选角/设置/退出/商店独立面板**：`scripts/ui/Menu.lua` 重写为 Kenney Pixel Adventure（CC0）九宫格像素按钮/面板 + `assets/Fonts/Bold.ttf`（Noto Sans SC Black，OFL）粗体标题；顶部金币徽章，4 个独立按钮（玩法说明 / 商店:N 金币 / 设置 / 退出游戏），独立 `settingsPanel_`（音量滑块、静音开关、音乐开关、完成）与 `exitPanel_`（取消/退出确认），暂停面板改「继续 / 设置 / 返回选角」；金币与 8 张角色/皮肤头像由 `assets/generators/gen_ui_pixel.py` 生成。
+- **真实音频资源与默认静音**：`scripts/core/Sfx.lua` 改用 `urhox-libs.Audio.SoundPlayer`（Sfx bus 12 / Music bus 2），注册 `assets/audio/` 下真实文件 `sfx_pop/slash/charge/cheer` 与 `bgm_menu/battle/over`（取自自有 Unity 工程《戳你泡泡一/二》）；`Sfx.Init` 通过调用栈识别 `validate` 入口自动进入静默验证模式（不初始化 SoundPlayer，仅打印一次）；`Profile` 默认 `muted=true`、`musicOn=false`、新增 `audioRev=2` 迁移旧存档为静音，新增 `Profile.SetMusicOn`；`Standalone/Client` 按状态切换 BGM 并应用开关。新增 `scripts/validate_settings.lua`（11 项）。
+- **真实帽子物理与散落**：`Settings.HatBody`（`Size=38/PixelPpu`、`ColliderHalf=0.42`、`Restitution=0.42`、`Friction=0.16`、`LinearDamping=0.06`）；`Entities.CreateHat/ReleaseHat` 设置真实弹性/摩擦/阻尼；`Sim:SpawnBaseHats` 取代 `SpawnPiles`：开局双方基地各 6 顶帽子在基地内随机错位（中心间距 ≥2r+0.04）带随机初速度下落；删除 `Sim:UpdatePiles` 帽堆吸附（不再把基地内帽子设 kinematic 排成整齐帽塔）；`Settings.Level.Walls` 基地挡墙内侧面与基地判定盒左右边界对齐（蓝 -21.337/-16.587，红 16.111/20.935），帽子在基地内弹跳不漏出得分区。
+- **AI 走位（不再原地搓雪球）**：`scripts/game/Bot.lua` 新增 `FindNearestEnemy` 与 `CombatMove`：蓄力或近目标且敌人在 10 单位内时每 0.5–0.9 秒换向横移、贴近(<2.6)拉开、相机边界内收、防守位在门岗 ±1.5 巡逻；蓄力期间每帧按记忆落点重算弹道（`chargeAimX/Y`）；蓄力中也允许起跳躲雪球。
+
+### 修复
+- **背书帽子悬空**：`Entities.LockHats` 原公式 `pos.y + 1.0 + 0.3*i + 0.2` 使第一顶帽子中心在 +1.5、帽底离角色可见头顶约 19px；改为 `pos.y + Settings.Carry.HeadBaseY(1.0) + StackOffsetY(0.3)*(i-1)`，第一顶帽底 +0.578 正好压在可见头顶（角色贴图半高 0.711 − 顶部 3px 透明），后续逐顶向上叠。
+- **金币徽章布局警告**：金币标签固定 `width=56,height=24`、徽章 `paddingLeft=40`，消除 `[Layout Warning] Overflow in 'coinBadge'`。
+- **困难档 AI 永不躲球**：移除躲球起跳的 `not p.isCharging` 限制（原限制使全程蓄力的困难档从不跳起躲球）。
+
+### 验证（桌面 preview 运行时后台 `--nosound`，不触碰用户其它窗口）
+- 界面/设置：`validate_ui_modes` 32 行 0 失败 0 Layout Warning、`validate_menu` 0 失败、`validate_dpr_menu` 4/4（905x509）、`validate_pause` 25 行 0 失败、`validate_settings` 11 项 0 失败、`validate_economy` 29/29、`validate_resilience` 14/14。
+- AI：`validate_difficulty` `RESULT pass=8 fail=0`（困难 5 秒蓄力 10/投掷 8/跳跃 0；简单 9 秒蓄力 23/投掷 23/跳跃 23、完整跳 8、短跳 6）；`validate_attract` 37 行 0 失败、`validate_solo`（改前）PASS。
+- 帽子物理/戴帽高度（临时调试入口，已删除）：开局速度 0.27–1.18、碰撞 3.4–4.1，停稳后双方 6 顶全部在基地内、最近中心距 0.83≈2r；戴帽 dy=1.000/1.300/1.600、帽底 0.578，截图 `.tmp/shot_dbg_carry3.png` 目视贴头叠戴。
+- 平衡 8 局：`validate_balance.lua` 入口关闭 vsync 解除 60fps 限速（固定 1/60 步长不变），`--validate-frames 52000 --validate-timeout 580` 实测 219.7s 跑完、`COMPLETED`/`PASS`、0 lua/resource/engine errors：11/11 断言 PASS，比分 11:6、10:7、7:4、11:5、5:13、7:5、9:3、13:7（最大分差 8、平均 4.88≤5、6/8 局领先易手≥2、最长无变化 12.5s≤25s、蓝 7:1 红），四角色场均贡献 26.92–28.33（最高比值 1.03<1.35），总抢帽 642 / 入库 203 / 命中 479，双方每局与两名防守位均有产出。
+- 最终代码回归：`validate_solo.lua` 6800 帧 `COMPLETED`/`PASS`、0 错误（完整 90.0s 对局蓝 9:8、帽子 21 顶、`Boing=70 Jump=242 Pick=79 HitPlayer=65 Deposit=14`，重开第二局 12 顶 6:6，0 STUCK/OOB/WARN）；`validate_attract.lua` 37 行 0 失败（36 项断言）。
+- 注意：可听音频播放路径（真实声卡输出）未在自动验证中执行（默认静音 + 验证静默模式）；真机/模拟器按用户决定不做。
+
 ## 2026-12-16（模式选择 / 匹配队列 / 金币与皮肤商店）
 
 ### 新增

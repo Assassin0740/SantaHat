@@ -6,10 +6,22 @@
 local Settings = require("config.Settings")
 local Text = require("config.Text")
 local Profile = require("core.Profile")
+local Sfx = require("core.Sfx")
 local SafeArea = require("core.SafeArea")
 local Viewport = require("core.Viewport")
 
 local UI = require("urhox-libs/UI")
+
+local BROWN_DARK = { 74, 46, 28, 255 }
+local BROWN_TEXT = { 96, 66, 44, 255 }
+local BROWN_SOFT = { 126, 92, 62, 230 }
+
+local BTN_TONES = {
+    red   = { normal = "image/ui/ui_btn_red.png",   down = "image/ui/ui_btn_red_down.png",   text = { 255, 250, 240, 255 } },
+    blue  = { normal = "image/ui/ui_btn_blue.png",  down = "image/ui/ui_btn_blue_down.png",  text = { 246, 252, 255, 255 } },
+    green = { normal = "image/ui/ui_btn_green.png", down = "image/ui/ui_btn_green_down.png", text = { 248, 255, 242, 255 } },
+    gold  = { normal = "image/ui/ui_btn_gold.png",  down = "image/ui/ui_btn_gold_down.png",  text = { 64, 38, 10, 255 } },
+}
 
 local Menu = {}
 
@@ -39,6 +51,12 @@ local modeHintLabel_ = nil
 local volumeSlider_ = nil
 local volumeLabel_ = nil
 local muteToggle_ = nil
+local musicToggle_ = nil
+local settingsButton_ = nil
+local exitButton_ = nil
+local settingsPanel_ = nil
+local exitPanel_ = nil
+local onToggleMusic_ = nil
 
 -- 模式说明 / 匹配中 / 商店
 local modeHelpPanel_ = nil
@@ -76,6 +94,9 @@ local onMatchCancel_ = nil
 local selected_ = "lazi"
 local difficulty_ = nil
 local charButtons_ = {}
+local charPortraits_ = {}   -- charId -> 头像 Panel（按已装备皮肤刷新）
+local skinPortraits_ = {}   -- skinId -> 商店皮肤缩略图外框 Panel
+local coinsLabel_ = nil     -- 选角页标题栏金币徽章数字
 
 local state_ = 0          -- 当前对局状态（0 选角 / 1 倒计时 / 2 对局 / 3 结算）
 local paused_ = false
@@ -84,6 +105,9 @@ local helpWasTutorial_ = false
 local offlineText_ = ""
 local volume_ = 70        -- 0..100
 local muted_ = false
+local musicOn_ = false
+local settingsVisible_ = false
+local exitVisible_ = false
 local mode_ = "solo"      -- "solo" 人机对战 / "online" 联机匹配
 local online_ = false     -- 联机客户端：隐藏本地暂停按钮/禁用暂停
 local coins_ = 0
@@ -110,6 +134,7 @@ function Menu.Init(onStart, onRestart, onDifficulty, initialDifficulty, opts)
     onQuitToSelect_ = opts.onQuitToSelect
     onVolume_ = opts.onVolume
     onToggleMute_ = opts.onToggleMute
+    onToggleMusic_ = opts.onToggleMusic
     onHelpClosed_ = opts.onHelpClosed
     onModeChange_ = opts.onModeChange
     onMatchCancel_ = opts.onMatchCancel
@@ -118,6 +143,8 @@ function Menu.Init(onStart, onRestart, onDifficulty, initialDifficulty, opts)
     volume_ = opts.initialVolume or prof.volume or 70
     muted_ = opts.initialMuted
     if muted_ == nil then muted_ = prof.muted == true end
+    musicOn_ = opts.initialMusicOn
+    if musicOn_ == nil then musicOn_ = prof.musicOn == true end
 
     difficulty_ = initialDifficulty or Settings.Difficulty.Normal
     selected_ = Settings.CharacterOrder[1]
@@ -136,7 +163,7 @@ function Menu.Init(onStart, onRestart, onDifficulty, initialDifficulty, opts)
 
     UI.Init({
         fonts = {
-            { family = "sans", weights = { normal = "Fonts/MiSans-Regular.ttf" } }
+            { family = "sans", weights = { normal = "Fonts/MiSans-Regular.ttf", bold = "Fonts/Bold.ttf" } },
         },
         scale = UI.Scale.DEFAULT,
     })
@@ -169,6 +196,7 @@ function Menu.Shutdown()
     volumeSlider_ = nil
     volumeLabel_ = nil
     muteToggle_ = nil
+    musicToggle_ = nil
     modeHelpPanel_ = nil
     modeHelpCard_ = nil
     modeHelpLabels_ = {}
@@ -183,12 +211,21 @@ function Menu.Shutdown()
     shopMsgLabel_ = nil
     skinButtons_ = {}
     charButtons_ = {}
+    charPortraits_ = {}
+    skinPortraits_ = {}
+    coinsLabel_ = nil
     paused_ = false
     helpVisible_ = false
     modeHelpVisible_ = false
     mmVisible_ = false
     mmStatus_ = nil
     shopVisible_ = false
+    settingsVisible_ = false
+    exitVisible_ = false
+    settingsPanel_ = nil
+    exitPanel_ = nil
+    settingsButton_ = nil
+    exitButton_ = nil
     safeAreaApplied_ = false
     viewportGen_ = nil
     selectCard_ = nil
@@ -241,6 +278,15 @@ function Menu.RefreshShopButtons()
         local skin = Settings.FindSkin(skinId)
         if skin ~= nil and btn ~= nil and btn.SetText ~= nil then
             btn:SetText(SkinButtonText(skin))
+            local equipped = Profile.GetEquippedSkinId(skin.charId) == skinId
+            local owned = Profile.IsSkinOwned(skinId)
+            local tone = equipped and BTN_TONES.gold or (owned and BTN_TONES.green or BTN_TONES.blue)
+            if btn.SetProp ~= nil then
+                btn:SetProp("backgroundImage", tone.normal)
+                btn:SetProp("hoverBackgroundImage", tone.normal)
+                btn:SetProp("pressedBackgroundImage", tone.down)
+                btn:SetProp("textColor", tone.text)
+            end
         end
     end
 end
@@ -248,6 +294,9 @@ end
 --- 刷新金币显示（商店按钮 / 商店面板 / 皮肤按钮状态）
 function Menu.RefreshCoins()
     coins_ = Profile.GetCoins()
+    if coinsLabel_ then
+        coinsLabel_:SetText(tostring(coins_))
+    end
     if shopButton_ then
         shopButton_:SetText(string.format(Text.shopButtonFormat, coins_))
     end
@@ -297,6 +346,7 @@ function Menu.SkinAction(skinId)
     shopLastResult_ = result
     if shopMsgLabel_ then shopMsgLabel_:SetText(shopMsg_) end
     Menu.RefreshCoins()
+    Menu.RefreshSelection()
     return (result == "bought" or result == "equipped"), result, shopMsg_
 end
 
@@ -304,188 +354,371 @@ end
 -- 构建
 -- ----------------------------------------------------------------------------
 
----@param id string
+-- ----------------------------------------------------------------------------
+-- Kenney UI Pack: Pixel Adventure (CC0) 像素按钮 / 面板（九宫格，不拉伸）
+-- ----------------------------------------------------------------------------
+
+local TONE_ALIAS = { primary = "red", secondary = "blue", lime = "green", purple = "blue", pink = "red" }
+
+--- Kenney 像素缎带按钮：三切片九宫格（左右 48px 帽保持原像素，不随宽度拉伸变形）
+---@param tone string "red"|"blue"|"green"|"gold"|"primary"|"secondary"|"lime"|"purple"|"pink"
+---@param props table?
 ---@return table
+local function PixelButton(tone, props)
+    props = props or {}
+    local key = TONE_ALIAS[tone] or tone
+    local t = BTN_TONES[key] or BTN_TONES.red
+    props.backgroundImage = t.normal
+    props.hoverBackgroundImage = t.normal
+    props.pressedBackgroundImage = t.down
+    props.backgroundFit = "sliced"
+    props.backgroundSlice = { 10, 32, 10, 32 }
+    props.borderWidth = 0
+    props.boxShadow = false
+    props.textColor = props.textColor or t.text
+    props.fontWeight = props.fontWeight or "bold"
+    if props.height == nil then props.height = 48 end
+    if props.width == nil and props.minWidth == nil then props.minWidth = 120 end
+    if props.paddingHorizontal == nil then props.paddingHorizontal = 12 end
+    return props
+end
+
+--- 羊皮纸像素面板（Kenney 棕框奶油底九宫格）
+---@param props table?
+---@return table
+local function PixelPanel(props)
+    props = props or {}
+    props.backgroundImage = "image/ui/ui_panel_cream.png"
+    props.backgroundFit = "sliced"
+    props.backgroundSlice = { 12, 12, 12, 12 }
+    props.borderWidth = 0
+    return props
+end
+
+--- 头像棕色像素底框（正方形 fill 等比不变形）
+---@param props table
+local function ApplyPixelBox(props)
+    props.backgroundImage = "image/ui/ui_box_brown.png"
+    props.backgroundFit = "fill"
+    props.borderWidth = 0
+    return props
+end
+
+---@param imagePath string
+---@param size integer
+---@param bgColor table?
+---@return table 带棕色像素底板的头像控件
+local function PortraitBox(imagePath, size, bgColor)
+    local boxSize = size + 12
+    return UI.Panel(ApplyPixelBox({
+        width = boxSize,
+        height = boxSize,
+        alignItems = "center",
+        justifyContent = "center",
+        flexShrink = 0,
+        children = {
+            UI.Panel {
+                width = size,
+                height = size,
+                backgroundImage = imagePath,
+                backgroundFit = "contain",
+            },
+        },
+    }))
+end
+
+---@param id string
+---@return table 角色卡：左头像 + 右像素缎带按钮
 local function CharCard(id)
     local c = Settings.GetCharacter(id)
-    local btn = UI.Button {
+    local defaultSkin = Settings.DefaultSkinFor(id)
+    local portrait = UI.Panel {
+        width = 36,
+        height = 36,
+        backgroundImage = Settings.SkinPortraitPath(defaultSkin.id),
+        backgroundFit = "contain",
+    }
+    local box = UI.Panel(ApplyPixelBox({
+        width = 48,
+        height = 48,
+        alignItems = "center",
+        justifyContent = "center",
+        flexShrink = 0,
+        children = { portrait },
+    }))
+    local btn = UI.Button(PixelButton("blue", {
         text = c.displayName .. " · " .. c.role,
         variant = "secondary",
+        fontSize = 13,
+        height = 48,
+        flexGrow = 1,
+        flexShrink = 1,
+        flexBasis = 0,
+        minWidth = 0,
         onClick = function()
             selected_ = id
             Menu.RefreshSelection()
         end,
-    }
+    }))
     charButtons_[id] = btn
-    return btn
+    charPortraits_[id] = portrait
+    return UI.Panel {
+        flex = 1,
+        flexDirection = "row",
+        alignItems = "center",
+        gap = 8,
+        children = { box, btn },
+    }
 end
 
 --- 玩法说明正文（首局自动弹出 / 选角页可随时重看；文案在 config/Text.lua）
 local HELP_LINES = Text.helpLines
 
 function Menu.Build()
-    local cards = {}
-    for _, id in ipairs(Settings.CharacterOrder) do
-        table.insert(cards, CharCard(id))
-    end
-
-    cardsPanel_ = UI.Panel {
-            gap = 8,
-            marginTop = 8,
-            children = cards,
+    local order = Settings.CharacterOrder
+    local cardRows = {}
+    for i = 1, #order, 2 do
+        local rowChildren = { CharCard(order[i]) }
+        if order[i + 1] ~= nil then
+            rowChildren[#rowChildren + 1] = CharCard(order[i + 1])
+        end
+        cardRows[#cardRows + 1] = UI.Panel {
+            flexDirection = "row",
+            alignItems = "center",
+            gap = 10,
+            children = rowChildren,
         }
+    end
+    cardsPanel_ = UI.Panel {
+        gap = 8,
+        children = cardRows,
+    }
 
-    -- 难度 + 模式同一行（省纵向空间，矮屏也能完整显示）
+    -- 难度 + 模式同一行（两个等宽缎带按钮）
     local modeRowChildren = {}
     if onDifficulty_ ~= nil then
-        difficultyButton_ = UI.Button {
+        difficultyButton_ = UI.Button(PixelButton("green", {
             text = Menu.DifficultyText(),
             variant = "secondary",
-            fontSize = 12,
-            paddingHorizontal = 10,
-            flexShrink = 1,
+            fontSize = 13,
+            height = 44,
+            flex = 1,
             onClick = function()
-                local order = Settings.DifficultyOrder
+                local dorder = Settings.DifficultyOrder
                 local idx = 1
-                for i, d in ipairs(order) do
+                for i, d in ipairs(dorder) do
                     if d == difficulty_ then idx = i end
                 end
-                difficulty_ = order[(idx % #order) + 1]
+                difficulty_ = dorder[(idx % #dorder) + 1]
                 if difficultyButton_ then
                     difficultyButton_:SetText(Menu.DifficultyText())
                 end
                 if onDifficulty_ then onDifficulty_(difficulty_) end
             end,
-        }
+        }))
         modeRowChildren[#modeRowChildren + 1] = difficultyButton_
     end
-    modeButton_ = UI.Button {
+    modeButton_ = UI.Button(PixelButton("blue", {
         text = Menu.ModeText(),
         variant = "secondary",
-        fontSize = 12,
-        paddingHorizontal = 10,
-        flexShrink = 1,
+        fontSize = 13,
+        height = 44,
+        flex = 1,
         onClick = function()
             Menu.ToggleMode()
         end,
-    }
+    }))
     modeRowChildren[#modeRowChildren + 1] = modeButton_
     modeRow_ = UI.Panel {
         id = "modeRow",
         flexDirection = "row",
-        gap = 8,
+        gap = 10,
         alignItems = "center",
         justifyContent = "center",
-        marginTop = 8,
         children = modeRowChildren,
     }
 
-    -- 玩法说明 + 商店同一行
-    helpButton_ = UI.Button {
+    -- 独立入口：玩法说明 / 皮肤商店 / 设置 / 退出游戏（各自独立面板）
+    helpButton_ = UI.Button(PixelButton("blue", {
         text = Text.helpButton,
         variant = "secondary",
         fontSize = 13,
+        height = 44,
+        flex = 1,
         onClick = function()
             helpWasTutorial_ = false
             Menu.ShowHelp()
         end,
-    }
-    shopButton_ = UI.Button {
+    }))
+    shopButton_ = UI.Button(PixelButton("green", {
         text = string.format(Text.shopButtonFormat, Profile.GetCoins()),
         variant = "secondary",
         fontSize = 13,
+        height = 44,
+        flex = 1,
         onClick = function()
             Menu.ShowShop()
         end,
-    }
+    }))
+    settingsButton_ = UI.Button(PixelButton("blue", {
+        text = Text.menuSettingsButton,
+        variant = "secondary",
+        fontSize = 13,
+        height = 44,
+        flex = 1,
+        onClick = function()
+            Menu.ShowSettings()
+        end,
+    }))
+    exitButton_ = UI.Button(PixelButton("red", {
+        text = Text.menuExitButton,
+        variant = "secondary",
+        fontSize = 13,
+        height = 44,
+        flex = 1,
+        onClick = function()
+            Menu.ShowExitConfirm()
+        end,
+    }))
     actionRow_ = UI.Panel {
         id = "actionRow",
         flexDirection = "row",
         gap = 8,
         alignItems = "center",
         justifyContent = "center",
-        children = { helpButton_, shopButton_ },
+        children = { helpButton_, shopButton_, settingsButton_, exitButton_ },
     }
 
     modeHintLabel_ = UI.Label {
         text = Text.soloModeHint,
-        fontSize = 11,
-        fontColor = { 255, 214, 130, 235 },
+        fontSize = 12,
+        fontColor = { 164, 56, 30, 255 },
         textAlign = "center",
         whiteSpace = "normal",
         maxWidth = "100%",
         visible = false,
     }
 
-    local childList = {
-        UI.Label {
-            text = Text.gameTitle,
-            fontSize = 26,
-            fontColor = { 255, 255, 255, 255 },
-            textAlign = "center",
-        },
-        UI.Label {
-            text = Text.subtitle,
-            fontSize = 13,
-            fontColor = { 170, 190, 220, 220 },
-            textAlign = "center",
-        },
-        cardsPanel_,
-        modeRow_,
-        actionRow_,
-        modeHintLabel_,
+    coinsLabel_ = UI.Label {
+        text = tostring(Profile.GetCoins()),
+        fontSize = 15,
+        width = 56,
+        height = 24,
+        fontWeight = "bold",
+        fontColor = BTN_TONES.gold.text,
+        textAlign = "left",
     }
-    startButton_ = UI.Button {
+    local coinBadge = UI.Panel {
+        id = "coinBadge",
+        flexDirection = "row",
+        alignItems = "center",
+        justifyContent = "flex-start",
+        gap = 4,
+        paddingLeft = 40,
+        width = 132,
+        height = 42,
+        backgroundImage = "image/ui/ui_btn_gold.png",
+        backgroundFit = "sliced",
+        backgroundSlice = { 10, 32, 10, 32 },
+        flexShrink = 0,
+        children = {
+            UI.Panel {
+                width = 20,
+                height = 20,
+                backgroundImage = Settings.UI.CoinImage,
+                backgroundFit = "contain",
+                flexShrink = 0,
+            },
+            coinsLabel_,
+        },
+    }
+    local titleBlock = UI.Panel {
+        flex = 1,
+        gap = 2,
+        alignItems = "flex-start",
+        children = {
+            UI.Label {
+                text = Text.gameTitle,
+                fontSize = 32,
+                fontWeight = "bold",
+                fontColor = BROWN_DARK,
+                textAlign = "left",
+            },
+            UI.Label {
+                text = Text.subtitle,
+                fontSize = 12,
+                fontColor = BROWN_TEXT,
+                textAlign = "left",
+                whiteSpace = "normal",
+            },
+        },
+    }
+    local titleRow = UI.Panel {
+        flexDirection = "row",
+        alignItems = "center",
+        justifyContent = "space-between",
+        gap = 12,
+        children = { titleBlock, coinBadge },
+    }
+
+    startButton_ = UI.Button(PixelButton("red", {
         text = Menu.StartText(),
         variant = "primary",
-        marginTop = 4,
+        fontSize = 20,
+        height = 52,
+        width = "100%",
         onClick = function()
             if onStart_ then onStart_(selected_, nil) end
         end,
-    }
-    table.insert(childList, startButton_)
-    table.insert(childList, UI.Label {
-        text = Text.controlsShort,
-        fontSize = 12,
-        fontColor = { 140, 160, 195, 200 },
-        textAlign = "center",
-    })
+    }))
 
-    selectCard_ = UI.Panel {
-                width = "90%",
-                maxWidth = 420,
-                padding = 22,
-                gap = 10,
-                backgroundColor = { 24, 32, 50, 240 },
-                borderRadius = 16,
-                borderWidth = 1,
-                borderColor = { 90, 110, 150, 120 },
-                alignItems = "stretch",
-                children = childList,
-            }
+    selectCard_ = UI.Panel(PixelPanel {
+        width = "96%",
+        maxWidth = 820,
+        padding = 22,
+        gap = 10,
+        alignItems = "stretch",
+        children = {
+            titleRow,
+            cardsPanel_,
+            modeRow_,
+            startButton_,
+            actionRow_,
+            modeHintLabel_,
+            UI.Label {
+                text = Text.controlsShort,
+                fontSize = 12,
+                fontColor = BROWN_SOFT,
+                textAlign = "center",
+            },
+        },
+    })
     selectPanel_ = UI.Panel {
         id = "selectPanel",
         position = "absolute",
         top = 0, left = 0, right = 0, bottom = 0,
         justifyContent = "center",
         alignItems = "center",
-        backgroundColor = { 10, 16, 28, 130 },
+        backgroundColor = { 8, 12, 24, 110 },
         pointerEvents = "auto",
         children = { selectCard_ },
     }
 
     -- 对局中右上角暂停按钮（触屏可用，键鼠也可按 P / Esc；联机模式不显示）
-    pauseButton_ = UI.Button {
+    pauseButton_ = UI.Button(PixelButton("blue", {
         id = "pauseButton",
         text = Text.pauseButton,
         variant = "secondary",
+        fontSize = 14,
+        height = 44,
+        paddingHorizontal = 14,
         position = "absolute",
         top = 12, right = 14,
         pointerEvents = "auto",
         onClick = function()
             if onPause_ then onPause_() end
         end,
-    }
+    }))
 
     -- 结算按钮：再来一局 / 换角色
     overPanel_ = UI.Panel {
@@ -504,36 +737,41 @@ function Menu.Build()
                 justifyContent = "center",
                 pointerEvents = "box-none",
                 children = {
-                    UI.Button {
+                    UI.Button(PixelButton("red", {
                         text = Text.againButton,
                         variant = "primary",
+                        fontSize = 18,
+                        height = 48,
                         onClick = function()
                             if onRestart_ then onRestart_() end
                         end,
-                    },
-                    UI.Button {
+                    })),
+                    UI.Button(PixelButton("blue", {
                         text = Text.changeCharButton,
                         variant = "secondary",
+                        fontSize = 18,
+                        height = 48,
                         onClick = function()
                             if onQuitToSelect_ then onQuitToSelect_() end
                         end,
-                    },
+                    })),
                 },
             },
             UI.Label {
                 text = Text.quickRestartHint,
                 fontSize = 13,
-                fontColor = { 190, 205, 230, 215 },
+                                                fontColor = { 255, 244, 220, 235 },
                 textAlign = "center",
             },
         },
     }
 
-    -- 暂停 / 设置面板
+    -- 设置控件（独立设置面板 + 暂停面板入口）
     volumeLabel_ = UI.Label {
         text = VolumeText(),
-        fontSize = 13,
-        fontColor = { 210, 222, 240, 235 },
+        fontSize = 14,
+        fontWeight = "bold",
+        fontColor = BROWN_DARK,
         textAlign = "left",
     }
     volumeSlider_ = UI.Slider {
@@ -549,6 +787,7 @@ function Menu.Build()
     }
     muteToggle_ = UI.Toggle {
         label = Text.muteLabel,
+        labelTextColor = BROWN_DARK,
         value = not muted_,
         onChange = function(_, value)
             muted_ = not (value == true)
@@ -556,47 +795,18 @@ function Menu.Build()
             if onToggleMute_ then onToggleMute_(muted_) end
         end,
     }
-
-    local pauseCard = {
-        UI.Label {
-            text = Text.pausedTitle,
-            fontSize = 24,
-            fontColor = { 255, 255, 255, 255 },
-            textAlign = "center",
-        },
-        UI.Button {
-            text = Text.resumeButton,
-            variant = "primary",
-            onClick = function()
-                if onResume_ then onResume_() end
-            end,
-        },
-        volumeLabel_,
-        volumeSlider_,
-        muteToggle_,
-        UI.Label {
-            text = Text.pauseControls,
-            fontSize = 12,
-            fontColor = { 165, 182, 210, 225 },
-            whiteSpace = "normal",
-            maxWidth = "100%",
-        },
-        UI.Label {
-            text = Text.pauseHint,
-            fontSize = 12,
-            fontColor = { 135, 150, 178, 200 },
-            textAlign = "center",
-        },
-        UI.Button {
-            text = Text.backToSelect,
-            variant = "secondary",
-            onClick = function()
-                if onQuitToSelect_ then onQuitToSelect_() end
-            end,
-        },
+    musicToggle_ = UI.Toggle {
+        label = Text.musicLabel,
+        labelTextColor = BROWN_DARK,
+        value = musicOn_,
+        onChange = function(_, value)
+            musicOn_ = value == true
+            if onToggleMusic_ then onToggleMusic_(musicOn_) end
+        end,
     }
-    pausePanel_ = UI.Panel {
-        id = "pausePanel",
+
+    settingsPanel_ = UI.Panel {
+        id = "settingsPanel",
         visible = false,
         position = "absolute",
         top = 0, left = 0, right = 0, bottom = 0,
@@ -605,18 +815,170 @@ function Menu.Build()
         backgroundColor = { 8, 12, 22, 165 },
         pointerEvents = "auto",
         children = {
-            UI.Panel {
+            UI.Panel(PixelPanel {
+                width = "90%",
+                maxWidth = 460,
+                padding = 22,
+                gap = 12,
+                alignItems = "stretch",
+                children = {
+                    UI.Label {
+                        text = Text.settingsTitle,
+                        fontSize = 26,
+                        fontWeight = "bold",
+                        fontColor = BROWN_DARK,
+                        textAlign = "center",
+                    },
+                    volumeLabel_,
+                    volumeSlider_,
+                    UI.Panel {
+                        flexDirection = "row",
+                        alignItems = "center",
+                        justifyContent = "space-between",
+                        gap = 12,
+                        children = { muteToggle_, musicToggle_ },
+                    },
+                    UI.Button(PixelButton("green", {
+                        text = Text.settingsDone,
+                        variant = "primary",
+                        fontSize = 18,
+                        onClick = function()
+                            Menu.HideSettings()
+                        end,
+                    })),
+                },
+            }),
+        },
+    }
+
+    -- 暂停面板（继续 / 设置 / 返回选角）
+    pausePanel_ = UI.Panel {
+        id = "pausePanel",
+        visible = false,
+        position = "absolute",
+        top = 0, left = 0, right = 0, bottom = 0,
+        justifyContent = "center",
+        alignItems = "center",
+        backgroundColor = { 8, 12, 22, 150 },
+        pointerEvents = "auto",
+        children = {
+            UI.Panel(PixelPanel {
+                width = "88%",
+                maxWidth = 460,
+                padding = 22,
+                gap = 12,
+                alignItems = "stretch",
+                children = {
+                    UI.Label {
+                        text = Text.pausedTitle,
+                        fontSize = 28,
+                        fontWeight = "bold",
+                        fontColor = BROWN_DARK,
+                        textAlign = "center",
+                    },
+                    UI.Button(PixelButton("green", {
+                        text = Text.resumeButton,
+                        variant = "primary",
+                        fontSize = 18,
+                        onClick = function()
+                            if onResume_ then onResume_() end
+                        end,
+                    })),
+                    UI.Panel {
+                        flexDirection = "row",
+                        gap = 10,
+                        alignItems = "center",
+                        children = {
+                            UI.Button(PixelButton("blue", {
+                                text = Text.menuSettingsButton,
+                                variant = "secondary",
+                                fontSize = 17,
+                                flex = 1,
+                                onClick = function()
+                                    Menu.ShowSettings()
+                                end,
+                            })),
+                            UI.Button(PixelButton("blue", {
+                                text = Text.backToSelect,
+                                variant = "secondary",
+                                fontSize = 17,
+                                flex = 1,
+                                onClick = function()
+                                    if onQuitToSelect_ then onQuitToSelect_() end
+                                end,
+                            })),
+                        },
+                    },
+                    UI.Label {
+                        text = Text.pauseHint,
+                        fontSize = 12,
+                        fontColor = BROWN_SOFT,
+                        textAlign = "center",
+                    },
+                },
+            }),
+        },
+    }
+
+    exitPanel_ = UI.Panel {
+        id = "exitPanel",
+        visible = false,
+        position = "absolute",
+        top = 0, left = 0, right = 0, bottom = 0,
+        justifyContent = "center",
+        alignItems = "center",
+        backgroundColor = { 8, 12, 22, 170 },
+        pointerEvents = "auto",
+        children = {
+            UI.Panel(PixelPanel {
                 width = "88%",
                 maxWidth = 440,
-                padding = 22,
-                gap = 10,
-                backgroundColor = { 22, 30, 48, 245 },
-                borderRadius = 16,
-                borderWidth = 1,
-                borderColor = { 90, 110, 150, 130 },
+                padding = 24,
+                gap = 14,
                 alignItems = "stretch",
-                children = pauseCard,
-            },
+                children = {
+                    UI.Label {
+                        text = Text.exitConfirmTitle,
+                        fontSize = 26,
+                        fontWeight = "bold",
+                        fontColor = BROWN_DARK,
+                        textAlign = "center",
+                    },
+                    UI.Label {
+                        text = Text.exitConfirmHint,
+                        fontSize = 14,
+                        fontColor = BROWN_TEXT,
+                        textAlign = "center",
+                        whiteSpace = "normal",
+                        maxWidth = "100%",
+                    },
+                    UI.Panel {
+                        flexDirection = "row",
+                        gap = 10,
+                        alignItems = "center",
+                        children = {
+                            UI.Button(PixelButton("blue", {
+                                text = Text.exitCancel,
+                                variant = "secondary",
+                                fontSize = 17,
+                                flex = 1,
+                                onClick = function()
+                                    Menu.HideExitConfirm()
+                                end,
+                            })),
+                            UI.Button(PixelButton("red", {
+                                text = Text.exitButton,
+                                variant = "primary",
+                                fontSize = 17,
+                                flex = 1,
+                                onClick = function()
+                                    if engine then engine:Exit() end
+                                end,
+                            })),
+                        },
+                    },
+                },
+            }),
         },
     }
 
@@ -624,8 +986,9 @@ function Menu.Build()
     local helpChildren = {
         UI.Label {
             text = Text.helpTitle,
-            fontSize = 22,
-            fontColor = { 255, 255, 255, 255 },
+            fontSize = 24,
+                                    fontWeight = "bold",
+                fontColor = BROWN_DARK,
             textAlign = "center",
         },
     }
@@ -633,32 +996,29 @@ function Menu.Build()
         helpChildren[#helpChildren + 1] = UI.Label {
             text = line,
             fontSize = 13,
-            fontColor = { 205, 218, 238, 235 },
+            fontColor = BROWN_TEXT,
             textAlign = "left",
             whiteSpace = "normal",
             maxWidth = "100%",
         }
     end
-    helpChildren[#helpChildren + 1] = UI.Button {
+    helpChildren[#helpChildren + 1] = UI.Button(PixelButton("green", {
         text = Text.gotIt,
         variant = "primary",
+        fontSize = 18,
         marginTop = 4,
         onClick = function()
             Menu.HideHelp()
         end,
-    }
-    helpCard_ = UI.Panel {
-                width = "94%",
-                maxWidth = 500,
-                padding = 20,
-                gap = 8,
-                backgroundColor = { 22, 30, 48, 248 },
-                borderRadius = 16,
-                borderWidth = 1,
-                borderColor = { 90, 110, 150, 140 },
-                alignItems = "stretch",
-                children = helpChildren,
-            }
+    }))
+    helpCard_ = UI.Panel(PixelPanel {
+        width = "94%",
+        maxWidth = 500,
+        padding = 20,
+        gap = 8,
+        alignItems = "stretch",
+        children = helpChildren,
+    })
     helpPanel_ = UI.Panel {
         id = "helpPanel",
         visible = false,
@@ -676,8 +1036,9 @@ function Menu.Build()
     local modeHelpChildren = {
         UI.Label {
             text = Text.modeHelpTitle,
-            fontSize = 22,
-            fontColor = { 255, 255, 255, 255 },
+            fontSize = 24,
+                                    fontWeight = "bold",
+                fontColor = BROWN_DARK,
             textAlign = "center",
         },
     }
@@ -685,7 +1046,7 @@ function Menu.Build()
         local lbl = UI.Label {
             text = modeLines[i] or "",
             fontSize = 13,
-            fontColor = { 205, 218, 238, 235 },
+            fontColor = BROWN_TEXT,
             textAlign = "left",
             whiteSpace = "normal",
             maxWidth = "100%",
@@ -694,26 +1055,23 @@ function Menu.Build()
         modeHelpLabels_[i] = lbl
         modeHelpChildren[#modeHelpChildren + 1] = lbl
     end
-    modeHelpChildren[#modeHelpChildren + 1] = UI.Button {
+    modeHelpChildren[#modeHelpChildren + 1] = UI.Button(PixelButton("green", {
         text = Text.modeHelpClose,
         variant = "primary",
+        fontSize = 18,
         marginTop = 4,
         onClick = function()
             Menu.HideModeHelp()
         end,
-    }
-    modeHelpCard_ = UI.Panel {
-                width = "94%",
-                maxWidth = 500,
-                padding = 20,
-                gap = 8,
-                backgroundColor = { 22, 30, 48, 248 },
-                borderRadius = 16,
-                borderWidth = 1,
-                borderColor = { 110, 130, 175, 150 },
-                alignItems = "stretch",
-                children = modeHelpChildren,
-            }
+    }))
+    modeHelpCard_ = UI.Panel(PixelPanel {
+        width = "94%",
+        maxWidth = 500,
+        padding = 20,
+        gap = 8,
+        alignItems = "stretch",
+        children = modeHelpChildren,
+    })
     modeHelpPanel_ = UI.Panel {
         id = "modeHelpPanel",
         visible = false,
@@ -731,14 +1089,14 @@ function Menu.Build()
         text = string.format(Text.matchmakingFormat, 0,
             math.floor(Settings.Matchmaking.Timeout + 0.5), 1),
         fontSize = 18,
-        fontColor = { 255, 240, 190, 250 },
+        fontColor = BROWN_DARK,
         textAlign = "center",
     }
     mmHintLabel_ = UI.Label {
         text = string.format(Text.matchmakingHintFormat,
             math.floor(Settings.Matchmaking.Timeout + 0.5)),
         fontSize = 13,
-        fontColor = { 200, 212, 235, 235 },
+        fontColor = BROWN_TEXT,
         textAlign = "center",
         whiteSpace = "normal",
         maxWidth = "100%",
@@ -753,21 +1111,18 @@ function Menu.Build()
         backgroundColor = { 8, 12, 22, 185 },
         pointerEvents = "auto",
         children = {
-            UI.Panel {
+            UI.Panel(PixelPanel {
                 width = "88%",
                 maxWidth = 430,
                 padding = 22,
                 gap = 12,
-                backgroundColor = { 22, 30, 48, 248 },
-                borderRadius = 16,
-                borderWidth = 1,
-                borderColor = { 110, 140, 190, 150 },
                 alignItems = "stretch",
                 children = {
                     UI.Label {
                         text = Text.matchmakingTitle,
-                        fontSize = 24,
-                        fontColor = { 255, 255, 255, 255 },
+                        fontSize = 26,
+                                                                        fontWeight = "bold",
+                fontColor = BROWN_DARK,
                         textAlign = "center",
                     },
                     mmWaitLabel_,
@@ -778,34 +1133,37 @@ function Menu.Build()
                         alignItems = "center",
                         justifyContent = "center",
                         children = {
-                            UI.Button {
+                            UI.Button(PixelButton("green", {
                                 text = Text.matchmakingNow,
                                 variant = "primary",
-                                fontSize = 13,
+                                fontSize = 14,
                                 onClick = function()
                                     if onStart_ then onStart_(selected_, true) end
                                 end,
-                            },
-                            UI.Button {
+                            })),
+                            UI.Button(PixelButton("blue", {
                                 text = Text.matchmakingCancel,
                                 variant = "secondary",
-                                fontSize = 13,
+                                fontSize = 14,
                                 onClick = function()
                                     if onMatchCancel_ then onMatchCancel_() end
                                 end,
-                            },
+                            })),
                         },
                     },
                 },
-            },
+            }),
         },
     }
 
     -- 皮肤商店面板（4 角色列 × 经典/换色两个按钮）
     shopCoinsLabel_ = UI.Label {
         text = string.format(Text.shopCoinsFormat, Profile.GetCoins()),
-        fontSize = 15,
-        fontColor = { 255, 226, 130, 250 },
+        fontSize = 16,
+        width = 160,
+        height = 28,
+        fontWeight = "bold",
+        fontColor = BROWN_DARK,
         textAlign = "center",
     }
     shopDescLabel_ = UI.Label {
@@ -814,7 +1172,7 @@ function Menu.Build()
             Settings.Economy.PerDeposit, Settings.Economy.PerSteal,
             Settings.Economy.PerHit),
         fontSize = 12,
-        fontColor = { 190, 205, 228, 230 },
+        fontColor = BROWN_TEXT,
         textAlign = "left",
         whiteSpace = "normal",
         maxWidth = "100%",
@@ -825,28 +1183,36 @@ function Menu.Build()
         local colChildren = {
             UI.Label {
                 text = c.displayName,
-                fontSize = 13,
-                fontColor = { 210, 224, 248, 240 },
+                fontSize = 15,
+                                                fontWeight = "bold",
+                fontColor = BROWN_DARK,
                 textAlign = "center",
             },
         }
         for _, skin in ipairs(Settings.SkinsFor(charId)) do
-            local btn = UI.Button {
+            local box = PortraitBox(Settings.SkinPortraitPath(skin.id), 44)
+            skinPortraits_[skin.id] = box
+            local btn = UI.Button(PixelButton("blue", {
                 text = SkinButtonText(skin),
                 variant = "secondary",
                 fontSize = 12,
                 height = 40,
+                width = 164,
                 paddingHorizontal = 4,
                 onClick = function()
                     Menu.SkinAction(skin.id)
                 end,
-            }
+            }))
             skinButtons_[skin.id] = btn
-            colChildren[#colChildren + 1] = btn
+            colChildren[#colChildren + 1] = UI.Panel {
+                gap = 3,
+                alignItems = "center",
+                children = { box, btn },
+            }
         end
         shopCols[#shopCols + 1] = UI.Panel {
-            width = 136,
-            gap = 6,
+            width = 168,
+            gap = 5,
             alignItems = "stretch",
             children = colChildren,
         }
@@ -862,29 +1228,42 @@ function Menu.Build()
     shopMsgLabel_ = UI.Label {
         text = "",
         fontSize = 13,
-        fontColor = { 255, 226, 130, 245 },
+        fontWeight = "bold",
+        fontColor = BROWN_DARK,
         textAlign = "center",
         whiteSpace = "normal",
         maxWidth = "100%",
     }
-    shopCard_ = UI.Panel {
-                width = "96%",
-                maxWidth = 620,
-                padding = 20,
-                gap = 8,
-                backgroundColor = { 22, 30, 48, 248 },
-                borderRadius = 16,
-                borderWidth = 1,
-                borderColor = { 110, 140, 190, 150 },
-                alignItems = "stretch",
-                children = {
+    shopCard_ = UI.Panel(PixelPanel {
+        width = "96%",
+        maxWidth = 780,
+        padding = 18,
+        gap = 8,
+        alignItems = "stretch",
+        children = {
                     UI.Label {
                         text = Text.shopTitle,
-                        fontSize = 22,
-                        fontColor = { 255, 255, 255, 255 },
+                        fontSize = 26,
+                                                                        fontWeight = "bold",
+                fontColor = BROWN_DARK,
                         textAlign = "center",
                     },
-                    shopCoinsLabel_,
+                    UI.Panel {
+                        flexDirection = "row",
+                        alignItems = "center",
+                        justifyContent = "center",
+                        gap = 5,
+                        children = {
+                            UI.Panel {
+                                width = 24,
+                                height = 24,
+                                backgroundImage = Settings.UI.CoinImage,
+                                backgroundFit = "contain",
+                                flexShrink = 0,
+                            },
+                            shopCoinsLabel_,
+                        },
+                    },
                     shopDescLabel_,
                     shopColsRow_,
                     shopMsgLabel_,
@@ -893,17 +1272,18 @@ function Menu.Build()
                         justifyContent = "center",
                         alignItems = "center",
                         children = {
-                            UI.Button {
+                            UI.Button(PixelButton("blue", {
                                 text = Text.shopClose,
                                 variant = "primary",
+                                fontSize = 18,
                                 onClick = function()
                                     Menu.HideShop()
                                 end,
-                            },
+                            })),
                         },
                     },
-                },
-            }
+        },
+    })
     shopPanel_ = UI.Panel {
         id = "shopPanel",
         visible = false,
@@ -918,8 +1298,9 @@ function Menu.Build()
 
     offlineLabel_ = UI.Label {
         text = Text.offlineDefault,
-        fontSize = 18,
-        fontColor = { 255, 235, 235, 250 },
+        fontSize = 22,
+                        fontWeight = "bold",
+        fontColor = BROWN_DARK,
         textAlign = "center",
         whiteSpace = "normal",
         maxWidth = "100%",
@@ -934,35 +1315,32 @@ function Menu.Build()
         backgroundColor = { 8, 12, 22, 190 },
         pointerEvents = "auto",
         children = {
-            UI.Panel {
+            UI.Panel(PixelPanel {
                 width = "88%",
                 maxWidth = 420,
                 padding = 24,
                 gap = 12,
-                backgroundColor = { 28, 24, 34, 248 },
-                borderRadius = 16,
-                borderWidth = 1,
-                borderColor = { 200, 120, 120, 140 },
                 alignItems = "stretch",
                 children = {
                     offlineLabel_,
                     UI.Label {
                         text = Text.offlineHint,
                         fontSize = 13,
-                        fontColor = { 190, 200, 220, 225 },
+                        fontColor = BROWN_TEXT,
                         textAlign = "center",
                         whiteSpace = "normal",
                         maxWidth = "100%",
                     },
-                    UI.Button {
+                    UI.Button(PixelButton("red", {
                         text = Text.exitButton,
                         variant = "primary",
+                        fontSize = 18,
                         onClick = function()
                             if engine then engine:Exit() end
                         end,
-                    },
+                    })),
                 },
-            },
+            }),
         },
     }
 
@@ -973,7 +1351,7 @@ function Menu.Build()
         pointerEvents = "box-none",
         children = {
             pauseButton_, selectPanel_, overPanel_, pausePanel_,
-            helpPanel_, modeHelpPanel_, mmPanel_, shopPanel_, offlinePanel_,
+            settingsPanel_, exitPanel_, helpPanel_, modeHelpPanel_, mmPanel_, shopPanel_, offlinePanel_,
         },
     }
     UI.SetRoot(root_)
@@ -991,9 +1369,24 @@ end
 function Menu.RefreshSelection()
     for cid, btn in pairs(charButtons_) do
         local c = Settings.GetCharacter(cid)
-        local prefix = (cid == selected_) and "▶ " or "   "
+        local isSel = (cid == selected_)
+        local prefix = isSel and "▶ " or "   "
         local desc = c.trait and (" — " .. c.trait) or ""
         btn:SetText(prefix .. c.displayName .. " · " .. c.role .. desc)
+        local tone = isSel and BTN_TONES.gold or BTN_TONES.blue
+        if btn.SetProp ~= nil then
+            btn:SetProp("backgroundImage", tone.normal)
+            btn:SetProp("hoverBackgroundImage", tone.normal)
+            btn:SetProp("pressedBackgroundImage", tone.down)
+            btn:SetProp("textColor", tone.text)
+        end
+    end
+    -- 角色卡头像跟随已装备皮肤（经典/冰霜等），换肤后立即可见
+    for cid, portrait in pairs(charPortraits_) do
+        local skin = Settings.GetSkin(cid, Profile.GetEquippedSkinId(cid))
+        if skin ~= nil and portrait.SetProp ~= nil then
+            portrait:SetProp("backgroundImage", Settings.SkinPortraitPath(skin.id))
+        end
     end
 end
 
@@ -1001,18 +1394,20 @@ end
 --- 不缩小按钮高度（保持 ≥44 基准像素的触控目标），避免面板纵向溢出。
 ApplyDensity = function()
     if selectCard_ == nil then return end
-    local _, vh = Viewport.Refresh()
+    local vw, vh = Viewport.Refresh()
     local compact = vh < 640
+    local ins = SafeArea.UIInsets()
+    local availW = vw - (ins.left or 0) - (ins.right or 0) - 24
+    local maxW = math.min(820, math.max(320, availW))
+    if selectCard_.SetProp then selectCard_:SetProp("maxWidth", maxW) end
     if compactApplied_ == compact then return end
     compactApplied_ = compact
     selectCard_:SetProp("padding", compact and 12 or 22)
-    selectCard_:SetProp("gap", compact and 4 or 10)
+    selectCard_:SetProp("gap", compact and 5 or 10)
     if cardsPanel_ then
-        cardsPanel_:SetProp("gap", compact and 3 or 8)
-        cardsPanel_:SetProp("marginTop", compact and 0 or 8)
+        cardsPanel_:SetProp("gap", compact and 5 or 8)
     end
     if modeRow_ then modeRow_:SetProp("marginTop", compact and 0 or 8) end
-    if startButton_ then startButton_:SetProp("marginTop", compact and 0 or 4) end
     if helpCard_ then
         helpCard_:SetProp("padding", compact and 12 or 20)
         helpCard_:SetProp("gap", compact and 4 or 8)
@@ -1271,6 +1666,34 @@ function Menu.ShowShop()
     if shopPanel_ then shopPanel_:SetVisible(true) end
 end
 
+function Menu.ShowSettings()
+    settingsVisible_ = true
+    if settingsPanel_ then settingsPanel_:SetProp("visible", true) end
+end
+
+function Menu.HideSettings()
+    settingsVisible_ = false
+    if settingsPanel_ then settingsPanel_:SetProp("visible", false) end
+end
+
+function Menu.IsSettingsVisible()
+    return settingsVisible_
+end
+
+function Menu.ShowExitConfirm()
+    exitVisible_ = true
+    if exitPanel_ then exitPanel_:SetProp("visible", true) end
+end
+
+function Menu.HideExitConfirm()
+    exitVisible_ = false
+    if exitPanel_ then exitPanel_:SetProp("visible", false) end
+end
+
+function Menu.IsExitConfirmVisible()
+    return exitVisible_
+end
+
 function Menu.HideShop()
     shopVisible_ = false
     if shopPanel_ then shopPanel_:SetVisible(false) end
@@ -1395,6 +1818,23 @@ end
 ---@return boolean
 function Menu.IsMuted()
     return muted_
+end
+
+--- 与点击背景音乐开关等价（供自动化验证调用）
+---@param enabled boolean
+function Menu.SetMusicOn(enabled)
+    musicOn_ = enabled == true
+    if musicToggle_ and musicToggle_.GetValue and musicToggle_:GetValue() ~= musicOn_ then
+        musicToggle_:SetValue(musicOn_)
+    else
+        if onToggleMusic_ then onToggleMusic_(musicOn_) end
+    end
+    return musicOn_
+end
+
+---@return boolean
+function Menu.GetMusicOn()
+    return musicOn_
 end
 
 ---@return integer

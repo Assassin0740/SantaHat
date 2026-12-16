@@ -495,6 +495,43 @@ end
 ---@param w integer
 ---@param h integer
 ---@param st table
+-- 像素金币图标（与界面金币图标同款 12x12 像素画，结算金币行使用）
+local COIN_ICON = {
+    "   ######   ",
+    "  ##GGGG##  ",
+    " #GWWGGGGD# ",
+    "#GWGGGGGGDD#",
+    "#GWGGGGGGDD#",
+    "#GWGGOOOGDD#",
+    "#GGGGOOOGDD#",
+    "#GGGGOOOGDD#",
+    "#GGGGGGGGDD#",
+    " #GGGGGGDD# ",
+    "  ##GGDD##  ",
+    "   ######   ",
+}
+local COIN_PAL = {
+    ["#"] = { 48, 30, 8 },
+    ["G"] = { 255, 205, 58 },
+    ["W"] = { 255, 247, 180 },
+    ["D"] = { 208, 136, 24 },
+    ["O"] = { 226, 164, 34 },
+}
+local function DrawCoinIcon(ctx, x, y, px)
+    for r, row in ipairs(COIN_ICON) do
+        for c = 1, #row do
+            local ch = row:sub(c, c)
+            local pal = COIN_PAL[ch]
+            if pal then
+                nvgBeginPath(ctx)
+                nvgRect(ctx, x + (c - 1) * px, y + (r - 1) * px, px + 0.5, px + 0.5)
+                nvgFillColor(ctx, nvgRGBA(pal[1], pal[2], pal[3], 255))
+                nvgFill(ctx)
+            end
+        end
+    end
+end
+
 function Hud.DrawGameOver(ctx, w, h, st)
     nvgBeginPath(ctx)
     nvgRect(ctx, 0, 0, w, h)
@@ -574,10 +611,20 @@ function Hud.DrawGameOver(ctx, w, h, st)
         nvgFillColor(ctx, nvgRGBA(180, 200, 230, 230))
         nvgText(ctx, ux, lineY, txt .. badge, nil)
         if rec.coinsEarned ~= nil then
+            local coinText = string.format(Text.rewardFormat, rec.coinsEarned or 0, rec.coins or 0)
             nvgFontSize(ctx, 15)
+            local adv = nvgTextBounds(ctx, 0, 0, coinText, nil) or (#coinText * 15)
+            local iconPx = 1.6
+            local iconSize = 12 * iconPx
+            local gap = 7
+            local totalW = iconSize + gap + adv
+            local startX = ux - totalW * 0.5
+            local textY = lineY + 23
+            DrawCoinIcon(ctx, startX, textY - iconSize * 0.5, iconPx)
             nvgFillColor(ctx, nvgRGBA(255, 226, 130, 245))
-            nvgText(ctx, ux, lineY + 23,
-                string.format(Text.rewardFormat, rec.coinsEarned or 0, rec.coins or 0), nil)
+            nvgTextAlign(ctx, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE)
+            nvgText(ctx, startX + iconSize + gap, textY, coinText, nil)
+            nvgTextAlign(ctx, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE)
         end
     end
 end

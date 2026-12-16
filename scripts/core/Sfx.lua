@@ -1,170 +1,109 @@
 -- ============================================================================
--- Sfx.lua — 程序化音效（对标原工程 Assets/Scripts/Game/Sfx.cs）
--- 原工程没有音频资源，用 AudioClip.Create 现场合成 8 个短音；这里用引擎自带的
--- urhox-libs/Audio/SoundSynth 配方实现同一套，零音频资产。
--- 只在有渲染的进程里初始化（单机 / 客户端），Headless 服务器不碰音频。
+-- Sfx.lua — 游戏音效 / 背景音乐（只用 戳你泡泡一(KickBubble) 与 戳你泡泡二(Split Mask) 的真实素材）
+-- assets/audio/* 全部来自上述两个工程，不再程序化合成。
+-- 背景音乐默认关闭（Profile.musicOn=false），主静音默认开启（Profile.muted=true）；
+-- 自动化验证/测试脚本运行时整条音频链路直接静默（不初始化 SoundPlayer，绝不外放）。
 -- ============================================================================
 
-local SoundSynth = require("urhox-libs.Audio.SoundSynth")
 local SoundPlayer = require("urhox-libs.Audio.SoundPlayer")
 local Telemetry = require("core.Telemetry")
 
 local Sfx = {}
 
 local inited_ = false
+local silent_ = false     -- 验证/测试脚本：完全不出声
 local failedSounds_ = {}
-local volume_ = 0.7       -- 0..1 主音量（由设置面板修改，持久化在 Profile）
-local muted_ = false
+local volume_ = 0.7
+local muted_ = true
+local musicEnabled_ = false
+local localCamp_ = nil
+local MUSIC_GAIN = 0.65
+
+local currentLoop_ = nil
+local currentTrack_ = nil
+local wantedTrack_ = nil
+
+-- 音效注册表：仅真实素材（pitchJitter 让同一素材多次触发不机械重复）
+local SFX_REGISTRY = {
+    sfx_pop    = { path = "audio/sfx_pop.mp3",    max = 4, priority = 8, gain = 0.85, pitchJitter = 0.06 },
+    sfx_slash  = { path = "audio/sfx_slash.mp3",  max = 4, priority = 5, gain = 0.65, pitchJitter = 0.06 },
+    sfx_charge = { path = "audio/sfx_charge.mp3", max = 1, priority = 9, gain = 0.80 },
+    sfx_cheer  = { path = "audio/sfx_cheer.wav",  max = 1, priority = 9, gain = 0.90 },
+}
+
+local KNOWN_SOUNDS = {}
+for name in pairs(SFX_REGISTRY) do KNOWN_SOUNDS[name] = true end
+
+local MUSIC_REGISTRY = {
+    menu   = { name = "bgm_menu",   path = "audio/bgm_menu.mp3" },
+    battle = { name = "bgm_battle", path = "audio/bgm_battle.mp3" },
+    over   = { name = "bgm_over",   path = "audio/bgm_over.mp3" },
+}
+
+local STATE_TRACK = {
+    [0] = "menu",
+    [1] = "battle",
+    [2] = "battle",
+    [3] = "over",
+}
 
 -- ----------------------------------------------------------------------------
--- 配方积木
+-- 内部：验证/测试入口检测（调用栈里出现 validate 脚本时静默）
 -- ----------------------------------------------------------------------------
 
---- 分段正弦音：每段一个半正弦包络，与原工程 MakeTone 完全一致
----@param T table toolbox
----@param rate integer
----@param seconds number
----@param freqs number[]
----@return AudioBuffer
-local function Tone(T, rate, seconds, freqs)
-    local buffer = AudioBuffer(rate, seconds)
-    local seg = seconds / #freqs
-    for i, f in ipairs(freqs) do
-        buffer:Mix(T.Chirp(rate, seg, f, f), (i - 1) * seg, 1)
+local function IsValidationRun()
+    local level = 3
+    while true do
+        local info = debug.getinfo(level, "S")
+        if info == nil then break end
+        local src = info.source or ""
+        if src:find("validate", 1, true) ~= nil then
+            return true
+        end
+        level = level + 1
     end
-    return buffer
+    return false
 end
 
 -- ----------------------------------------------------------------------------
--- 配方定义
+-- 内部：背景音乐控制
 -- ----------------------------------------------------------------------------
 
--- 命中：短促的闷响 + 一下低频"咚"，蓄力越满越沉
-SoundSynth.Define("sh_hit", {
-    sampleRate = 32000, variants = 3, peak = 0.9,
-    build = function(ctx)
-        local T, rate = ctx.toolbox, ctx.sampleRate
-        local buffer = AudioBuffer(rate, 0.2)
-        buffer:Mix(T.Burst(rate, ctx.rng, 0.16, 0.03, { lowpass = 2600 }), 0, 0.9)
-        buffer:Mix(T.Thump(rate, 0.16, 200, 55, 0.035, 0.045), 0, 0.75)
-        return buffer
-    end,
-})
+local function StopActiveLoop(fade)
+    if currentLoop_ ~= nil then
+        local loop = currentLoop_
+        pcall(function() loop:Stop(fade or 0.2) end)
+        currentLoop_ = nil
+        currentTrack_ = nil
+    end
+end
 
--- 掉帽子：一团软噪声 + 下滑音
-SoundSynth.Define("sh_drop", {
-    sampleRate = 32000, variants = 2, peak = 0.6,
-    build = function(ctx)
-        local T, rate = ctx.toolbox, ctx.sampleRate
-        local buffer = AudioBuffer(rate, 0.24)
-        buffer:Mix(T.Burst(rate, ctx.rng, 0.22, 0.06, { lowpass = 1600 }), 0, 1.0)
-        buffer:Mix(T.Chirp(rate, 0.18, 520, 240), 0.01, 0.5)
-        return buffer
-    end,
-})
-
--- 雪球砸地：比命中更轻更短
-SoundSynth.Define("sh_thud", {
-    sampleRate = 32000, variants = 3, peak = 0.45,
-    build = function(ctx)
-        local T, rate = ctx.toolbox, ctx.sampleRate
-        return T.Burst(rate, ctx.rng, 0.1, 0.025, { lowpass = 1400 })
-    end,
-})
-
--- 出手：一声很短的"呼"
-SoundSynth.Define("sh_throw", {
-    sampleRate = 32000, variants = 3, peak = 0.4,
-    build = function(ctx)
-        local T, rate = ctx.toolbox, ctx.sampleRate
-        return T.Burst(rate, ctx.rng, 0.11, 0.035, { highpass = 700, lowpass = 5200 })
-    end,
-})
-
--- 入库 / 得分：两音上行
-SoundSynth.Define("sh_score", {
-    sampleRate = 32000, variants = 1, peak = 0.55,
-    build = function(ctx)
-        return Tone(ctx.toolbox, ctx.sampleRate, 0.24, { 784, 1046 })
-    end,
-})
-
--- 捡帽子：一声短促的高音
-SoundSynth.Define("sh_pick", {
-    sampleRate = 32000, variants = 2, peak = 0.35,
-    build = function(ctx)
-        return Tone(ctx.toolbox, ctx.sampleRate, 0.09, { 1174 })
-    end,
-})
-
--- 倒计时提示音
-SoundSynth.Define("sh_beep", {
-    sampleRate = 32000, variants = 1, peak = 0.45,
-    build = function(ctx)
-        return Tone(ctx.toolbox, ctx.sampleRate, 0.11, { 880 })
-    end,
-})
-
--- 开始！
-SoundSynth.Define("sh_go", {
-    sampleRate = 32000, variants = 1, peak = 0.6,
-    build = function(ctx)
-        return Tone(ctx.toolbox, ctx.sampleRate, 0.3, { 1174, 1568 })
-    end,
-})
-
--- 跳板：三音上行的弹簧声
-SoundSynth.Define("sh_boing", {
-    sampleRate = 32000, variants = 2, peak = 0.55,
-    build = function(ctx)
-        return Tone(ctx.toolbox, ctx.sampleRate, 0.22, { 330, 494, 740 })
-    end,
-})
-
--- 起跳：一下很轻的上滑音（移植时补的，原工程没有）
-SoundSynth.Define("sh_jump", {
-    sampleRate = 32000, variants = 2, peak = 0.22,
-    build = function(ctx)
-        local T, rate = ctx.toolbox, ctx.sampleRate
-        return T.Chirp(rate, 0.09, 420, 700)
-    end,
-})
-
--- 加时赛：三音紧张上行，区别于跳板音
-SoundSynth.Define("sh_sudden", {
-    sampleRate = 32000, variants = 1, peak = 0.65,
-    build = function(ctx)
-        return Tone(ctx.toolbox, ctx.sampleRate, 0.42, { 392, 523, 659 })
-    end,
-})
-
--- 结算：四音上行
-SoundSynth.Define("sh_win", {
-    sampleRate = 32000, variants = 1, peak = 0.6,
-    build = function(ctx)
-        return Tone(ctx.toolbox, ctx.sampleRate, 0.56, { 523, 659, 784, 1046 })
-    end,
-})
-
--- 注册表：name -> SoundPlayer 选项
-local REGISTRY = {
-    sh_hit   = { max = 4, priority = 8, gain = 1.0 },
-    sh_drop  = { max = 3, priority = 6, gain = 0.9 },
-    sh_thud  = { max = 4, priority = 2, gain = 0.7 },
-    sh_throw = { max = 4, priority = 3, gain = 0.6 },
-    sh_score = { max = 3, priority = 7, gain = 0.9 },
-    sh_pick  = { max = 3, priority = 2, gain = 0.6 },
-    sh_beep  = { max = 2, priority = 6, gain = 0.8 },
-    sh_go    = { max = 2, priority = 8, gain = 0.9 },
-    sh_boing = { max = 3, priority = 5, gain = 0.85 },
-    sh_jump  = { max = 3, priority = 1, gain = 0.6 },
-    sh_sudden = { max = 1, priority = 9, gain = 1.0 },
-    sh_win   = { max = 1, priority = 9, gain = 1.0 },
-}
-
-local NAMES = {}
-for name in pairs(REGISTRY) do table.insert(NAMES, name) end
-table.sort(NAMES)
+local function SyncMusic()
+    if not inited_ or silent_ then return end
+    local audible = musicEnabled_ and (not muted_) and volume_ > 0 and wantedTrack_ ~= nil
+    if not audible then
+        if currentLoop_ ~= nil then StopActiveLoop(0.2) end
+        return
+    end
+    if currentTrack_ ~= wantedTrack_ then
+        StopActiveLoop(0.2)
+        local info = MUSIC_REGISTRY[wantedTrack_]
+        if info ~= nil then
+            local ok, loop = pcall(function()
+                return SoundPlayer.Loop(info.name, { bus = "Music", gain = 0, offset = 0, smoothing = 4 })
+            end)
+            if ok and loop ~= nil then
+                currentLoop_ = loop
+                currentTrack_ = wantedTrack_
+            else
+                Telemetry.Log("resource_error", { kind = "sound", reason = "music_failed", name = info.name })
+            end
+        end
+    end
+    if currentLoop_ ~= nil then
+        pcall(function() currentLoop_:SetGain(volume_ * MUSIC_GAIN) end)
+    end
+end
 
 -- ----------------------------------------------------------------------------
 -- 生命周期
@@ -173,15 +112,23 @@ table.sort(NAMES)
 ---@param scene Scene
 function Sfx.Init(scene)
     if inited_ then return end
+    if IsValidationRun() and not silent_ then
+        -- 自动化验证：逻辑照常（注册表/音量/异常记录），但不初始化音频输出
+        silent_ = true
+        inited_ = true
+        print("[Sfx] 验证/测试模式：音频静默（不初始化音频输出）")
+        return
+    end
     local ok, err = pcall(function()
-        SoundPlayer.Init({ scene = scene, voices = { Sfx = 12 } })
-        for name, opt in pairs(REGISTRY) do
+        SoundPlayer.Init({ scene = scene, voices = { Sfx = 12, Music = 2 } })
+        for name, opt in pairs(SFX_REGISTRY) do
             local o = { bus = "Sfx" }
             for k, v in pairs(opt) do o[k] = v end
             SoundPlayer.Register(name, o)
         end
-        -- 分帧生成，避免开局第一声卡顿
-        SoundSynth.Prepare(NAMES)
+        for _, info in pairs(MUSIC_REGISTRY) do
+            SoundPlayer.Register(info.name, { bus = "Music", path = info.path, max = 2, gain = 1 })
+        end
     end)
     if not ok then
         print("[Sfx] 初始化失败：" .. tostring(err))
@@ -189,18 +136,27 @@ function Sfx.Init(scene)
         return
     end
     inited_ = true
+    SyncMusic()
 end
 
 function Sfx.Shutdown()
     if not inited_ then return end
-    pcall(function() SoundPlayer.Shutdown() end)
+    if not silent_ then
+        StopActiveLoop(0)
+        pcall(function() SoundPlayer.Shutdown() end)
+    end
     inited_ = false
 end
+
+-- ----------------------------------------------------------------------------
+-- 音量 / 静音 / 音乐开关
+-- ----------------------------------------------------------------------------
 
 --- 设置主音量（0..1），静音时不出声
 ---@param v number
 function Sfx.SetVolume(v)
     volume_ = math.max(0, math.min(1, tonumber(v) or 0))
+    SyncMusic()
 end
 
 ---@return number
@@ -211,6 +167,7 @@ end
 ---@param muted boolean
 function Sfx.SetMuted(muted)
     muted_ = muted == true
+    SyncMusic()
 end
 
 ---@return boolean
@@ -218,11 +175,40 @@ function Sfx.IsMuted()
     return muted_
 end
 
+--- 背景音乐开关（默认关）
+---@param enabled boolean
+function Sfx.SetMusicEnabled(enabled)
+    musicEnabled_ = enabled == true
+    SyncMusic()
+end
+
+---@return boolean
+function Sfx.IsMusicEnabled()
+    return musicEnabled_
+end
+
+--- 本地玩家阵营（用于 GameOver 判断播欢呼还是失败音；0/nil 表示无本地玩家）
+---@param camp integer|nil
+function Sfx.SetLocalCamp(camp)
+    localCamp_ = tonumber(camp)
+end
+
+-- ----------------------------------------------------------------------------
+-- 播放
+-- ----------------------------------------------------------------------------
+
 ---@param name string
 ---@param opts? table
 function Sfx.Play(name, opts)
     if not inited_ then return end
-    if muted_ or volume_ <= 0 then return end
+    if not KNOWN_SOUNDS[name] then
+        if not failedSounds_[name] then
+            failedSounds_[name] = true
+            Telemetry.Log("resource_error", { kind = "sound", reason = "play_failed", name = name })
+        end
+        return
+    end
+    if silent_ or muted_ or volume_ <= 0 then return end
     local o = {}
     if type(opts) == "table" then
         for k, v in pairs(opts) do o[k] = v end
@@ -235,37 +221,65 @@ function Sfx.Play(name, opts)
     end
 end
 
+--- 切换背景音乐曲目（"menu" | "battle" | "over" | nil）；音乐关闭时只记录目标曲目
+---@param track string|nil
+function Sfx.PlayMusic(track)
+    if track ~= nil and MUSIC_REGISTRY[track] == nil then track = nil end
+    wantedTrack_ = track
+    SyncMusic()
+end
+
+--- 按对局状态切换 BGM：0 选角/菜单 → menu；1/2 倒计时/对局 → battle；3 结算 → over
+---@param state integer
+function Sfx.OnState(state)
+    Sfx.PlayMusic(STATE_TRACK[state] or "menu")
+end
+
+--- 当前目标曲目（验证用）
+---@return string|nil
+function Sfx.GetMusicTrack()
+    return wantedTrack_
+end
+
+--- 当前是否处于验证静默模式（验证用）
+---@return boolean
+function Sfx.IsSilentMode()
+    return silent_
+end
+
 -- ----------------------------------------------------------------------------
--- 事件 → 音效
+-- 事件 → 音效（只用真实素材：戳你泡泡的泡泡爆炸/剑气/蓄力/欢呼，用音高变化区分场景）
 -- ----------------------------------------------------------------------------
 
 ---@param ev table
 function Sfx.OnEvent(ev)
-    if not inited_ then return end
+    if not inited_ or silent_ then return end
     local n = ev.event
     if n == "HitPlayer" then
-        Sfx.Play("sh_hit")
-        if (ev.dropped or 0) > 0 then Sfx.Play("sh_drop") end
+        Sfx.Play("sfx_pop")
+        if (ev.dropped or 0) > 0 then Sfx.Play("sfx_slash", { gain = 0.6, pitch = 0.8 }) end
     elseif n == "HitGround" then
-        Sfx.Play("sh_thud")
+        Sfx.Play("sfx_slash", { gain = 0.45, pitch = 0.85 })
     elseif n == "Score" or n == "Deposit" then
-        Sfx.Play("sh_score")
+        Sfx.Play("sfx_pop", { gain = 0.95, pitch = 1.18 })
     elseif n == "Pick" then
-        Sfx.Play("sh_pick")
+        Sfx.Play("sfx_pop", { gain = 0.7, pitch = 1.3 })
     elseif n == "Throw" then
-        Sfx.Play("sh_throw")
+        Sfx.Play("sfx_slash")
     elseif n == "Boing" then
-        Sfx.Play("sh_boing")
-    elseif n == "Jump" then
-        Sfx.Play("sh_jump")
+        Sfx.Play("sfx_slash", { gain = 0.55, pitch = 1.25 })
     elseif n == "Go" then
-        Sfx.Play("sh_go")
+        Sfx.Play("sfx_pop", { gain = 0.9, pitch = 1.1 })
     elseif n == "CountdownTick" then
-        Sfx.Play("sh_beep")
+        Sfx.Play("sfx_slash", { gain = 0.35, pitch = 1.4 })
     elseif n == "SuddenDeath" then
-        Sfx.Play("sh_sudden")
+        Sfx.Play("sfx_charge", { gain = 0.75 })
     elseif n == "GameOver" then
-        Sfx.Play("sh_win")
+        if localCamp_ ~= nil and localCamp_ ~= 0 and ev.winner ~= localCamp_ then
+            Sfx.Play("sfx_pop", { gain = 0.85, pitch = 0.55 })
+        else
+            Sfx.Play("sfx_cheer")
+        end
     end
 end
 

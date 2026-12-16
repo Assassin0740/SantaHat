@@ -13,7 +13,9 @@ local FILE_NAME = "snowhat_profile.json"
 
 local DEFAULT = {
     volume = 70,
-    muted = false,
+    muted = true,         -- 打开游戏默认静音（不主动外放）；可在暂停设置里手动开
+    musicOn = false,      -- 背景音乐默认关闭（打开游戏不吵）；可在暂停设置里开启
+    audioRev = 2,         -- 混音默认值版本：旧存档（缺少此字段）会被迁移为静音
     tutorialSeen = false,
     games = 0,
     wins = 0,
@@ -60,6 +62,12 @@ local function Sanitize(raw)
     if type(raw) ~= "table" then return d end
     d.volume = ClampInt(raw.volume, 0, 100, d.volume)
     d.muted = raw.muted == true
+    d.musicOn = raw.musicOn == true
+    if raw.audioRev ~= 2 then
+        -- 旧版本存档可能把 muted 存成 false；升级后首次打开默认静音
+        d.muted = true
+    end
+    d.audioRev = 2
     d.tutorialSeen = raw.tutorialSeen == true
     d.games = ClampInt(raw.games, 0, 100000000, 0)
     d.wins = ClampInt(raw.wins, 0, 100000000, 0)
@@ -103,6 +111,8 @@ local function Encode(d)
     local parts = {
         "\"volume\":" .. tostring(d.volume),
         "\"muted\":" .. (d.muted and "true" or "false"),
+        "\"musicOn\":" .. (d.musicOn and "true" or "false"),
+        "\"audioRev\":" .. tostring(d.audioRev or 2),
         "\"tutorialSeen\":" .. (d.tutorialSeen and "true" or "false"),
         "\"games\":" .. tostring(d.games),
         "\"wins\":" .. tostring(d.wins),
@@ -215,6 +225,14 @@ function Profile.SetMuted(muted)
     d.muted = muted == true
     Profile.Save()
     return d.muted
+end
+
+---@param enabled boolean
+function Profile.SetMusicOn(enabled)
+    local d = Profile.Load()
+    d.musicOn = enabled == true
+    Profile.Save()
+    return d.musicOn
 end
 
 ---@param seen boolean

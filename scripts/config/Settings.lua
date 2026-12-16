@@ -27,7 +27,8 @@ Settings.Carry = {
     SpeedReducePerHat = 0.6,    -- 每顶 -0.6 → -12%
     MinMoveSpeed = 2.0,         -- 40% 上限
     CarrySoftLimit = 5,         -- 单趟软上限
-    StackOffsetY = 0.3,         -- 背在身上的帽子堆叠间距
+    StackOffsetY = 0.3,         -- 戴在头上的帽子逐顶堆叠间距
+    HeadBaseY = 1.0,            -- 第一顶帽子中心相对玩家节点的高度：帽底(1.0-0.422)压在头顶像素行(角色贴图顶部空 3px)，不再悬空
     PickUpRadius = 1.5,         -- 范围拾取半径
     PickUpInterval = 0.1,       -- 拾取检测间隔
 }
@@ -122,6 +123,9 @@ Settings.PixelPpu = 45
 Settings.HatBody = {
     Size = 38 / Settings.PixelPpu,
     ColliderHalf = 0.42,
+    Restitution = 0.42,       -- 帽子撞地面/挡墙/其他帽子弹跳
+    Friction = 0.16,          -- 低摩擦，掉落时在基地里滑/滚一段
+    LinearDamping = 0.06,     -- 轻微阻尼，最终能停下
 }
 
 -- ----------------------------------------------------------------------------
@@ -202,8 +206,8 @@ Settings.Economy = {
     MaxReward = 120,     -- 单局奖励上限（防止异常数值膨胀）
 }
 
--- 皮肤表：每个角色 1 个经典（免费）+ 1 个换色皮肤（金币购买）。
--- 只改贴图配色，不改碰撞、动画帧区间与角色数值；图集仍为 1472x32 46 帧。
+-- 皮肤表：每个角色 1 个经典（免费）+ 1 个皮肤（金币购买；冰霜辣椒为手绘像素造型，其余为换色）。
+-- 只改贴图，不改碰撞、动画帧区间与角色数值；图集仍为 1472x32 46 帧。
 Settings.Skins = {
     { id = "lazi_classic",   charId = "lazi",  name = "经典辣椒", price = 0,
       path = "image/character/Lazi.png" },
@@ -261,6 +265,18 @@ function Settings.SkinsFor(charId)
     return out
 end
 
+-- 界面像素图片资源（由 assets/generators/gen_ui_pixel.py 生成）
+Settings.UI = {
+    CoinImage = "image/ui/coin.png",
+}
+
+--- 角色/皮肤头像图路径（64x64 像素图，源自对应皮肤图集第 0 帧）
+---@param skinId string
+---@return string
+function Settings.SkinPortraitPath(skinId)
+    return "image/ui/skin_" .. tostring(skinId) .. ".png"
+end
+
 -- ----------------------------------------------------------------------------
 -- 关卡几何（世界坐标，直接来自 GameScene.unity 的解析结果）
 -- 坐标系与 Unity 一致：X 向右，Y 向上，单位为世界单位。
@@ -289,11 +305,12 @@ Settings.Level = {
     -- 基地两侧的挡墙（世界尺寸 = 1x1 碰撞盒 x 节点缩放）。
     -- 原工程里这 4 面墙的 ExcludeLayers = 7168（bluePlayer/redPlayer/snowBallLayer），
     -- 只挡帽子不挡人——见 Group.HatGate；玩家能穿过，帽子会被关在基地里。
+    -- 挡墙内侧面与基地判定盒左右边界对齐，保证帽子在基地内弹跳时始终算在基地里
     Walls = {
-        { x = -21.462, y = 1.046, w = 0.639, h = 7.081 },
-        { x = -15.852, y = 1.046, w = 0.639, h = 7.081 },
-        { x =  15.480, y = 1.161, w = 0.639, h = 7.311 },
-        { x =  21.090, y = 1.161, w = 0.639, h = 7.311 },
+        { x = -21.6566, y = 1.046, w = 0.639, h = 7.081 },
+        { x = -16.2675, y = 1.046, w = 0.639, h = 7.081 },
+        { x =  15.7910, y = 1.161, w = 0.639, h = 7.311 },
+        { x =  21.2548, y = 1.161, w = 0.639, h = 7.311 },
     },
 
     -- 地图左右边界墙：原场景 CamaraSquare 下的 Square / Square (1)（layer Default，1x7.992）

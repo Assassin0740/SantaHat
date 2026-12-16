@@ -49,6 +49,10 @@ function Sim.Create(opts)
     self.hitStop = 0
 
     self.bots = {}
+    self.attractBots = {}    -- 选角页背景演示时本地席位的 AI（正式对局不参与）
+    self.attract = false     -- 选角页背景 AI 演示对局
+    self.attractTimer = 0
+    self.attractDuration = 26
     self.footShapes = {}     -- shape -> player
     self.eventQueue = {}     -- 一次性表现事件（命中/得分/投掷…）
     self.nextPlayerId = 1
@@ -194,10 +198,10 @@ function Sim:AddPlayer(camp, charId, isBot, slot)
     return p
 end
 
---- 是否允许操作（倒计时与结算期间锁定）
+--- 是否允许操作（倒计时与结算期间锁定；背景演示局也允许 AI 驱动）
 ---@return boolean
 function Sim:CanControl()
-    return self.state == STATE.Playing
+    return self.state == STATE.Playing or (self.attract == true and self.state == STATE.Selecting)
 end
 
 -- ----------------------------------------------------------------------------
@@ -219,24 +223,38 @@ end
 -- 开局布置
 -- ============================================================================
 
---- 双方基地各摆一摞帽子（直接按 BaseHatPile 的槽位摆放）
-function Sim:SpawnPiles()
-    local P = Settings.Pile
+--- 双方基地各放一批真实物理帽子：基地内错开下落并带随机初速度，
+--- 帽子有体积，会互相碰撞、撞挡墙/地面弹跳，不再吸成整齐的一摞塔。
+function Sim:SpawnBaseHats()
+    local H = Settings.HatBody
+    local r = H.ColliderHalf or 0.42
+    local gap = 0.04
+    local minDist = r * 2 + gap
+    local floorY = World.GroundTop() + r + 0.02
     for _, b in ipairs(World.bases) do
-        local blue = (b.camp == Settings.Camp.Blue)
-        local inward = blue and 1 or -1
-        local anchorX = blue and (b.minX + P.WallInset) or (b.maxX - P.WallInset)
-        local baseY = b.minY + P.BottomOffset
-
-        b.pileOrder = {}
-        b.pileTimer = 0
-        for i = 0, Settings.Match.StartHatsPerBase - 1 do
-            local col = math.floor(i / P.ColumnCapacity)
-            local row = i % P.ColumnCapacity
-            local hat = Entities.CreateHat(self,
-                anchorX + inward * col * P.ColumnSpacing,
-                baseY + row * P.StepY, b.camp)
-            table.insert(b.pileOrder, hat.id)
+        local minCX = b.minX + r + 0.02
+        local maxCX = b.maxX - r - 0.02
+        local placed = {}
+        for i = 1, Settings.Match.StartHatsPerBase do
+            local x, y
+            for _ = 1, 60 do
+                x = Util.Random(minCX, maxCX)
+                y = Util.Random(floorY, floorY + 1.8)
+                local ok = true
+                for _, q in ipairs(placed) do
+                    local dx, dy = x - q.x, y - q.y
+                    if dx * dx + dy * dy < minDist * minDist then
+                        ok = false
+                        break
+                    end
+                end
+                if ok then break end
+            end
+            local hat = Entities.CreateHat(self, x, y, b.camp)
+            -- 给一点水平初速度，让帽子在基地里真实碰撞、滚动后自然停稳
+            hat.body.linearVelocity = Vector2(Util.Random(-1.1, 1.1), Util.Random(0.2, 1.0))
+            hat.body.awake = true
+            placed[#placed + 1] = { x = x, y = y }
         end
     end
 end
@@ -259,7 +277,7 @@ function Sim:StartMatch(assignments)
         end
     end
 
-    self:SpawnPiles()
+    self:SpawnBaseHats()
     self.state = STATE.Countdown
     self.countdown = Settings.Match.CountdownTime
     self.timeLeft = Settings.Match.Duration
@@ -268,8 +286,8 @@ function Sim:StartMatch(assignments)
     self:Emit("CountdownStart", {})
 end
 
---- 重开一局：清掉所有实体，回到选角
-function Sim:ResetMatch()
+--- 清掉所有帽子/雪球并重置 6 名玩家状态与出生点（ResetMatch 与背景演示共用）
+function Sim:ClearEntitiesAndResetPlayers()
     for _, hat in pairs(Entities.Hats) do Entities.RemoveHat(self, hat) end
     for _, ball in pairs(Entities.Snowballs) do Entities.RemoveSnowball(self, ball) end
 
@@ -291,6 +309,8 @@ function Sim:ResetMatch()
         p.input.moveX = 0
         p.input.jumpHeld = false
         p.input.chargeHeld = false
+        p.input.aimX = nil
+        p.input.aimY = nil
         p.carryCap = nil
         Entities.UpdateMoveSpeed(p)
 
@@ -299,6 +319,14 @@ function Sim:ResetMatch()
         p.node:SetPosition2D(spawn.x, spawn.y)
         p.body.linearVelocity = Vector2(0, 0)
     end
+end
+
+--- 重开一局：清掉所有实体，回到选角
+function Sim:ResetMatch()
+    self:ClearEntitiesAndResetPlayers()
+    self.attract = false
+    self.attractTimer = 0
+    self.attractBots = {}
 
     self.state = STATE.Selecting
     self.countdown = Settings.Match.CountdownTime
@@ -312,6 +340,65 @@ function Sim:ResetMatch()
     self.winnerText = ""
     self.neutralTimer = Settings.Match.NeutralSpawnInterval
     self:SyncState(true)
+end
+
+-- ============================================================================
+-- 选角页背景演示对局（AI 3v3 持续游玩；不改正式对局状态、不写战绩）
+-- ============================================================================
+
+--- 开始背景演示：仅在选角态（Selecting）有效；正式开局前需 StopAttract/ResetMatch
+function Sim:StartAttract()
+    if self.state ~= STATE.Selecting or self.attract then return end
+    self.attract = true
+    self.attractTimer = 0
+    self:ResetAttractRound()
+end
+
+--- 重开一轮演示局：换随机角色、重新摆帽、继续跑 AI（不改变选择态）
+function Sim:ResetAttractRound()
+    self:ClearEntitiesAndResetPlayers()
+    local order = Settings.CharacterOrder
+    self.attractBots = {}
+    for _, p in pairs(Entities.Players) do
+        local charId = Util.Pick(order)
+        p.charId = charId
+        p.profile = Settings.GetCharacter(charId)
+        p.jumpsLeft = Entities.MaxJumps(p)
+        p.node:SetVar(Settings.VARS.CharId, Variant(charId))
+        Entities.UpdateMoveSpeed(p)
+        if self.bots[p.id] ~= nil then
+            self.bots[p.id] = Bot.Create(p)
+        else
+            self.attractBots[p.id] = Bot.Create(p)
+        end
+    end
+    self:SpawnBaseHats()
+    -- 额外在中间放几顶中立帽，让背景对局一上来就有冲抢/投掷互动
+    for _, sp in ipairs({ Settings.Level.NeutralSpawns[1], Settings.Level.NeutralSpawns[#Settings.Level.NeutralSpawns] }) do
+        if sp ~= nil then
+            Entities.CreateHat(self, sp.x, sp.y + 0.4, Settings.Camp.Middle)
+        end
+    end
+    self.attractTimer = 0
+    self.blueScore = 0
+    self.redScore = 0
+    self.elapsed = 0
+    self.suddenDeath = false
+    self.suddenBlue = 0
+    self.suddenRed = 0
+    self.winner = 0
+    self.reason = REASON.None
+    self.winnerText = ""
+    self.neutralTimer = Settings.Match.NeutralSpawnInterval
+    self.baseScanTimer = 0
+    self.hitStop = 0
+    self:SyncState(true)
+end
+
+--- 结束背景演示并复位到干净选角态（供正式开局调用）
+function Sim:StopAttract()
+    if not self.attract then return end
+    self:ResetMatch()
 end
 
 -- ============================================================================
@@ -373,7 +460,15 @@ function Sim:Update(dt)
     self.time = self.time + dt
     self.lastDt = dt
 
-    if self.state == STATE.Countdown then
+    if self.attract and self.state == STATE.Selecting then
+        -- 背景演示局：持续 AI 对战，超时自动换角色重开一轮，不触发结算/胜负
+        self.attractTimer = self.attractTimer + dt
+        if self.attractTimer >= (self.attractDuration or 26) then
+            self:ResetAttractRound()
+        else
+            self:TickNeutralHats(dt)
+        end
+    elseif self.state == STATE.Countdown then
         local before = math.ceil(self.countdown)
         self.countdown = self.countdown - dt
         local after = math.ceil(self.countdown)
@@ -398,10 +493,14 @@ function Sim:Update(dt)
     for _, bot in pairs(self.bots) do
         Bot.Update(self, bot, dt)
     end
+    if self.attract then
+        for _, bot in pairs(self.attractBots or {}) do
+            Bot.Update(self, bot, dt)
+        end
+    end
 
     self:UpdatePlayers(dt)
     self:UpdateHats(dt)
-    self:UpdatePiles(dt)
     self:UpdateSnowballs(dt)
     self:UpdateJumpPads(dt)
     self:ScanBases(dt)
@@ -593,102 +692,6 @@ function Sim:UpdateHats(dt)
 end
 
 -- ----------------------------------------------------------------------------
--- 帽堆（对应 BaseHatPile.cs）
--- ----------------------------------------------------------------------------
-
---- 把基地里属于自己的帽子吸到靠墙一侧叠成一摞，堆得越高说明分数越高
---- 只接管位置，不改计分规则：比分仍由 ScanBases 统计基地里的己方帽子
----@param dt number
-function Sim:UpdatePiles(dt)
-    local P = Settings.Pile
-
-    for _, hat in pairs(Entities.Hats) do
-        hat.inPile = false
-    end
-
-    for _, b in ipairs(World.bases) do
-        b.pileOrder = b.pileOrder or {}
-        b.pileTimer = (b.pileTimer or 0) - dt
-
-        if b.pileTimer <= 0 then
-            b.pileTimer = P.RefreshInterval
-
-            -- 收集基地里属于该阵营、没被背着的帽子
-            local present = {}
-            for _, hat in pairs(Entities.Hats) do
-                if not hat.carried and hat.camp == b.camp and hat.node ~= nil then
-                    local pos = hat.node.position2D
-                    if pos.x >= b.minX and pos.x <= b.maxX
-                        and pos.y >= b.minY and pos.y <= b.maxY then
-                        present[hat.id] = true
-                    end
-                end
-            end
-
-            -- 已经不在基地 / 被抢走的移出队列
-            for i = #b.pileOrder, 1, -1 do
-                if not present[b.pileOrder[i]] then
-                    table.remove(b.pileOrder, i)
-                end
-            end
-
-            -- 新入库的排到队尾（= 堆顶）；按 id 升序保证顺序稳定
-            local fresh = {}
-            for id in pairs(present) do
-                local found = false
-                for _, v in ipairs(b.pileOrder) do
-                    if v == id then found = true break end
-                end
-                if not found then table.insert(fresh, id) end
-            end
-            table.sort(fresh)
-            for _, id in ipairs(fresh) do
-                table.insert(b.pileOrder, id)
-            end
-        end
-
-        local blue = (b.camp == Settings.Camp.Blue)
-        local inward = blue and 1 or -1
-        local anchorX = blue and (b.minX + P.WallInset) or (b.maxX - P.WallInset)
-        local baseY = b.minY + P.BottomOffset
-
-        for i, id in ipairs(b.pileOrder) do
-            local hat = Entities.Hats[id]
-            if hat ~= nil and hat.node ~= nil and not hat.carried then
-                local col = math.floor((i - 1) / P.ColumnCapacity)
-                local row = (i - 1) % P.ColumnCapacity
-                local tx = anchorX + inward * col * P.ColumnSpacing
-                local ty = baseY + row * P.StepY
-
-                local pos = hat.node.position2D
-                local dx, dy = tx - pos.x, ty - pos.y
-                local dist = math.sqrt(dx * dx + dy * dy)
-                -- 入库时"飞"进帽堆：离得远就快一点，贴近后收敛
-                local step = P.MoveSpeed * Util.Clamp(dist, 0.35, 1.6) * dt
-
-                hat.body.bodyType = BT_KINEMATIC
-                hat.body.linearVelocity = Vector2(0, 0)
-
-                if dist <= step or dist < 0.001 then
-                    hat.node:SetPosition2D(tx, ty)
-                else
-                    hat.node:SetPosition2D(pos.x + dx / dist * step, pos.y + dy / dist * step)
-                end
-                hat.inPile = true
-            end
-        end
-    end
-
-    -- 离开帽堆的帽子（被抢走 / 掉出基地）恢复动态刚体
-    for _, hat in pairs(Entities.Hats) do
-        if not hat.inPile and not hat.carried
-            and hat.body ~= nil and hat.body.bodyType == BT_KINEMATIC then
-            hat.body.bodyType = BT_DYNAMIC
-        end
-    end
-end
-
--- ----------------------------------------------------------------------------
 -- 雪球
 -- ----------------------------------------------------------------------------
 
@@ -824,17 +827,18 @@ function Sim:ScanBases(dt)
         end
     end
 
+    local active = self.state == STATE.Playing or (self.attract == true and self.state == STATE.Selecting)
     if blue ~= self.blueScore then
         local delta = blue - self.blueScore
         self.blueScore = blue
-        if delta > 0 and self.state == STATE.Playing then
+        if delta > 0 and active then
             self:Emit("Score", { camp = Settings.Camp.Blue, delta = delta })
         end
     end
     if red ~= self.redScore then
         local delta = red - self.redScore
         self.redScore = red
-        if delta > 0 and self.state == STATE.Playing then
+        if delta > 0 and active then
             self:Emit("Score", { camp = Settings.Camp.Red, delta = delta })
         end
     end

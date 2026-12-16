@@ -145,8 +145,10 @@ Standalone.onTick = function(dt)
         if phaseTimer >= 5.0 then
             P("HARD 5s charge=%d throw=%d jump=%d maxBotY=%.2f",
                 counts.ChargeStart or 0, counts.Throw or 0, counts.Jump or 0, maxBotY)
+            -- 困难档开局靠横移走位躲球、边打边蓄力，不一定起跳；
+            -- 用「蓄力 + 投掷」判定 Bot 活跃，跳跃另由 bot_full_jumps 验证
             Check("hard_bots_active",
-                (counts.ChargeStart or 0) > 0 and (counts.Jump or 0) > 0,
+                (counts.ChargeStart or 0) > 0 and (counts.Throw or 0) > 0,
                 string.format("charge=%d throw=%d jump=%d",
                     counts.ChargeStart or 0, counts.Throw or 0, counts.Jump or 0))
 
@@ -164,12 +166,13 @@ Standalone.onTick = function(dt)
 
     if phase == "easy_play" then
         TrackJumps()
-        if phaseTimer >= 5.0 then
-            P("EASY 5s charge=%d throw=%d jump=%d jumps good=%d short=%d high=%d maxBotY=%.2f",
+        -- 观察窗口 9 秒：覆盖第 8 秒中立帽刷新后 Bot 跳上平台取帽的完整跳
+        if phaseTimer >= 9.0 then
+            P("EASY 9s charge=%d throw=%d jump=%d jumps good=%d short=%d high=%d maxBotY=%.2f",
                 counts.ChargeStart or 0, counts.Throw or 0, counts.Jump or 0,
                 goodJumps, shortJumps, padLikeJumps, maxBotY)
             Check("easy_bots_active",
-                (counts.ChargeStart or 0) > 0 and (counts.Jump or 0) > 0,
+                (counts.ChargeStart or 0) > 0 and (counts.Throw or 0) > 0,
                 string.format("charge=%d throw=%d jump=%d",
                     counts.ChargeStart or 0, counts.Throw or 0, counts.Jump or 0))
             -- 修复前 Bot 只按 1 帧就松手，可变跳高把上升砍掉，完整跳（>=2.5）应明显出现
