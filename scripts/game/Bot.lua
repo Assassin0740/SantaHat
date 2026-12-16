@@ -53,6 +53,7 @@ function Bot.Create(p, opts)
         player = p,
         role = role,
         mode = "Defend",   -- 防守位：Defend（留守）/ Sortie（出击）；其他角色不使用
+        sortieLow = false, -- Sortie 是否因基地被搬空而发起的反击（回防阈值不同）
         state = "Steal",
         targetX = 0,
         targetY = 0,
@@ -238,9 +239,25 @@ local function ChooseTarget(sim, bot)
         local postX = baseX + inward * 2.2
         local postY = base and (base.minY + 1.0) or py
 
-        -- 防守 / 出击滞回：囤够 8 顶才敢出门，被打回 4 顶以下立刻回防
+        -- 防守 / 出击滞回：
+        --   正常：己方囤够 8 顶出门压制，被打回 4 顶以下立刻回防；
+        --   崩盘反击：己方被打到 4 顶以下、对面又囤了 8 顶以上时留守已无意义，
+        --   防守位一起出击去抢对面帽堆（抢走即扣对面分），避免落后方被永久钉死在门岗；
+        --   反击出击后基地恢复到 6 顶就回防，滞回 6↔4 不反复横跳。
         if bot.mode == "Defend" then
-            if mine >= DEFEND_LEAVE_HATS then bot.mode = "Sortie" end
+            if mine >= DEFEND_LEAVE_HATS then
+                bot.mode = "Sortie"
+                bot.sortieLow = false
+            elseif mine <= DEFEND_RETURN_HATS
+                and CountBaseHats(enemyCamp) >= DEFEND_LEAVE_HATS then
+                bot.mode = "Sortie"
+                bot.sortieLow = true
+            end
+        elseif bot.sortieLow then
+            if mine >= DEFEND_LEAVE_HATS - 2 then
+                bot.mode = "Defend"
+                bot.sortieLow = false
+            end
         elseif mine <= DEFEND_RETURN_HATS then
             bot.mode = "Defend"
         end

@@ -180,9 +180,9 @@ Standalone.onTick = function(dt)
                 string.format("y=%.2f yStart=%.2f", pos.y, markY))
             Check("jump_cleared", (me.jumpsLeft or 0) >= 1, string.format("jumpsLeft=%d", me.jumpsLeft))
 
-            -- 站定蓄力（瞄准右上方）
-            Input.override = { chargeHeld = true, aimX = 1, aimY = 0.35 }
-            phase = "charge"
+            -- 靠近左边界墙，先向右转身离开墙面（贴墙朝左出手会落进边界墙）
+            Input.override = { moveX = 1 }
+            phase = "face_right"
             phaseTimer = 0
             return
         end
@@ -191,6 +191,19 @@ Standalone.onTick = function(dt)
             Check("land", false, "timeout")
             phase = "done"
             P("RESULT pass=%d fail=%d", passCount, failCount)
+        end
+        return
+    end
+
+    if phase == "face_right" then
+        if phaseTimer >= 0.2 then
+            P("FACE_RIGHT facing=%d x=%.2f", me.facing, me.node.position2D.x)
+            Check("face_right_before_throw", me.facing > 0 and me.node.position2D.x > -21.3,
+                string.format("facing=%d x=%.2f", me.facing, me.node.position2D.x))
+            -- 站定蓄力（瞄准右上方）
+            Input.override = { chargeHeld = true, aimX = 1, aimY = 0.35 }
+            phase = "charge"
+            phaseTimer = 0
         end
         return
     end

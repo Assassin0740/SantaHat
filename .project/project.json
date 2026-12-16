@@ -1,7 +1,7 @@
 {
   "$schema": "../schemas/project.schema.json",
   "project_id": "m_dtvh",
-  "name": "圣诞帽大作战",
+  "name": "雪帽大作战",
   "author": {
     "id": "577590453"
   },

@@ -37,13 +37,18 @@ Standalone.onTick = function(dt)
     end
     if phase == "playing" then
         if sim.state == sim.STATE.Playing then
-            -- 等对局产生一点战绩再结算，让榜单/个人数据非零
+            -- 等对局产生一点战绩再结算，让榜单/个人数据非零（最多等 9 秒）
             if enterT == 0 then enterT = t end
-            if t - enterT > 4.0 then
+            local statSum = 0
+            for _, p in pairs(Entities.Players) do
+                local s = p.stats
+                if s then statSum = statSum + (s.stolen or 0) + (s.deposited or 0) + (s.hits or 0) end
+            end
+            if t - enterT > 9.0 or (t - enterT > 4.0 and statSum > 0) then
                 local p = Entities.Players
                 local n = 0
                 for _ in pairs(p) do n = n + 1 end
-                print(string.format("[RESULT] END n=%d score=%d:%d", n, sim.blueScore, sim.redScore))
+                print(string.format("[RESULT] END n=%d score=%d:%d statSum=%d", n, sim.blueScore, sim.redScore, statSum))
                 Standalone.ForceEnd(Settings.Camp.Blue)
                 phase = "over"
                 enterT = t
@@ -58,7 +63,21 @@ Standalone.onTick = function(dt)
                 string.format("state=%d menu=%d", sim.state, Menu.GetState()))
             Check("record_present", rec ~= nil and rec.won == true,
                 rec and string.format("wins=%d streak=%d best=%d", rec.wins, rec.streak, rec.bestDeposited) or "nil")
-            Check("leaderboard_rows", #sim:DrainEvents() >= 0)
+            local okStats, statsVar = pcall(function()
+                return sim.stateNode:GetVar("Stats"):GetString()
+            end)
+            local statsStr = okStats and statsVar or ""
+            local rowCount, statSum = 0, 0
+            for entry in string.gmatch(statsStr, "[^;]+") do
+                local f = {}
+                for v in string.gmatch(entry, "[^,]+") do f[#f + 1] = v end
+                if #f >= 8 then
+                    rowCount = rowCount + 1
+                    statSum = statSum + (tonumber(f[5]) or 0) + (tonumber(f[6]) or 0) + (tonumber(f[7]) or 0)
+                end
+            end
+            Check("leaderboard_rows", rowCount == 6 and statSum > 0,
+                string.format("rows=%d statSum=%d", rowCount, statSum))
             phase = "done"
             print(string.format("[RESULT] RESULT pass=%d fail=%d", pass, fail))
         end

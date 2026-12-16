@@ -97,7 +97,7 @@ function Entities.CreatePlayer(sim, opts)
         jumpHeldPrev = false,
         jumpBuffer = 0,          -- 跳跃缓冲剩余时间
         jumpCut = false,         -- 本次起跳是否还能靠松手压低
-        facing = 1,
+        facing = (opts.camp == Settings.Camp.Red) and -1 or 1,  -- 开局面向中场
 
         -- 雪球
         isCharging = false,
@@ -161,13 +161,15 @@ function Entities.ChargeRatio(p)
     return Util.Clamp01(p.chargeTime / Settings.Snowball.MaxChargeTime)
 end
 
---- 投掷点世界坐标（ThrowPoint 是子节点，随朝向镜像）
+--- 投掷点世界坐标（ThrowPoint 是子节点，随朝向镜像）。
+--- 贴图原生面朝左，ThrowPoint.x=-0.48 是面朝左时手的前方偏移；
+--- 面朝右（facing=+1）时整体镜像到角色右侧前方。
 ---@param p table
 ---@return number x
 ---@return number y
 function Entities.ThrowPoint(p)
     local pos = p.node.position2D
-    return pos.x + Settings.ThrowPoint.x * p.facing, pos.y + Settings.ThrowPoint.y
+    return pos.x - Settings.ThrowPoint.x * p.facing, pos.y + Settings.ThrowPoint.y
 end
 
 --- 瞄准方向：输入无效时默认朝面朝方向斜上

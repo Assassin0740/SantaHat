@@ -970,7 +970,8 @@ function View.DrawPlayers(ents)
         -- 蓄力光晕：手里雪球越滚越大，光越亮
         if charging then
             local ratio = GetNum(n, Settings.VARS.Charge, 0)
-            local ox = sx + Settings.ThrowPoint.x * facing * View.ppu
+            -- 角色贴图原生面朝左：向右走时水平镜像，手/雪球在朝向一侧的前方
+            local ox = sx - Settings.ThrowPoint.x * facing * View.ppu
             local oy = sy - Settings.ThrowPoint.y * View.ppu
             Glow(ctx, ox, oy, (0.55 + 0.45 * ratio) * View.ppu, 214, 238, 255,
                 math.floor(36 + 92 * ratio))
@@ -978,7 +979,7 @@ function View.DrawPlayers(ents)
 
         if not blinkSkip then
             SpriteCache.DrawCharacterFrame(charId, frameIndex, sx, sy, View.ppu, {
-                flipX = facing < 0,
+                flipX = facing > 0,  -- 贴图原生面朝左，facing>0 时镜像成面朝右
                 tint = tint,
             })
         end
@@ -1321,7 +1322,7 @@ function View.DrawTrajectory(n)
     local ratio = GetNum(n, Settings.VARS.Charge, 0)
 
     local g = Settings.Physics.Gravity * Settings.Snowball.GravityScale
-    local sx0 = pos.x + Settings.ThrowPoint.x * facing
+    local sx0 = pos.x - Settings.ThrowPoint.x * facing
     local sy0 = pos.y + Settings.ThrowPoint.y
     local vx, vy = ax * speed, ay * speed
 
