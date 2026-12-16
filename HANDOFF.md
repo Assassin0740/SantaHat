@@ -10,7 +10,7 @@
 ## 2. 现场状态（2026-12-16 更新）
 
 - 已实现：3v3 对战与 AI 协作、冬夜雪景、像素摄像机（640x360 低分辨率 + 最近邻放大）、像素尺寸统一、单机 AI 难度三档、加时金帽。
-- 2026-12-16 新增：本地设置与轻量留存（`core/Profile.lua`：音量/静音/玩法说明已读/胜-负-连胜-最佳连胜-最高入库/角色使用）、Sfx 音量缩放、首局自动玩法说明 + 选角随时重看、暂停/设置面板（继续、音量滑块、音效开关、操作说明、返回选角；暂停冻结模拟/PhysicsWorld2D/输入）、结算获胜原因/个人战绩/生涯记录/新纪录、“换角色”按钮、开局目标提示、联机协议 v2（`Protocol` 不一致回 `VersionMismatch` 并弹退出面板）、掉线等待重连提示/超时退出面板、掉线/重连/离开广播提示。
+- 2026-12-16 新增：本地设置与轻量留存（`core/Profile.lua`：音量/静音/玩法说明已读/胜-负-连胜-最佳连胜-最高入库/角色使用）、Sfx 音量缩放、首局自动玩法说明 + 选角随时重看、暂停/设置面板（继续、音量滑块、音效开关、操作说明、返回选角；暂停冻结模拟/PhysicsWorld2D/输入）、结算获胜原因/个人战绩/生涯记录/新纪录、“换角色”按钮、开局目标提示、联机协议 v2（`Protocol` 不一致回 `VersionMismatch` 并弹退出面板）、掉线等待重连提示/超时退出面板、掉线/重连/离开广播提示、安全区适配（`core/SafeArea.lua`：Hud 顶栏/提示/结算排行榜与 Menu 暂停/结算按钮按刘海/圆角/手势条让位）。
 - 2026-12-16 实测 PASS（均 `lua_errors=0 resource_errors=0 engine_errors=0`，0 `STUCK/OOB`）：
   - `validate_solo.lua`（6800 帧 90 秒对局 + 重开，PASS）
   - `validate_input.lua`（13/13）、`validate_difficulty.lua`（8/8）
@@ -20,6 +20,9 @@
   - `validate_leak.lua`（3 局连续对局：帽子/玩家/场景子节点/事件队列/内存稳定，9/9 PASS）
   - 多分辨率：1280x720 与 2340x1080 下 `validate_result.lua`、`validate_pauseshot.lua` 均 PASS，截图核对无重叠/截断
   - `validate_net.lua`（远端构建测试服，PASS）、`validate_net_mismatch.lua`（协议 999 触发版本兜底 3/3 PASS）
+  - `validate_movement.lua`（6/6：满跳 3.03 / 短跳 1.40 / 二段跳 4.99 且落地恢复 2 次 / 跳板 5.02 / 平台站稳 y=1.12）
+  - `validate_safearea.lua`（9/9：1920x1080 与 2340x1080 下模拟刘海注入，Menu/Hud 让位与异常钳制）
+  - `validate_pauseshot.lua` 改为进入对局后再暂停（避免 splash 阶段冻结场景）；暂停/说明/结算/暂停面板回归均 PASS
   - `taptap-maker build` 成功（40s，远端构建并自动同步 `origin`；`github` 未推送）
 - `.project/settings.json` 保持 `multiplayer.enabled = true`；validate 必须带 `--network`（不带会报 `UNSUPPORTED`）。不要为了单机验证把它改成 `false`（确需临时改，改完记得改回 `true`）。
 - **注意**：`taptap-maker build` 会自动在本地提交 `chore: update maker project` 并同步到 `origin`；不会推 `github`。想让远端测试服跑新服务端代码必须 build 一次。
@@ -70,11 +73,11 @@
 - 逻辑：`scripts/game/Sim.lua`、`Entities.lua`（帽子挡墙分层、逐顶拾取、清空判据、加时金帽）、`Bot.lua`（防守位协作、单趟上限 carryCap、三档难度 `Bot.SetDifficulty`、按住跳跃修复）
 - 配置/缓存：`scripts/config/Settings.lua`（`PixelPpu=45`：帽子 32/45 1x、基地 240x124/45 4x、角色 64/45 2x、背景 738x415/45 1x）、`scripts/core/SpriteCache.lua`
 - UI/输入：`scripts/ui/Hud.lua`、`Menu.lua`（难度按钮 + 角色特性文案）、`scripts/core/Input.lua`
-- 验证：`scripts/validate_solo.lua`、`validate_menu.lua`、`validate_input.lua`、`validate_difficulty.lua`、`validate_sudden.lua`、`validate_net.lua`、`validate_pause.lua`、`validate_help.lua`、`validate_pauseshot.lua`、`validate_result.lua`、`validate_net_mismatch.lua`、`validate_leak.lua`
+- 验证：`scripts/validate_solo.lua`、`validate_menu.lua`、`validate_input.lua`、`validate_difficulty.lua`、`validate_sudden.lua`、`validate_net.lua`、`validate_pause.lua`、`validate_help.lua`、`validate_pauseshot.lua`、`validate_result.lua`、`validate_net_mismatch.lua`、`validate_leak.lua`、`validate_movement.lua`、`validate_safearea.lua`
 
 ## 6. 已知遗留（2026-12-16）
 
-1. 真机键鼠/触屏手感、切后台/锁屏/旋转/低帧率、1280x720/宽屏/移动安全区、低端机帧率与包体未实测；当前截图均为 1920x1080 桌面渲染。
+1. 真机键鼠/触屏手感、切后台/锁屏/旋转/低帧率、低端机帧率与包体未实测；安全区已用模拟刘海注入验证（`validate_safearea.lua`），真机刘海/胶囊与高 DPR 缩放仍待实测。
 2. 多台真机同时在线/掉线重连/服务器关闭只做了单机空位 AI 与协议不一致兜底验证，未做多端真机联调。
 3. 对局节奏与四角色平衡未做多局统计调优（`validate_leak` 三局本地空闲席位均负于红方 AI）。
 4. 资源加载失败注入（缺贴图/字体/音频）降级路径未测试；统一埋点层与文案全量集中尚未做。

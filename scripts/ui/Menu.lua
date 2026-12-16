@@ -5,6 +5,7 @@
 
 local Settings = require("config.Settings")
 local Profile = require("core.Profile")
+local SafeArea = require("core.SafeArea")
 
 local UI = require("urhox-libs/UI")
 
@@ -113,6 +114,7 @@ function Menu.Shutdown()
     charButtons_ = {}
     paused_ = false
     helpVisible_ = false
+    safeAreaApplied_ = false
 end
 
 ---@return string
@@ -524,6 +526,29 @@ function Menu.RefreshSelection()
     end
 end
 
+local safeAreaApplied_ = false
+
+--- 把暂停按钮/结算按钮让进安全区（刘海/圆角/底部手势条）；桌面无安全区时与原先一致
+function Menu.RefreshSafeArea()
+    local ins = SafeArea.UIInsets()
+    local nonzero = ins.left + ins.top + ins.right + ins.bottom > 0
+    if not nonzero and not safeAreaApplied_ then return end
+    safeAreaApplied_ = nonzero
+    local top, right, bottom
+    if nonzero then
+        top, right, bottom = 12 + ins.top, 14 + ins.right, ins.bottom + 16
+    else
+        top, right, bottom = 12, 14, "4%"
+    end
+    if pauseButton_ and pauseButton_.SetProp then
+        pauseButton_:SetProp("top", top)
+        pauseButton_:SetProp("right", right)
+    end
+    if overPanel_ and overPanel_.SetProp then
+        overPanel_:SetProp("bottom", bottom)
+    end
+end
+
 -- ----------------------------------------------------------------------------
 -- 显隐 / 状态
 -- ----------------------------------------------------------------------------
@@ -531,6 +556,7 @@ end
 ---@param state integer 0=选角 1=倒计时 2=对局 3=结算
 function Menu.SetState(state)
     state_ = state
+    Menu.RefreshSafeArea()
     if selectPanel_ then selectPanel_:SetVisible(state == 0) end
     if overPanel_ then overPanel_:SetVisible(state == 3) end
     if state ~= 1 and state ~= 2 then
@@ -542,9 +568,23 @@ function Menu.SetState(state)
     end
 end
 
+--- 供验证脚本读取安全区布局（暂停按钮/结算按钮当前样式值）
+---@return table
+function Menu.GetSafeAreaLayout()
+    return {
+        applied = safeAreaApplied_,
+        pauseTop = pauseButton_ and pauseButton_.props and pauseButton_.props.top or nil,
+        pauseRight = pauseButton_ and pauseButton_.props and pauseButton_.props.right or nil,
+        overBottom = overPanel_ and overPanel_.props and overPanel_.props.bottom or nil,
+        pauseVisible = pauseButton_ ~= nil and pauseButton_.props ~= nil
+            and pauseButton_.props.visible ~= false,
+    }
+end
+
 ---@param paused boolean
 function Menu.SetPaused(paused)
     paused_ = paused == true and (state_ == 1 or state_ == 2)
+    Menu.RefreshSafeArea()
     if pausePanel_ then pausePanel_:SetVisible(paused_) end
     if pauseButton_ then
         pauseButton_:SetVisible((state_ == 1 or state_ == 2) and not paused_)

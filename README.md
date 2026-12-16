@@ -60,6 +60,8 @@ taptap-maker preview validate --target-dir "D:/Unity Project/SnowHatMaker" \
 | `validate_net.lua` | 测试服远端构建联机链路（需先 `taptap-maker build`） |
 | `validate_net_mismatch.lua` | 联机协议不一致兜底（需先 `taptap-maker build`） |
 | `validate_leak.lua` | 连续 3 局自然对局（18500 帧）实体/节点/事件队列/内存稳定性 |
+| `validate_movement.lua` | 跳跃/可变跳高/二段跳/跳板/平台 6 项物理断言 |
+| `validate_safearea.lua` | 安全区读取/异常钳制/Menu 按钮让位/HUD 实际应用（模拟刘海屏注入，9 项） |
 
 构建：`taptap-maker build --target-dir "D:/Unity Project/SnowHatMaker" --json`（会自动提交并同步到 `origin`，不会推送 `github`）。
 

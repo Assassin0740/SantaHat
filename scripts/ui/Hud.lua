@@ -5,6 +5,7 @@
 
 local Settings = require("config.Settings")
 local Util = require("core.Util")
+local SafeArea = require("core.SafeArea")
 local Entities = require("game.Entities")
 
 local Hud = {}
@@ -22,6 +23,7 @@ Hud.pulse = 0
 Hud.difficulty = Settings.Difficulty.Normal
 Hud.record = nil       -- 本局结算后由宿主写入的生涯快照
 Hud.notice = nil       -- 持续提示（如联机断开等待重连）
+Hud.insets = { left = 0, top = 0, right = 0, bottom = 0 }  -- 当前帧安全区（物理像素）
 
 -- ----------------------------------------------------------------------------
 -- 初始化
@@ -240,6 +242,7 @@ end
 ---@param h integer
 function Hud.Draw(ctx, w, h)
     local st = ReadState()
+    Hud.insets = SafeArea.Physical(w, h)
 
     Hud.DrawTopBar(ctx, w, st)
 
@@ -276,8 +279,10 @@ function Hud.DrawIntroHint(ctx, w, h, elapsed)
     nvgFontSize(ctx, fs)
     nvgTextAlign(ctx, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE)
     local bounds = nvgTextBounds(ctx, 0, 0, text, nil) or (#text * fs)
-    local pw, ph = bounds + 36, 34
-    local cx, cy = w * 0.5, 92
+    local pw, ph = math.min(bounds + 36, w - 24), 34
+    local ins = Hud.insets or { left = 0, top = 0, right = 0, bottom = 0 }
+    local cx = ins.left + (w - ins.left - ins.right) * 0.5
+    local cy = ins.top + 92
     nvgBeginPath(ctx)
     nvgRoundedRect(ctx, cx - pw * 0.5, cy - ph * 0.5, pw, ph, ph * 0.5)
     nvgFillColor(ctx, nvgRGBA(8, 16, 32, math.floor(170 * alpha)))
@@ -300,8 +305,10 @@ function Hud.DrawNotice(ctx, w, h)
     nvgFontSize(ctx, fs)
     nvgTextAlign(ctx, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE)
     local bounds = nvgTextBounds(ctx, 0, 0, text, nil) or (#text * fs)
-    local pw, ph = bounds + 40, 36
-    local cx, cy = w * 0.5, h - 110
+    local pw, ph = math.min(bounds + 40, w - 24), 36
+    local ins = Hud.insets or { left = 0, top = 0, right = 0, bottom = 0 }
+    local cx = ins.left + (w - ins.left - ins.right) * 0.5
+    local cy = h - ins.bottom - 110
     nvgBeginPath(ctx)
     nvgRoundedRect(ctx, cx - pw * 0.5, cy - ph * 0.5, pw, ph, 10)
     nvgFillColor(ctx, nvgRGBA(60, 18, 22, 225))
@@ -317,7 +324,10 @@ end
 ---@param w integer
 ---@param st table
 function Hud.DrawTopBar(ctx, w, st)
-    local barH = 60
+    local ins = Hud.insets or { left = 0, top = 0, right = 0, bottom = 0 }
+    local contentH = 60
+    local barH = contentH + ins.top
+    local contentY = ins.top + contentH * 0.5
     -- 顶栏底：上深下浅的渐变 + 底部一条冷色细亮线
     nvgBeginPath(ctx)
     nvgRect(ctx, 0, 0, w, barH)
@@ -330,7 +340,7 @@ function Hud.DrawTopBar(ctx, w, st)
     nvgFillColor(ctx, nvgRGBA(150, 200, 255, 46))
     nvgFill(ctx)
 
-    local cx = w * 0.5
+    local cx = ins.left + (w - ins.left - ins.right) * 0.5
     local bc = Settings.CampColor[1]
     local rc = Settings.CampColor[2]
 
@@ -341,7 +351,7 @@ function Hud.DrawTopBar(ctx, w, st)
         nvgFontFace(ctx, "sans")
         nvgTextAlign(ctx, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE)
         nvgFillColor(ctx, nvgRGBA(150, 178, 215, 205))
-        nvgText(ctx, 18, barH * 0.5, "AI 难度：" .. d.name, nil)
+        nvgText(ctx, ins.left + 18, contentY, "AI 难度：" .. d.name, nil)
     end
     local br, bg, bb = math.floor(bc[1] * 255), math.floor(bc[2] * 255), math.floor(bc[3] * 255)
     local rr, rg, rb = math.floor(rc[1] * 255), math.floor(rc[2] * 255), math.floor(rc[3] * 255)
@@ -351,7 +361,7 @@ function Hud.DrawTopBar(ctx, w, st)
 
     -- 双方比分胶囊
     local chipW, chipH = 78, 40
-    local chipY = (barH - chipH) * 0.5
+    local chipY = ins.top + (contentH - chipH) * 0.5
     local leftX = cx - 74 - chipW
     local rightX = cx + 74
 
@@ -376,9 +386,9 @@ function Hud.DrawTopBar(ctx, w, st)
     nvgFontFace(ctx, "sans")
     nvgTextAlign(ctx, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE)
     nvgFillColor(ctx, nvgRGBA(br, bg, bb, 255))
-    nvgText(ctx, leftX + chipW * 0.5, barH * 0.5 - 1, tostring(math.floor(st.blue + 0.5)), nil)
+    nvgText(ctx, leftX + chipW * 0.5, contentY - 1, tostring(math.floor(st.blue + 0.5)), nil)
     nvgFillColor(ctx, nvgRGBA(rr, rg, rb, 255))
-    nvgText(ctx, rightX + chipW * 0.5, barH * 0.5 - 1, tostring(math.floor(st.red + 0.5)), nil)
+    nvgText(ctx, rightX + chipW * 0.5, contentY - 1, tostring(math.floor(st.red + 0.5)), nil)
 
     -- 计时胶囊
     local secs = math.ceil(st.timeLeft)
@@ -401,10 +411,10 @@ function Hud.DrawTopBar(ctx, w, st)
     nvgTextAlign(ctx, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE)
     if urgent then
         local u = 0.5 + 0.5 * math.sin(Hud.time * 9)
-        HudGlow(ctx, cx, barH * 0.5, timerW * 0.62, 255, 90, 90, math.floor(36 + 52 * u))
+        HudGlow(ctx, cx, contentY, timerW * 0.62, 255, 90, 90, math.floor(36 + 52 * u))
     end
     nvgFillColor(ctx, urgent and nvgRGBA(255, 120, 120, 255) or nvgRGBA(255, 255, 255, 255))
-    nvgText(ctx, cx, barH * 0.5 - 1, text, nil)
+    nvgText(ctx, cx, contentY - 1, text, nil)
 end
 
 ---@param ctx NVGContextWrapper
@@ -415,8 +425,9 @@ function Hud.DrawCountdown(ctx, w, h, countdown)
     local n = math.ceil(countdown)
     if n <= 0 then return end
     local frac = countdown - math.floor(countdown)
-
-    local cx, cy = w * 0.5, h * 0.42
+    local ins = Hud.insets or { left = 0, top = 0, right = 0, bottom = 0 }
+    local cx = ins.left + (w - ins.left - ins.right) * 0.5
+    local cy = ins.top + (h - ins.top - ins.bottom) * 0.42
     nvgFontSize(ctx, 96 + (1 - frac) * 20)
     nvgFontFace(ctx, "sans")
     nvgTextAlign(ctx, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE)
@@ -447,8 +458,11 @@ function Hud.DrawBanner(ctx, w, h)
     nvgTextAlign(ctx, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE)
     local adv = nvgTextBounds(ctx, 0, 0, b.text, nil)
     local tw = adv or (#b.text * fs)
-    local pw, ph = tw + 96, fs + 36
-    local px, py = w * 0.5 - pw * 0.5, h * 0.3 - ph * 0.5
+    local pw, ph = math.min(tw + 96, w - 24), fs + 36
+    local ins = Hud.insets or { left = 0, top = 0, right = 0, bottom = 0 }
+    local cx = ins.left + (w - ins.left - ins.right) * 0.5
+    local cy = ins.top + (h - ins.top - ins.bottom) * 0.3
+    local px, py = cx - pw * 0.5, cy - ph * 0.5
     nvgBeginPath(ctx)
     nvgRoundedRect(ctx, px, py, pw, ph, ph * 0.5)
     nvgFillColor(ctx, nvgRGBA(8, 16, 32, math.floor(alpha * 0.55)))
@@ -457,9 +471,9 @@ function Hud.DrawBanner(ctx, w, h)
     nvgStrokeColor(ctx, nvgRGBA(b.color[1], b.color[2], b.color[3], math.floor(alpha * 0.5)))
     nvgStroke(ctx)
     nvgFillColor(ctx, nvgRGBA(0, 0, 0, math.floor(alpha * 0.55)))
-    nvgText(ctx, w * 0.5 + 3, h * 0.3 + 3, b.text, nil)
+    nvgText(ctx, cx + 3, cy + 3, b.text, nil)
     nvgFillColor(ctx, nvgRGBA(b.color[1], b.color[2], b.color[3], alpha))
-    nvgText(ctx, w * 0.5, h * 0.3, b.text, nil)
+    nvgText(ctx, cx, cy, b.text, nil)
 end
 
 ---@param ctx NVGContextWrapper
@@ -475,13 +489,18 @@ function Hud.DrawGameOver(ctx, w, h, st)
     nvgFontFace(ctx, "sans")
     nvgTextAlign(ctx, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE)
 
+    local ins = Hud.insets or { left = 0, top = 0, right = 0, bottom = 0 }
+    local ux = ins.left + (w - ins.left - ins.right) * 0.5
+    local uy = ins.top
+    local uh = h - ins.top - ins.bottom
+
     nvgFontSize(ctx, 48)
     nvgFillColor(ctx, nvgRGBA(255, 230, 120, 255))
-    nvgText(ctx, w * 0.5, h * 0.2, st.winnerText or "", nil)
+    nvgText(ctx, ux, uy + uh * 0.2, st.winnerText or "", nil)
 
     nvgFontSize(ctx, 26)
     nvgFillColor(ctx, nvgRGBA(255, 255, 255, 230))
-    nvgText(ctx, w * 0.5, h * 0.29,
+    nvgText(ctx, ux, uy + uh * 0.29,
         string.format("%d  :  %d", math.floor(st.blue + 0.5), math.floor(st.red + 0.5)), nil)
 
     -- 单机：直接告诉玩家自己所在队伍的胜负，减少「我赢了吗」的歧义
@@ -499,14 +518,14 @@ function Hud.DrawGameOver(ctx, w, h, st)
         nvgFontSize(ctx, 22)
         nvgFillColor(ctx, won and nvgRGBA(255, 230, 120, 255)
             or nvgRGBA(185, 202, 232, 235))
-        nvgText(ctx, w * 0.5, h * 0.335,
+        nvgText(ctx, ux, uy + uh * 0.335,
             won and "你所在的队伍获胜！" or "惜败，再来一局！", nil)
     end
 
     if reasonText then
         nvgFontSize(ctx, 15)
         nvgFillColor(ctx, nvgRGBA(160, 185, 220, 230))
-        nvgText(ctx, w * 0.5, h * 0.372, reasonText, nil)
+        nvgText(ctx, ux, uy + uh * 0.372, reasonText, nil)
     end
 
     -- 本地玩家个人战绩（结算面板一眼看到自己的贡献）
@@ -519,13 +538,13 @@ function Hud.DrawGameOver(ctx, w, h, st)
         if mine then
             nvgFontSize(ctx, 16)
             nvgFillColor(ctx, nvgRGBA(235, 240, 250, 235))
-            nvgText(ctx, w * 0.5, h * 0.408, string.format(
+            nvgText(ctx, ux, uy + uh * 0.408, string.format(
                 "我的战绩：抢帽 %d · 入库 %d · 命中 %d · 被砸 %d",
                 mine.stolen or 0, mine.deposited or 0, mine.hits or 0, mine.hitTaken or 0), nil)
         end
     end
 
-    local tableTop = h * 0.445
+    local tableTop = uy + uh * 0.445
     Hud.DrawLeaderboard(ctx, w, h, st.rows or {}, tableTop)
 
     -- 轻量生涯留存（胜/负、连胜、单局最高入库）
@@ -537,7 +556,7 @@ function Hud.DrawGameOver(ctx, w, h, st)
         if rec.newBestStreak then badge = "  新连胜纪录！" elseif rec.newBestDeposited then badge = "  入库新纪录！" end
         nvgFontSize(ctx, 14)
         nvgFillColor(ctx, nvgRGBA(180, 200, 230, 230))
-        nvgText(ctx, w * 0.5, tableTop + 50 + 6 * 30 + 6, txt .. badge, nil)
+        nvgText(ctx, ux, tableTop + 50 + 6 * 30 + 6, txt .. badge, nil)
     end
 end
 
@@ -551,9 +570,10 @@ function Hud.DrawLeaderboard(ctx, w, h, rows, top)
     if #rows == 0 then return end
     SortRows(rows)
 
-    local tableW = math.min(560, w - 40)
-    local x0 = w * 0.5 - tableW * 0.5
-    top = top or (h * 0.37)
+    local ins = Hud.insets or { left = 0, top = 0, right = 0, bottom = 0 }
+    local tableW = math.min(560, w - ins.left - ins.right - 40)
+    local x0 = ins.left + (w - ins.left - ins.right) * 0.5 - tableW * 0.5
+    top = top or (ins.top + (h - ins.top - ins.bottom) * 0.37)
     local rowH = 30
 
     -- 列位置：名字 / 抢帽 / 入库 / 命中 / 被砸
