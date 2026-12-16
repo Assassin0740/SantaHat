@@ -865,12 +865,14 @@ function View.DrawBases(ents)
         SpriteCache.Draw(path, sx, sy, View.ppu)
 
         -- 冰屋门洞暖光：像屋里生了火，轻微呼吸闪烁（蓝方门朝右，红方门朝左）
+        -- 60x31 基地贴图按 4 倍像素绘制，门洞中心在贴图中心偏内 4 源像素、偏下 9.5 源像素：
+        -- 世界偏移 x = ±4*4/45 ≈ ±0.36，y = -9.5*4/45 ≈ -0.84（原 0.78/0.30 会偏到门框外沿）。
         local dir = b.camp == Settings.Camp.Blue and 1 or -1
-        local doorX = View.ToScreenX(b.data.x + dir * 0.78)
-        local doorY = View.ToScreenY(b.data.y - 0.30)
+        local doorX = View.ToScreenX(b.data.x + dir * 0.36)
+        local doorY = View.ToScreenY(b.data.y - 0.84)
         local flick = 0.82 + 0.18 * math.sin(View.time * 5.3 + b.camp * 1.7)
-        Glow(ctx, doorX, doorY, 0.95 * View.ppu, 255, 176, 84, math.floor(92 * flick))
-        Glow(ctx, doorX, doorY, 0.42 * View.ppu, 255, 224, 150, math.floor(128 * flick))
+        Glow(ctx, doorX, doorY, 0.72 * View.ppu, 255, 176, 84, math.floor(105 * flick))
+        Glow(ctx, doorX, doorY, 0.38 * View.ppu, 255, 224, 150, math.floor(140 * flick))
         -- 门前雪地上的光斑
         SoftEllipse(ctx, doorX + dir * 0.55 * View.ppu,
             View.ToScreenY(World.GroundTop() + 0.04),

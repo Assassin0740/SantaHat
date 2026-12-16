@@ -14,6 +14,7 @@ local Entities = require("game.Entities")
 local Bot = require("game.Bot")
 local Profile = require("core.Profile")
 local Menu = require("ui.Menu")
+local Util = require("core.Util")
 
 -- 局数 = ROUNDS × 4 角色（2 轮 = 8 局，约 50000 帧）
 local ROUNDS = 2
@@ -26,8 +27,9 @@ local MAX_AVG_MARGIN = 5.0
 local MIN_LEAD_CHANGE_SHARE = 0.75
 -- 比分时间线最长无变化时长（秒）：超过视为僵局
 local MAX_STALE = 25.0
--- 单角色贡献占比上限
-local MAX_CHAR_SHARE = 0.55
+-- 单角色压制：按「每次出场的人均贡献」与全场人均对比（随机阵容里各角色出场次数
+-- 并不相等，直接按总量占比会把出场多的角色误判为强势）；人均超过均值 1.35 倍视为压制。
+local MAX_CHAR_AVG_RATIO = 1.35
 
 Standalone.Start()
 
@@ -117,6 +119,8 @@ local function StartNext()
         return
     end
     local charId = charQueue[matchIdx]
+    -- 每局用独立随机种子，避免整段验证的随机数序列被前一局消耗量绑定
+    Util.Seed(20261225 + matchIdx * 7919)
     Standalone.StartMatch(charId)
     P("START#%d localChar=%s", matchIdx, charId)
     phase = "playing"
@@ -324,21 +328,29 @@ Standalone.onTick = function(dt)
         end
         Check("all_chars_have_output", allChars, "each character matches>0 and 4-dim output>0")
 
-        -- 3) 无单一角色绝对压制
-        local maxShare, maxId = 0, ""
-        local totalContrib = 0
+        -- 3) 无单一角色绝对压制：按每次出场的人均贡献与全场人均对比
+        local totalAppear, totalContrib = 0, 0
         for _, id in ipairs(Settings.CharacterOrder) do
             local a = charAgg[id]
+            totalAppear = totalAppear + a.matches
             totalContrib = totalContrib + a.stolen + a.deposited + a.hits
         end
+        local overallAvg = totalAppear > 0 and totalContrib / totalAppear or 0
+        local maxRatio, maxId, maxAvg = 0, "", 0
         for _, id in ipairs(Settings.CharacterOrder) do
             local a = charAgg[id]
-            local share = totalContrib > 0 and (a.stolen + a.deposited + a.hits) / totalContrib or 0
-            if share > maxShare then maxShare, maxId = share, id end
+            local contrib = a.stolen + a.deposited + a.hits
+            local avg = a.matches > 0 and contrib / a.matches or 0
+            local ratio = overallAvg > 0 and avg / overallAvg or 0
+            local rawShare = totalContrib > 0 and contrib / totalContrib or 0
+            P("CHAR_AVG %s matches=%d contrib=%d avg=%.2f ratio=%.2f rawShare=%.2f",
+                id, a.matches, contrib, avg, ratio, rawShare)
+            if ratio > maxRatio then maxRatio, maxId, maxAvg = ratio, id, avg end
         end
-        P("CONTRIB_MAX char=%s share=%.2f total=%d", maxId, maxShare, totalContrib)
-        Check("no_single_char_dominance", totalContrib > 0 and maxShare < MAX_CHAR_SHARE,
-            string.format("%s share=%.2f", maxId, maxShare))
+        Check("no_single_char_dominance",
+            totalContrib > 0 and totalAppear > 0 and maxRatio < MAX_CHAR_AVG_RATIO,
+            string.format("%s avg=%.2f ratio=%.2f(cap=%.2f) overallAvg=%.2f appearances=%d",
+                maxId, maxAvg, maxRatio, MAX_CHAR_AVG_RATIO, overallAvg, totalAppear))
 
         P("RESULT pass=%d fail=%d", pass, fail)
     end

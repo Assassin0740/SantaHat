@@ -53,7 +53,7 @@ function Bot.Create(p, opts)
         player = p,
         role = role,
         mode = "Defend",   -- 防守位：Defend（留守）/ Sortie（出击）；其他角色不使用
-        sortieLow = false, -- Sortie 是否因基地被搬空而发起的反击（回防阈值不同）
+        sortieLow = false, -- Sortie 是否因落后/基地被搬空而发起的反击（回防阈值不同）
         state = "Steal",
         targetX = 0,
         targetY = 0,
@@ -241,20 +241,25 @@ local function ChooseTarget(sim, bot)
 
         -- 防守 / 出击滞回：
         --   正常：己方囤够 8 顶出门压制，被打回 4 顶以下立刻回防；
-        --   崩盘反击：己方被打到 4 顶以下、对面又囤了 8 顶以上时留守已无意义，
-        --   防守位一起出击去抢对面帽堆（抢走即扣对面分），避免落后方被永久钉死在门岗；
-        --   反击出击后基地恢复到 6 顶就回防，滞回 6↔4 不反复横跳。
+        --   领先保护：领先 ≥2 分时基地未到 12 顶前留守，避免领先方 3 人压制把分差滚大；
+        --   落后反击：己方落后 ≥2 分、对面囤了 8 顶以上且基地还有 3 顶以上时，
+        --   防守位一起出击去抢对面帽堆（抢走即扣对面分）追分；
+        --   反击后基地恢复到 6 顶回防；己方 ≤2 顶时立刻回防，避免被清空。
+        local myScore = p.camp == Settings.Camp.Blue and sim.blueScore or sim.redScore
+        local oppScore = p.camp == Settings.Camp.Blue and sim.redScore or sim.blueScore
+        local deficit = (oppScore or 0) - (myScore or 0)
+        local leaveNeed = (deficit <= -2) and (DEFEND_LEAVE_HATS + 4) or DEFEND_LEAVE_HATS
         if bot.mode == "Defend" then
-            if mine >= DEFEND_LEAVE_HATS then
+            if mine >= leaveNeed then
                 bot.mode = "Sortie"
                 bot.sortieLow = false
-            elseif mine <= DEFEND_RETURN_HATS
-                and CountBaseHats(enemyCamp) >= DEFEND_LEAVE_HATS then
+            elseif CountBaseHats(enemyCamp) >= DEFEND_LEAVE_HATS
+                and (mine <= DEFEND_RETURN_HATS or (deficit >= 2 and mine >= 3)) then
                 bot.mode = "Sortie"
                 bot.sortieLow = true
             end
         elseif bot.sortieLow then
-            if mine >= DEFEND_LEAVE_HATS - 2 then
+            if mine >= DEFEND_LEAVE_HATS - 2 or mine <= 2 then
                 bot.mode = "Defend"
                 bot.sortieLow = false
             end
