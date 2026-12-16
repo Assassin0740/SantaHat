@@ -1,5 +1,28 @@
 # 变更记录（CHANGELOG）
 
+## 2026-12-16（模式选择 / 匹配队列 / 金币与皮肤商店）
+
+### 新增
+- 选角页**模式选择**（人机对战 / 联机匹配）：人机对战为单机 3v3（本地玩家 + 5 AI）；联机模式隐藏单机难度按钮并显示说明，点击开始进入在线匹配队列；单机入口点「联机匹配」只弹模式说明不联网。**不提供局域网直连**（平台仅支持在线联机）。
+- 服务端**匹配队列**（协议 v3，`Shared.CANCEL_MATCH` / `Matchmaking` 广播）：入队后每 0.5 秒向每个在线客户端推送状态（已等待秒数、当前真人数量、超时上限、是否本人入队）；满 6 人或所有在线真人已入队立即开局；**等待满 30 秒（真实时间）由 AI 补满 6 席自动开局**；重复请求（换角色）只更新角色不重置计时；支持取消匹配；停止在线时清理队列。
+- 选角页**匹配中面板**：显示等待秒数/当前真人数量与「取消匹配」；超时自动开局后关闭面板并进入对局。
+- **金币奖励**：每局结算按 参与 10 + 获胜 20 + 每顶入库 3 + 每顶抢帽 1 + 每次命中 1 发放（单局上限 120），写入本地 `Profile` 存档；选角页显示当前金币，结算面板新增一行「本局金币 +N（当前共 M 金币）」，联机结算同样记录金币。
+- **皮肤商店**：新增 4 款换色图集（`Lazi_Ice` 冰霜辣椒 60、`Taozi_Mint` 薄荷桃子 60、`Leizi_Thunder` 紫电雷子 80、`Qiezi_Flame` 赤焰茄子 80），选角页「皮肤商店」面板可用金币购买/装备；只改本地玩家贴图，不改数值、不同步网络；`SpriteCache` 预热皮肤图集，`View` 本地玩家按装备皮肤绘制。
+- 联机结算改进：`Hud.SetViewer`/`ParseStats` 公开，结算面板按查看者显示个人胜负与战绩；联机对局隐藏暂停按钮；「再来一局」带原角色自动重新进入匹配队列。
+- 新增验证脚本：`validate_economy.lua`、`validate_matchmaking.lua`、`validate_ui_modes.lua`、`validate_mode_shot.lua`、`validate_skin_shot.lua`、`validate_result_shot.lua`、`validate_net_match.lua`。
+
+### 改进
+- `Matchmaking:Update` 满员判定改为 `n >= maxHumans` 或 `onlineHumans >= 2 and n >= onlineHumans`；新增 `IsRequested(playerId)`；`GetWaitLeft` 下限 0。
+- `Menu.SkinAction` 仅在实际购买或装备成功时返回 true；商店按钮文案/价格集中到 `Text.lua`；商店关闭按钮居中。
+- 联机脚本 `validate_net.lua`/`validate_net_jitter.lua`/`validate_net_lifecycle.lua`/`validate_net_mismatch.lua` 改为立即开局（跳过 30 秒队列），队列流程由 `validate_net_match.lua` 单独覆盖。
+- `Client.matchStatus.me` 改为数字 1/0；联机断线超时清理队列与待重排标记；`MatchReset` 后若待重排自动带原角色重排。
+
+### 验证（实测）
+- 单机：`validate_economy.lua` 29/29、`validate_matchmaking.lua` 25/25、`validate_ui_modes.lua` 31/31（0 Layout Warning）、`validate_result_shot.lua` 4/4、`validate_result.lua` 3/3、`validate_pause.lua` 24/24、`validate_help.lua` 0 FAIL、`validate_difficulty.lua` 8/8、`validate_dpr_menu.lua` 4/4、`validate_menu.lua` PASS、`validate_mode_shot.lua`、`validate_skin_shot.lua`、`validate_dpr.lua` 18/18、`validate_safearea.lua` 9/9、`validate_input.lua` 14/14 断言 PASS、`validate_lifecycle.lua` 18/18，均 0 lua/resource/engine errors，截图已目视核对。
+- 联机（提交 `e1f7edc` 重新 `taptap-maker build` 52s 后）：`validate_net_match.lua` 13/13 PASS（`waitLeft` 30.00→28.45→26.39、30 秒整 `match_start`、`state=2`、队列清空）；`validate_net.lua` PASS；`validate_net_jitter.lua` 6/6；`validate_net_lifecycle.lua` 6/6；`validate_net_mismatch.lua` 3/3。
+- 回归：`validate_solo.lua` 6800 帧 PASS（红方 10:9 完赛、重开第二局、0 错误）。
+- **测试时钟注意**：桌面 preview 运行时以固定 1/60 游戏步长高速推进帧（约 190fps），`onTick` 累积 dt 比真实时间快约 3 倍；远端服务端按真实帧时间计时，因此匹配 30 秒超时验证必须用 `os.time` 墙钟判定并给足帧数（如 `--validate-frames 11000`）。
+
 ## 2026-12-16
 
 ### 新增

@@ -55,13 +55,14 @@
 - [x] 键盘/鼠标与触控虚拟控件均实测可用；不再只有 Bot 代打验证。（键鼠结构输入经 `validate_input.lua` 14/14 通过 `Input.override` → `Input.Read` → `localPlayer.input` → `Sim` 注入；触控虚拟控件经 `validate_touch.lua` 33/33 直接调用 `VirtualControls` 的 `handleTouchBegin/Move/End` 驱动同一链路：摇杆拖动/反向/松手刹车、跳按钮起跳落地、雪球蓄力、瞄准轮拖拽、三指同按、松手投掷 throwDelta=1 vx=14.98、错误 touchId 与屏幕外触摸被拒绝；截图帧 2000 核对无教学遮挡且摇杆/高亮雪球/跳/瞄准轮可见；测试载体为桌面 preview 运行时，按用户 2026-12-16 决定不做实体机测试）
 
 ### E. 结算、重开与轻量留存
-- [x] 结算展示：胜负原因、双方比分、个人战绩、MVP、本地玩家所在队伍胜负结论。（`Hud.DrawGameOver` 已补获胜原因/我的战绩/生涯记录，`validate_result.lua` 截图核对 PASS）
-- [x] 再来一局 / 换角色 / 回主页路径清晰；重置比分、帽子、雪球、冷却、输入、AI 状态完整。（结算面板「再来一局/换角色/R」，`validate_pause.lua` `restart_reset`/`back_clear_hats` PASS）
-- [x] 至少一项轻量留存：本地最佳战绩/连胜或系列赛记录/角色使用统计（不引入影响平衡的付费机制）。（`Profile.lua` 保存胜/负/连胜/最佳连胜/单局最高入库/角色使用次数，`validate_pause.lua` 写盘重读 PASS）
+- [x] 结算展示：胜负原因、双方比分、个人战绩、MVP、本地玩家所在队伍胜负结论、本局金币与当前金币总数。（`Hud.DrawGameOver` 已补获胜原因/我的战绩/生涯记录/金币行，`Hud.SetViewer` 支持联机按查看者显示个人胜负与战绩；`validate_result.lua` 3/3、`validate_result_shot.lua` 4/4 截图核对 PASS）
+- [x] 再来一局 / 换角色 / 回主页路径清晰；重置比分、帽子、雪球、冷却、输入、AI 状态完整。（结算面板「再来一局/换角色/R」，`validate_pause.lua` `restart_reset`/`back_clear_hats` PASS；联机「再来一局」自动带原角色重新入队）
+- [x] 至少一项轻量留存：本地最佳战绩/连胜或系列赛记录/角色使用统计（不引入影响平衡的付费机制）。（`Profile.lua` 保存胜/负/连胜/最佳连胜/单局最高入库/角色使用次数/金币/已购与已装备皮肤，`validate_pause.lua` 写盘重读 PASS、`validate_economy.lua` 29/29 PASS；金币仅购换色皮肤，不改数值）
 - [x] 连续游玩 3 局以上无内存/实体/事件泄漏（实体计数与节点数量稳定）。（`validate_leak.lua` 3 局 18500 帧 10/10 PASS：12+中立刷新上限 23 且三局波动 ≤2、重开瞬间 0 球/12 帽、终局球 ≤4、去掉帽/球后的静态节点 19/19/19，内存 6094→6096→6142KB）
 
 ### F. 联机完整链路（上线必需）
 - [x] 3v3 多真人 + 空位 AI 补齐；开局、输入上报、状态同步、事件广播、比分、结算一致。（`validate_net.lua` 在远端构建测试服实测 1 真人 + 空位 AI 补齐 6 席，`validate` PASS；多真人同场未实测）
+- [x] 匹配队列与超时 AI 补位：入队等待 30 秒、满员立即开局、取消匹配、重复请求不重置、超时由 AI 补满 6 席自动开局。（`validate_matchmaking.lua` 25/25；远端 `validate_net_match.lua` 13/13 PASS，见第 5 节；局域网联机不提供，已如实说明）
 - [x] 掉线玩家由 AI 接管；重连/超时/服务器关闭有明确提示与返回路径。（服务器 `onDisposePlayer` 转 AI 并广播 `PlayerOffline/PlayerLeft`；客户端断线提示等待重连、8 秒超时弹出退出面板，`PlayerOnline` 提示重连）
 - [x] 客户端与服务端版本/协议不一致有兜底；网络抖动不导致相机失控、角色瞬移或 HUD 假数据。（`validate_net_mismatch.lua` 3/3 PASS，实测收到 `VersionMismatch` 并弹出退出面板；新增 `validate_net_jitter.lua` 6/6 PASS：引擎内建 200ms 延迟 + 5% 丢包下倒计时→对局、无离线误报/相机异常，`.tmp/val_net_jitter.json`）
 - [x] 联机路径默认普通难度，不被单机难度/设置影响。（Client 不调用 `Bot.SetDifficulty`/`Hud.SetDifficulty`，Bot 默认加载 `Settings.Difficulty.Normal`）
@@ -137,6 +138,16 @@ taptap-maker preview validate --target-dir "D:/Unity Project/SnowHatMaker" --net
 ## 5. 已知问题与待办清单（随进度更新）
 
 > 2026-12-16 更新：环境 CLI/shell 已恢复；本轮新增暂停/设置持久化、首局玩法说明、结算详情、生涯留存、联机协议不一致兜底，并全部实测。后续修复 AI 倒走朝向、出生点镜像与防守位崩盘反击，平衡 8 局 11/11 PASS，构建 `f7723ee` 后联机回归 PASS。
+>
+> 2026-12-16 第二轮（模式 / 匹配 / 经济）：按玩家闭环补齐模式选择、服务端匹配队列与 30 秒超时 AI 补位、金币奖励、皮肤商店、联机结算与再来一局自动重排，提交 `f72e11c`、`e1f7edc` 并 `taptap-maker build` 同步 `origin`（`github` 未推送）。**局域网联机不提供**：平台仅支持在线匹配，UI 与文档如实说明，单机入口点「联机匹配」仅弹模式说明不联网。全部验证 0 lua/resource/engine errors。
+
+- [x] 模式选择（选角页）：`Menu` 新增「人机对战 / 联机匹配」模式行；人机对战=单机 3v3（本地玩家 + 5 AI）；联机模式隐藏难度按钮并显示说明，点开始进入匹配队列；`Standalone.SetMode/GetMode` + `onModeChange`；单机入口点「联机匹配」仅弹 `Menu.ShowModeHelp()` 不联网。`validate_ui_modes.lua` 31/31 PASS（0 Layout Warning）、`validate_mode_shot.lua` 截图核对（`mode=online difficultyVisible=false hintVisible=true`）、`validate_menu.lua` / `validate_dpr_menu.lua` 4/4 回归 PASS。
+- [x] 服务端匹配队列与 30 秒超时 AI 补位（协议 v3）：`Matchmaking.lua` 纯逻辑（默认 30s、重复请求不重置、满 6 或在线真人全入队 `full`、超时 `timeout`、取消关闭）；`Server.lua` 每帧推进队列并每 0.5 秒按客户端推送 `Matchmaking`（含 `Me/WaitLeft/Requested/Humans/Timeout`），`StartMatchFromQueue` 超时由 AI 补满 6 席自动开局，`HandleCancelMatch` 取消，`onDisposePlayer` 清理。验证：`validate_matchmaking.lua` 25/25 PASS；远端构建 `validate_net_match.lua` 13/13 PASS（`waitLeft` 30.00→28.45→26.39（2s 墙钟）、重复请求不重置、取消 `requested=0 state=idle`、重新入队 30 秒整 `[EVENT] match_start mode=client`、3 秒后 `state=2`、`offline=false`、队列清空；截图核对“等待 4 / 30 秒 · 当前真人 1 人”两按钮与提示完整）。注意 preview 运行时 `onTick` 累积 dt 约快 3 倍，等待超时必须用 `os.time` 墙钟判定（`--validate-frames 11000`）。
+- [x] 金币奖励与本地经济：`Profile.lua` `CalcReward`（参与 10 + 胜 20 + 入库×3 + 抢帽×1 + 命中×1，上限 120）`RecordMatch` 返回 `coins/coinsEarned`，`GetCoins/AddCoins` 持久化到本机 `snowhat_profile.json`；选角页显示金币，结算面板新增「本局金币 +N（当前共 M 金币）」不遮挡底部按钮；联机结算同样记录金币。`validate_economy.lua` 29/29 PASS、`validate_result_shot.lua` 4/4 PASS（截图目视完整）、`validate_result.lua` 3/3 PASS。
+- [x] 皮肤商店与换肤：`Settings.Skins` 4 角色各 1 免费经典 + 1 换色（冰霜辣椒 60 / 薄荷桃子 60 / 紫电雷子 80 / 赤焰茄子 80 金币），4 张 1472x32 46 帧换色图集 + `.meta`；`SpriteCache` 预热、`View` 本地玩家按装备皮肤绘制、其他玩家仍经典；`Menu` 皮肤商店面板（购买/装备/金币/关闭）按钮与文案集中 `Text.lua`；只改外观不改数值、不同步网络。`validate_economy.lua`、`validate_ui_modes.lua` 31/31（0 Layout Warning）、`validate_skin_shot.lua`（`equipped=lazi_ice atlasReady=true`，截图目视冰蓝辣椒清晰）均 PASS。
+- [x] 游戏循环完善：联机对局隐藏暂停按钮；联机结算显示查看者个人胜负/战绩（`Hud.SetViewer/ParseStats`），「再来一局」`Client.RequestRestart(true)` 带原角色自动重新入队、`MatchReset` 后自动重排；断线超时清理队列/待重排状态。回归：`validate_solo.lua` 6800 帧 PASS（红方 10:9、重开第二局）、`validate_pause.lua` 24/24、`validate_net.lua` PASS、`validate_net_jitter.lua` 6/6、`validate_net_lifecycle.lua` 6/6、`validate_net_mismatch.lua` 3/3，均 0 lua/resource/engine errors。
+- [x] 视觉与截图核对：选角页（1920x1080 与 905x509 紧凑）、联机模式选角、皮肤商店、匹配中面板、结算金币行、换肤对局截图均目视无溢出/遮挡，日志 0 Layout Warning（修复皮肤按钮列宽 126→136 与内边距 6→4 后消除 4 条列宽溢出警告；商店关闭按钮外包居中行修复拉伸）。
+- [ ] 局域网直连联机：不提供（平台仅支持在线匹配；LAN 需独立传输层与发现协议，超出当前平台能力，已在 UI「联机匹配」说明与文档如实告知）。
 
 - [x] 角色倒走根因与修复：角色贴图原生面朝左，`View.DrawPlayers` 原 `flipX = facing < 0` 镜像方向反了（facing=+1 右移时未翻转仍面朝左），蓄力光晕与 `ThrowPoint` 同用正向约定导致球从身后发出。已改为 `flipX = facing > 0`、`ThrowPoint = pos.x - Settings.ThrowPoint.x * facing`、蓝方开局 `facing=-1` 面向中场；`validate_facing.lua` 14/14 PASS（右移 facing=1/投掷点 +0.48、左移 -1/-0.48、AI 采样 226 右移 541 左移朝向矛盾 0、蓄力/松手雪球在前方 0.48 且 vx=13.84），截图 `.tmp/face_shot_610.png`、`.tmp/face_shot_730.png` 已目视核对。
 - [x] 平衡修复：`Settings.TeamSpawns[2]` 关于两基地中心镜像为 `{19.161,17.961,16.761, y=-1.65}`（原红方 1 号位领先 2.2 单位）；`Bot.lua` 防守位新增反击滞回 `sortieLow`（己方基地 ≤4 帽且敌方基地 ≥8 帽时出击抢帽，恢复 ≥6 帽回防）。
