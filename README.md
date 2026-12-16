@@ -64,6 +64,7 @@ taptap-maker preview validate --target-dir "D:/Unity Project/SnowHatMaker" \
 | `validate_net.lua` | 测试服远端构建联机链路（需先 `taptap-maker build`） |
 | `validate_net_mismatch.lua` | 联机协议不一致兜底（需先 `taptap-maker build`） |
 | `validate_net_lifecycle.lua` | 联机客户端切后台/回前台生命周期事件与继续运行（需先 `taptap-maker build`） |
+| `validate_net_jitter.lua` | 联机弱网模拟：引擎内建 200ms 延迟 + 5% 丢包下仍能开局、倒计时进入对局、无离线误报/相机异常（6 项，需先 `taptap-maker build`） |
 | `validate_leak.lua` | 连续 3 局自然对局（18500 帧）帽子有界/重开清零/终局球/静态节点/内存稳定（10 项） |
 | `validate_movement.lua` | 跳跃/可变跳高/二段跳/跳板/平台 6 项物理断言 |
 | `validate_safearea.lua` | 安全区读取/异常钳制/Menu 按钮让位/HUD 实际应用（模拟刘海屏注入，9 项） |
