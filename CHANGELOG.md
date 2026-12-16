@@ -81,4 +81,5 @@
 - 回归（本机桌面预览，均 `result: COMPLETED`、0 lua/resource/engine 错误）：`validate_safearea` 9/9、`validate_menu` PASS、`validate_input` 14/14、`validate_pause` 24/24、`validate_facing` 14/14、`validate_result` 3/3、`validate_pauseshot` 3/3、`validate_lowfps` 10/10、`validate_help` PASS、`validate_difficulty` 8/8、`validate_solo` 6800 帧 PASS、`validate_sudden` PASS、`validate_leak` 10/10（内存 6104→6114→6153KB）、`validate_perf` 8/8（平均 5.672ms、p95 10ms、p99 14ms、内存增长 178KB、节点 18→31）。
 
 ### 已知未完成
+- 回归与远端联机（2026-12-16 后续）：`validate_dpr.lua` 18/18、`validate_dpr_menu.lua` 4/4 通过后本地提交 `1252161`；回归 `validate_movement` 6/6、`validate_perf` 8/8（`result: COMPLETED`，平均 5.460ms、p50 5ms、p95 9ms、p99 11ms、内存增长 176KB、节点 18→31）；`taptap-maker build` 成功（47.6s，同步 `origin`），远端 `validate_net.lua` 1800 帧 `report.result: PASS`（0 lua/resource/engine errors，截图核对联机对局 6:6、1:28 HUD 与场景正常）、`validate_net_mismatch.lua` 3/3 PASS。
 - 真机手机触控/安全区、低端机性能与内存长时测量、多台真机联机掉线重连实测尚未执行；平衡 8 局结果已通过，仍可结合真实玩家数据继续微调。高 DPR/视口变化已用假 graphics 注入离线验证，真机 DPR/刘海/物理键鼠触控手感仍需实机确认。

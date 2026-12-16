@@ -65,7 +65,7 @@
 - [x] 掉线玩家由 AI 接管；重连/超时/服务器关闭有明确提示与返回路径。（服务器 `onDisposePlayer` 转 AI 并广播 `PlayerOffline/PlayerLeft`；客户端断线提示等待重连、8 秒超时弹出退出面板，`PlayerOnline` 提示重连）
 - [x] 客户端与服务端版本/协议不一致有兜底；网络抖动不导致相机失控、角色瞬移或 HUD 假数据。（`validate_net_mismatch.lua` 3/3 PASS，实测收到 `VersionMismatch` 并弹出退出面板；抖动仅依赖引擎同步，未做弱网注入）
 - [x] 联机路径默认普通难度，不被单机难度/设置影响。（Client 不调用 `Bot.SetDifficulty`/`Hud.SetDifficulty`，Bot 默认加载 `Settings.Difficulty.Normal`）
-- [x] 测试服完整对局验证通过，远端构建提交成功。（`taptap-maker build` 成功 40s；`validate_net.lua` PASS）
+- [x] 测试服完整对局验证通过，远端构建提交成功。（`taptap-maker build` 成功 40s；`validate_net.lua` PASS；高 DPR 改动后重建提交 `1252161`（47.6s）复跑 `validate_net.lua` 1800 帧 `result: COMPLETED` / `report.result: PASS`、0 lua/resource/engine errors，`[EVENT] match_start` 帧 575，截图 `.tmp/net_r2_shot_1500.png` 核对联机对局 6:6、1:28 HUD 与场景正常；`validate_net_mismatch.lua` 3/3 PASS）
 
 ### G. 反馈、像素风与适配性能
 - [x] 像素风统一：角色/帽子/基地/背景/地面/平台/色环按整数倍像素渲染；HUD/文字/标注全分辨率清晰。（本轮 `validate_solo` 截图核对像素块均匀、HUD 清晰）
@@ -106,19 +106,19 @@
 
 ```powershell
 # 1) 单机 3v3 完整 90 秒对局 + 重开第二局（含截图）
-taptap-maker preview validate --target-dir "D:/Unity Project/SnowHatMaker" --mode both --network --entry scripts/validate_solo.lua --screenshot-frame 1500 --validate-frames 6800 --validate-timeout 120 --validate-spike-threshold 500 --json > .tmp/val_solo.json
+taptap-maker preview validate --target-dir "D:/Unity Project/SnowHatMaker" --mode both --network --entry validate_solo.lua --screenshot-frame 1500 --validate-frames 6800 --validate-timeout 120 --validate-spike-threshold 500 --json > .tmp/val_solo.json
 
 # 2) 真人输入链路（输入覆盖替代 Bot 驱动本地席位）
-taptap-maker preview validate --target-dir "D:/Unity Project/SnowHatMaker" --mode both --network --entry scripts/validate_input.lua --validate-frames 1200 --validate-timeout 90 --validate-spike-threshold 500 --json > .tmp/val_input.json
+taptap-maker preview validate --target-dir "D:/Unity Project/SnowHatMaker" --mode both --network --entry validate_input.lua --validate-frames 1200 --validate-timeout 90 --validate-spike-threshold 500 --json > .tmp/val_input.json
 
 # 3) 选角菜单 / 难度面板截图式停留
-taptap-maker preview validate --target-dir "D:/Unity Project/SnowHatMaker" --mode both --network --entry scripts/validate_menu.lua --screenshot-frame 300 --validate-frames 360 --validate-timeout 60 --validate-spike-threshold 500 --json > .tmp/val_menu.json
+taptap-maker preview validate --target-dir "D:/Unity Project/SnowHatMaker" --mode both --network --entry validate_menu.lua --screenshot-frame 300 --validate-frames 360 --validate-timeout 60 --validate-spike-threshold 500 --json > .tmp/val_menu.json
 
 # 4) 加时赛金帽路径
-taptap-maker preview validate --target-dir "D:/Unity Project/SnowHatMaker" --mode both --network --entry scripts/validate_sudden.lua --validate-frames 3600 --validate-timeout 120 --validate-spike-threshold 500 --json > .tmp/val_sudden.json
+taptap-maker preview validate --target-dir "D:/Unity Project/SnowHatMaker" --mode both --network --entry validate_sudden.lua --validate-frames 3600 --validate-timeout 120 --validate-spike-threshold 500 --json > .tmp/val_sudden.json
 
 # 5) 联机路径（测试服跑远端已提交构建，验证前需 build + git sync）
-taptap-maker preview validate --target-dir "D:/Unity Project/SnowHatMaker" --network --mode both --entry scripts/validate_net.lua --screenshot-frame 700 --validate-frames 780 --json > .tmp/val_net.json
+taptap-maker preview validate --target-dir "D:/Unity Project/SnowHatMaker" --network --mode both --entry validate_net.lua --screenshot-frame 1500 --validate-frames 1800 --validate-timeout 90 --validate-spike-threshold 500 --json > .tmp/val_net.json
 ```
 
 通过判据：
@@ -157,7 +157,7 @@ taptap-maker preview validate --target-dir "D:/Unity Project/SnowHatMaker" --net
 - [ ] 多真人同时在线的掉线重连/服务器关闭流程仅验证了单机+空位 AI 补齐与协议不一致；多台真机联机未实测。
 - [x] 数值在 `Settings.lua`、留存/设置在 `Profile.lua`、文案在 `config/Text.lua`、统一埋点在 `core/Telemetry.lua`（`validate_telemetry.lua` 10/10 PASS）。
 - [x] 第三方素材合规：背景 `BackdropWinter.png` 已改为工程内 `assets/generators/gen_backdrop.py` 纯程序化生成（738x415，固定种子，无外部素材包/许可凭证依赖）；其余贴图与音效为自有原工程移植或运行时合成，`README.md` 已更新素材来源说明。
-- [x] 高 DPR / 视口变化适配（2026-12-16 后续）：新增 `scripts/core/Viewport.lua`（与 `UI.Scale.DEFAULT` 一致的基准像素换算），`Standalone/Client` 主帧改 `nvgBeginFrame(ctx, 基准宽, 基准高, scale)`，世界层保留物理像素 360p 整数倍 PixelCamera；`Hud` 改用 `SafeArea.Logical`、`Input.AimFromScreen` 换算鼠标坐标、`Input.SyncViewport` 按基准视口重初始化 VirtualControls、`Menu.SyncViewport` 显式重套 UI 缩放/Yoga 点缩放并刷新安全区，新增矮屏紧凑菜单布局（修复高 DPR 下选角面板 419x553、说明面板 499x511 超出 905x509 容器）；`View.DrawGuides` 让开顶部安全区并在开局 9 秒提示条显示时顺延引导胶囊避免重叠。验证：`validate_dpr.lua` 18/18 PASS（`result: COMPLETED`，0 错误，含截图 `.tmp/dpr_shot_600.png`）、`validate_dpr_menu.lua` 4/4 PASS（无 Layout Warning，截图 `.tmp/dpr_menu_shot_600.png`）；回归 `validate_safearea` 9/9、`validate_menu`、`validate_input` 14/14、`validate_pause` 24/24、`validate_facing` 14/14、`validate_result` 3/3、`validate_pauseshot` 3/3、`validate_lowfps` 10/10、`validate_help`、`validate_difficulty` 8/8、`validate_solo` 6800 帧、`validate_sudden`、`validate_leak` 10/10（内存 6104→6114→6153KB）、`validate_perf` 8/8（平均 5.672ms、p95 10ms、p99 14ms、内存增长 178KB）均 PASS。
+- [x] 高 DPR / 视口变化适配（2026-12-16 后续）：新增 `scripts/core/Viewport.lua`（与 `UI.Scale.DEFAULT` 一致的基准像素换算），`Standalone/Client` 主帧改 `nvgBeginFrame(ctx, 基准宽, 基准高, scale)`，世界层保留物理像素 360p 整数倍 PixelCamera；`Hud` 改用 `SafeArea.Logical`、`Input.AimFromScreen` 换算鼠标坐标、`Input.SyncViewport` 按基准视口重初始化 VirtualControls、`Menu.SyncViewport` 显式重套 UI 缩放/Yoga 点缩放并刷新安全区，新增矮屏紧凑菜单布局（修复高 DPR 下选角面板 419x553、说明面板 499x511 超出 905x509 容器）；`View.DrawGuides` 让开顶部安全区并在开局 9 秒提示条显示时顺延引导胶囊避免重叠。验证：`validate_dpr.lua` 18/18 PASS（`result: COMPLETED`，0 错误，含截图 `.tmp/dpr_shot_600.png`）、`validate_dpr_menu.lua` 4/4 PASS（无 Layout Warning，截图 `.tmp/dpr_menu_shot_600.png`）；回归 `validate_safearea` 9/9、`validate_menu`、`validate_input` 14/14、`validate_pause` 24/24、`validate_facing` 14/14、`validate_result` 3/3、`validate_pauseshot` 3/3、`validate_lowfps` 10/10、`validate_help`、`validate_difficulty` 8/8、`validate_solo` 6800 帧、`validate_sudden`、`validate_leak` 10/10（内存 6104→6114→6153KB）、`validate_perf` 8/8（平均 5.460ms、p95 9ms、p99 11ms、内存增长 176KB，`result: COMPLETED`）、`validate_movement` 6/6 均 PASS；提交 `1252161` 后 `taptap-maker build` 成功（47.6s，同步 `origin`，`github` 未推送）并远端回归 `validate_net.lua` 1800 帧 COMPLETED/PASS（截图 `.tmp/net_r2_shot_1500.png`）、`validate_net_mismatch.lua` 3/3 PASS。
 - [ ] 历史遗留小瑕疵：帽子物理圆半径 0.42 与 1x 视觉半宽 0.356 仍有约 3px 差（绘制下移对齐贴地，未改碰撞以免影响拾取/帽堆物理）；基地门光缩放偏移已修复；角色图集 46 帧检查全部非空，无图集外帧问题。
 
 ## 6. 执行约束
