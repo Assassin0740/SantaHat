@@ -9,6 +9,9 @@
 
 ## 2. 现场状态（2026-12-17 更新）
 
+- **2026-12-17 深夜续 5（本地玩家金环改金色像素描边，本地提交）**：
+  - `gen_team_outlines.py` 增生成 12 张 `*_Yellow.png`（`#FFD020`，1656x36，+`.meta`）；`Settings.CharacterSheet.SelfOutlineSuffix="_Yellow"`；`SpriteCache.SelfSheetPath` + `Prewarm/Size` 纳入 `_Yellow` + `DrawCharacterFrame(opts.self)` 优先金色描边；`View.DrawPlayers` 删除本地玩家脚下金色呼吸环，改传 `self=isMe`（保留头顶「你」）。
+  - 验证：`validate_team_outline` 10/10 PASS（本地 `_Yellow`、其余蓝 `_Blue`/红 `_Red`、36/36 图集就绪）、`validate_skin_shot` PASS；截图 `.tmp/shot_team_outline.png`。
 - **2026-12-17 深夜续 4（新增原创角色白桶/饭团 + 手绘皮肤 + 6 角色/12 款皮肤适配，本地提交）**：
   - 新增 `assets/generators/gen_new_chars.py`（+`.meta`）：分层像素骨架 + 46 帧姿态表，输出 `Baitong.png`（经典白桶：白桶身/蓝灰圆顶盖/回收三角/藏青靴）、`Baitong_Gold.png`（黄金桶 60 金币：金身/红宝石徽记/金冠/闪光）、`Fantuan.png`（经典饭团：三角饭团/海苔腰封/酱油靴）、`Fantuan_Salmon.png`（三文鱼饭团 80 金币：三文鱼粉米身/鱼片/鱼籽/紫苏叶），均 1472x32/46 帧；描边只对原始实体外沿收集后一次写入。
   - `Settings.lua`：新增角色 `baitong`（铁壁：0.95 移速/0.95 蓄力/0.80 受晕）与 `fantuan`（轻装：1.08 移速/0.90 蓄力/1.00 受晕），`CharacterOrder` 6 角色，`Skins` 12 款（每角色经典免费 + 1 付费）；`Text.lua` 帮助角色行压缩为 2 行避免紧凑屏溢出；`Menu.lua` 商店 6 列（列宽 134/按钮 128）、BP 选角 6 卡均分、商店卡片 maxWidth 880；`gen_ui.py`/`gen_team_outlines.py` 扩充列表并重生成 12 头像 + 24 描边（含 `.meta`）。

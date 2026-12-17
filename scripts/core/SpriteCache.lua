@@ -135,7 +135,8 @@ function SpriteCache.Size(path)
     if k ~= nil then return k[1], k[2] end
     -- 阵营描边图集（1656x36）兜底尺寸，资源就绪前也能正确算 pattern
     if path:find("image/character/", 1, true) ~= nil
-        and (path:find("_Blue%.png$") ~= nil or path:find("_Red%.png$") ~= nil) then
+        and (path:find("_Blue%.png$") ~= nil or path:find("_Red%.png$") ~= nil
+            or path:find("_Yellow%.png$") ~= nil) then
         local cs = Settings.CharacterSheet
         return cs.OutlinedFrameSize * cs.FrameCount, cs.OutlinedFrameSize
     end
@@ -148,10 +149,13 @@ function SpriteCache.Prewarm()
         SpriteCache.Load(p)
     end
     local function loadTeam(path)
+        if not path:find("%.png$") then return end
         for _, suffix in pairs(Settings.CharacterSheet.OutlineSuffix) do
-            if path:find("%.png$") then
-                SpriteCache.Load((path:gsub("%.png$", suffix .. ".png")))
-            end
+            SpriteCache.Load((path:gsub("%.png$", suffix .. ".png")))
+        end
+        local selfSuffix = Settings.CharacterSheet.SelfOutlineSuffix
+        if selfSuffix ~= nil then
+            SpriteCache.Load((path:gsub("%.png$", selfSuffix .. ".png")))
         end
     end
     for _, id in ipairs(Settings.CharacterOrder) do
@@ -174,6 +178,17 @@ end
 ---@return string
 function SpriteCache.TeamSheetPath(path, camp)
     local suffix = Settings.CharacterSheet.OutlineSuffix[camp]
+    if suffix == nil or path == nil then return path end
+    local out = path:gsub("%.png$", suffix .. ".png")
+    if out == path then return path end
+    return out
+end
+
+--- 本地玩家自己的金色描边版本路径（与阵营描边同规格 36x36 帧格）
+---@param path string
+---@return string
+function SpriteCache.SelfSheetPath(path)
+    local suffix = Settings.CharacterSheet.SelfOutlineSuffix
     if suffix == nil or path == nil then return path end
     local out = path:gsub("%.png$", suffix .. ".png")
     if out == path then return path end
@@ -313,12 +328,19 @@ function SpriteCache.DrawCharacterFrame(charId, frameIndex, sx, sy, ppu, opts)
     local cs = Settings.CharacterSheet
     local path = opts.skinPath or cs.Path(charId)
     local fs, world = cs.FrameSize, cs.WorldSize
-    -- 阵营像素描边：蓝方用 _Blue 描边图集，红方用 _Red；未就绪/无描边版本时回退原图集
-    if opts.camp ~= nil then
+    -- 像素描边：本地玩家自己用 _Yellow 金色描边；其余蓝方用 _Blue、红方用 _Red；
+    -- 金色描边未就绪时回退阵营描边，再不行回退原图集
+    local outlined = nil
+    if opts.self then
+        local selfPath = SpriteCache.SelfSheetPath(path)
+        if selfPath ~= path and SpriteCache.Get(selfPath) >= 0 then outlined = selfPath end
+    end
+    if outlined == nil and opts.camp ~= nil then
         local teamPath = SpriteCache.TeamSheetPath(path, opts.camp)
-        if teamPath ~= path and SpriteCache.Get(teamPath) >= 0 then
-            path, fs, world = teamPath, cs.OutlinedFrameSize, cs.OutlinedWorldSize
-        end
+        if teamPath ~= path and SpriteCache.Get(teamPath) >= 0 then outlined = teamPath end
+    end
+    if outlined ~= nil then
+        path, fs, world = outlined, cs.OutlinedFrameSize, cs.OutlinedWorldSize
     end
     local rect = { x = frameIndex * fs, y = 0, w = fs, h = fs }
     SpriteCache.DrawRect(path, rect, sx, sy, world, world, ppu, opts)

@@ -1,5 +1,17 @@
 # 变更记录（CHANGELOG）
 
+## 2026-12-17 深夜续 5（本地玩家去掉脚下金环，改为金色像素描边）
+
+### 改动
+- **本地玩家改为黄色/金色像素描边**：`assets/generators/gen_team_outlines.py` 新增第 3 种描边 `_Yellow.png`（`#FFD020` 亮金，与蓝 `#1E60FA` / 红 `#F03040` 同规格 1656x36 / 36x36 帧格），为 12 张角色/皮肤图集各生成一份，共 36 张描边图集（新增 12 张 `*_Yellow.png` + `.meta`）。
+- **配置/渲染**：`Settings.CharacterSheet` 新增 `SelfOutlineSuffix = "_Yellow"`；`SpriteCache.Prewarm/Size` 纳入 `_Yellow` 图集，新增 `SpriteCache.SelfSheetPath(path)`，`DrawCharacterFrame` 对 `opts.self` 优先取金色描边（未就绪回退阵营描边再回退原图）；`View.DrawPlayers` 删除本地玩家脚下呼吸金色像素环（`DrawFxRing`），改为 `DrawCharacterFrame` 传 `self = isMe`，保留头顶「你」标记；其余玩家仍为蓝方 `_Blue` / 红方 `_Red`，不画任何脚下圆环。
+- **校验**：`validate_team_outline.lua` 更新为校验本地玩家 `_Yellow`、其余蓝 `_Blue`/红 `_Red`、`_Yellow` 图集就绪并新增 `self_player_yellow_outline` 断言（10 项），皮肤描边核对 `Lazi_Ice_Yellow.png`。
+
+### 验证
+- `validate_team_outline.lua` 2400/3200/300：`COMPLETED` / PASS 10/10（36/36 描边图集就绪；`selfN=1`）0 Layout Warning；截图 `.tmp/shot_team_outline.png` 目视本地玩家 Lazi 金色像素描边、蓝队友蓝描边、红方红描边，脚下无金环。
+- `validate_skin_shot.lua` 1300/2000/300：`COMPLETED` / PASS（冰霜辣椒金色描边实绘正常）。
+- 放大对照 `.tmp/yellow_outline_zoom.png`：Lazi（金/蓝描边对比）、白桶、三文鱼饭团在深色夜空与亮雪地上金色描边均清晰可辨。
+
 ## 2026-12-17 深夜续 4（新增原创角色白桶 / 饭团 + 各自手绘皮肤 + 6 角色/12 款皮肤适配）
 
 ### 新增与改动

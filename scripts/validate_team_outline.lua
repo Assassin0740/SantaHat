@@ -1,11 +1,11 @@
 -- ============================================================================
--- validate_team_outline.lua — 角色阵营像素描边（蓝方蓝描边 / 红方红描边）验证
+-- validate_team_outline.lua — 角色像素描边（蓝方蓝 / 红方红 / 本地玩家自己金色）验证
 -- 覆盖：
---   1) #Skins×2 张描边图集（各角色/皮肤 × 蓝/红）预加载就绪
---   2) 路径助手：经典与皮肤图集 → _Blue / _Red，中立不描边
---   3) 对局实绘：蓝方玩家全部用 _Blue 图集、红方全部用 _Red 图集；
+--   1) #Skins×3 张描边图集（各角色/皮肤 × 蓝/红/金）预加载就绪
+--   2) 路径助手：经典与皮肤图集 → _Blue / _Red / _Yellow，中立不描边
+--   3) 对局实绘：本地玩家自己用 _Yellow 图集、其余蓝方用 _Blue、红方用 _Red；
 --      帧格 36x36、世界尺寸 36/32 等比（屏幕像素大小不变）、无未描边角色残留
---   4) 皮肤描边：本地玩家临时装备皮肤后绘制 Lazi_Ice_Blue（随后还原）
+--   4) 皮肤描边：本地玩家临时装备皮肤后绘制 Lazi_Ice_Yellow（随后还原）
 --   5) 把双方角色摆到同一画面截图核对蓝/红像素描边
 -- ============================================================================
 
@@ -127,28 +127,37 @@ Standalone.onTick = function(dt)
             for _, camp in ipairs({ Settings.Camp.Blue, Settings.Camp.Red }) do
                 if not SpriteCache.IsReady(SpriteCache.TeamSheetPath(skin.path, camp)) then loaded = false end
             end
+            if not SpriteCache.IsReady(SpriteCache.SelfSheetPath(skin.path)) then loaded = false end
         end
         if not loaded and phaseTimer < 8.0 then return end
 
         local cs = Settings.CharacterSheet
         local players = AllPlayers()
-        local blueOk, redOk, allOutlined, geomOk = true, true, true, true
-        local blueN, redN = 0, 0
+        local blueOk, redOk, selfOk, allOutlined, geomOk = true, true, true, true, true
+        local blueN, redN, selfN = 0, 0, 0
         local detail = {}
         for _, p in ipairs(players) do
             local base = BaseSheetPath(p)
-            local want = SpriteCache.TeamSheetPath(base, p.camp)
+            local isSelf = (p.id == me.id)
+            local want = isSelf and SpriteCache.SelfSheetPath(base) or SpriteCache.TeamSheetPath(base, p.camp)
             local d = lastDraws[want]
             local has = d ~= nil and d.count >= 1
-            local expectPath = base:gsub("%.png$", (p.camp == Settings.Camp.Blue and "_Blue.png") or "_Red.png")
-            if want ~= expectPath or not has then
+            local suffix = isSelf and "_Yellow.png" or (p.camp == Settings.Camp.Blue and "_Blue.png" or "_Red.png")
+            local expectPath = base:gsub("%.png$", suffix)
+            if not isSelf and (want ~= expectPath or not has) then
                 if p.camp == Settings.Camp.Blue then blueOk = false else redOk = false end
                 detail[#detail + 1] = string.format("id=%d camp=%d want=%s got=%s", p.id, p.camp, want, tostring(has))
+            elseif isSelf then
+                if want ~= expectPath or not has then selfOk = false end
+                detail[#detail + 1] = string.format("self id=%d want=%s got=%s", p.id, want, tostring(has))
             end
-            if p.camp == Settings.Camp.Blue then blueN = blueN + 1 else redN = redN + 1 end
+            if isSelf then selfN = selfN + 1
+            elseif p.camp == Settings.Camp.Blue then blueN = blueN + 1
+            else redN = redN + 1 end
         end
         for path, d in pairs(lastDraws) do
             local outlined = path:find("_Blue%.png$") ~= nil or path:find("_Red%.png$") ~= nil
+                or path:find("_Yellow%.png$") ~= nil
             if not outlined then allOutlined = false; detail[#detail + 1] = "unoutlined=" .. path end
             if d.rectW ~= cs.OutlinedFrameSize or (d.rectX % cs.OutlinedFrameSize) ~= 0
                 or math.abs(d.worldW - cs.OutlinedWorldSize) > 1e-6 or math.abs(1.6 - cs.OutlinedWorldSize) > 1e-6 then
@@ -159,12 +168,14 @@ Standalone.onTick = function(dt)
         end
         Check("blue_players_blue_outline", blueOk and blueN >= 1, string.format("blueN=%d %s", blueN, table.concat(detail, "; ")))
         Check("red_players_red_outline", redOk and redN >= 1, string.format("redN=%d", redN))
+        Check("self_player_yellow_outline", selfOk and selfN == 1,
+            string.format("selfN=%d %s", selfN, table.concat(detail, "; ")))
         Check("all_character_draws_outlined", allOutlined and next(lastDraws) ~= nil,
             string.format("paths=%d", (function() local n = 0 for _ in pairs(lastDraws) do n = n + 1 end return n end)()))
         Check("outlined_geometry_matches_original_pixel_size", geomOk,
             string.format("frame=%d world=%.4f", cs.OutlinedFrameSize, cs.OutlinedWorldSize))
 
-        -- 描边图集就绪（#Skins 张经典/皮肤图集 × 蓝/红）
+        -- 描边图集就绪（#Skins 张经典/皮肤图集 × 蓝/红/金）
         local readyN, readyTotal, miss = 0, 0, {}
         for _, skin in ipairs(Settings.Skins) do
             for _, camp in ipairs({ Settings.Camp.Blue, Settings.Camp.Red }) do
@@ -172,22 +183,26 @@ Standalone.onTick = function(dt)
                 readyTotal = readyTotal + 1
                 if SpriteCache.IsReady(pth) then readyN = readyN + 1 else miss[#miss + 1] = pth end
             end
+            local selfPth = SpriteCache.SelfSheetPath(skin.path)
+            readyTotal = readyTotal + 1
+            if SpriteCache.IsReady(selfPth) then readyN = readyN + 1 else miss[#miss + 1] = selfPth end
         end
-        Check("outlined_atlases_ready", readyN == readyTotal and readyTotal == #Settings.Skins * 2,
+        Check("outlined_atlases_ready", readyN == readyTotal and readyTotal == #Settings.Skins * 3,
             string.format("ready=%d/%d miss=%s", readyN, readyTotal, table.concat(miss, ",")))
 
-        -- 路径助手：经典/皮肤/中立
+        -- 路径助手：经典/皮肤/本地金色/中立
         local h1 = SpriteCache.TeamSheetPath("image/character/Lazi.png", Settings.Camp.Blue)
         local h2 = SpriteCache.TeamSheetPath("image/character/Lazi.png", Settings.Camp.Red)
         local h3 = SpriteCache.TeamSheetPath("image/character/Lazi_Ice.png", Settings.Camp.Blue)
         local h4 = SpriteCache.TeamSheetPath("image/character/Leizi_Thunder.png", Settings.Camp.Red)
         local h5 = SpriteCache.TeamSheetPath("image/character/Qiezi.png", Settings.Camp.Middle)
+        local h6 = SpriteCache.SelfSheetPath("image/character/Lazi.png")
         Check("team_path_helper", h1 == "image/character/Lazi_Blue.png" and h2 == "image/character/Lazi_Red.png"
             and h3 == "image/character/Lazi_Ice_Blue.png" and h4 == "image/character/Leizi_Thunder_Red.png"
-            and h5 == "image/character/Qiezi.png",
-            string.format("%s %s %s %s %s", h1, h2, h3, h4, h5))
+            and h5 == "image/character/Qiezi.png" and h6 == "image/character/Lazi_Yellow.png",
+            string.format("%s %s %s %s %s %s", h1, h2, h3, h4, h5, h6))
 
-        -- 皮肤描边实绘：临时让本地玩家用冰霜辣椒皮肤（不改存档），核对绘制 Lazi_Ice_Blue
+        -- 皮肤描边实绘：临时让本地玩家用冰霜辣椒皮肤（不改存档），核对绘制本地金色 Lazi_Ice_Yellow
         skinCharId = me.charId
         origEquip = Profile.GetEquippedSkinId
         Profile.GetEquippedSkinId = function(charId)
@@ -200,7 +215,7 @@ Standalone.onTick = function(dt)
 
     if phase == "skin_observe" then
         if phaseTimer < 0.05 then return end
-        local wantSkin = "image/character/Lazi_Ice_Blue.png"
+        local wantSkin = "image/character/Lazi_Ice_Yellow.png"
         local d = lastDraws[wantSkin]
         Check("skin_uses_outlined_atlas", d ~= nil and d.count >= 1 and d.rectW == 36,
             string.format("want=%s count=%s rectW=%s", wantSkin, tostring(d and d.count), tostring(d and d.rectW)))

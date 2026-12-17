@@ -1416,6 +1416,7 @@ function View.DrawPlayers(ents)
         local camp = GetNum(n, Settings.VARS.Camp, 1)
         local isBot = GetBool(n, "IsBot", false)
         local playerId = GetNum(n, "PlayerId", 0)
+        local isMe = View.localPlayerId ~= 0 and playerId == View.localPlayerId
 
         -- 皮肤只影响本地玩家自己的贴图配色（在商店/选角装备，存本地 Profile）；
         -- 其他玩家与 AI 使用默认经典皮肤。
@@ -1466,6 +1467,7 @@ function View.DrawPlayers(ents)
                 tint = tint,
                 skinPath = skinPath,
                 camp = camp,  -- 蓝方蓝像素描边 / 红方红像素描边
+                self = isMe,  -- 本地玩家自己用金色像素描边，混战中一眼找到自己
             })
         end
 
@@ -1477,15 +1479,7 @@ function View.DrawPlayers(ents)
             DrawChargeBall(ctx, ox, oy, chargeRatio)
         end
 
-        -- 不再画脚下阵营色圆环（敌我靠角色蓝/红像素描边与头顶标记区分）；
-        -- 自己脚下保留一圈呼吸的像素金色光环，人群里一眼找到自己
-        local r = Settings.PlayerBody.Width * 0.5 * View.ppu
-        local isMe = View.localPlayerId ~= 0 and playerId == View.localPlayerId
-        if isMe then
-            local pr = 0.5 + 0.5 * math.sin(View.time * 5)
-            DrawFxRing(sx, footY, r * 2 * (1.34 + 0.10 * pr), { 255, 236, 130 }, math.floor(45 + 105 * pr))
-        end
-
+        -- 不再画脚下圆环：本地玩家自己用金色像素描边（_Yellow 图集）区分，其余按阵营蓝/红描边
         -- 头顶标记：自己标「你」，AI 标小字，其他真人标箭头
         local headY = sy - sheet.WorldSize * 0.5 * View.ppu - 10
         if isMe then
