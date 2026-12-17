@@ -27,8 +27,9 @@ Settings.Carry = {
     SpeedReducePerHat = 0.6,    -- 每顶 -0.6 → -12%
     MinMoveSpeed = 2.0,         -- 40% 上限
     CarrySoftLimit = 5,         -- 单趟软上限
-    StackOffsetY = 0.3,         -- 戴在头上的帽子逐顶堆叠间距
-    HeadBaseY = 1.0,            -- 第一顶帽子中心相对玩家节点的高度：帽底(1.0-0.422)压在头顶像素行(角色贴图顶部空 3px)，不再悬空
+    StackOffsetY = 0.19,        -- 背在身侧的帽子逐顶堆叠间距（压低，不再叠成高塔）
+    HeadBaseY = -0.40,          -- 第一顶帽子中心相对玩家节点的高度（身侧偏下，和角色像素并排）
+    SideOffsetX = 0.60,         -- 背在身后一侧（-facing 方向）的水平偏移
     PickUpRadius = 1.5,         -- 范围拾取半径
     PickUpInterval = 0.1,       -- 拾取检测间隔
 }
@@ -268,6 +269,8 @@ end
 -- 界面图片资源（由 assets/generators/gen_ui.py 生成）
 Settings.UI = {
     CoinImage = "image/ui/coin.png",
+    MenuBackground = "image/ui/menu_bg.png",
+    LogoTitle = "image/ui/logo_title.png",
 }
 
 --- 角色/皮肤头像图路径（64x64 图，源自对应皮肤图集第 0 帧的 2x 放大）
@@ -425,7 +428,7 @@ Settings.AnimFps = {
     Run = 16,
     Attack = 14,
     Dash = 12,
-    Set = 10,
+    Set = 12,
     RunAndAttack = 16,
     Jump = 10,
     Fall = 10,

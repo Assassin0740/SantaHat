@@ -9,6 +9,12 @@
 
 ## 2. 现场状态（2026-12-17 更新）
 
+- **2026-12-17 晚（蓄力踏步帧 / 身侧背帽 / 高对比瞄准线 / 球球风糖果 UI，本地提交）**：
+  - 蓄力动画：`assets/generators/gen_charge_frames.py` 重绘 8 张角色/皮肤图集第 22/23/24 帧（`Set` 动画）腿部踏步循环并保留各自调色板；`Settings.AnimFps.Set` 10→12；`View.UpdatePlayerFx` 蓄力时脚侧交替喷 `kind="charge"` 雪屑。
+  - 背帽：`Settings.Carry.HeadBaseY=-0.40`、`StackOffsetY=0.19`、新增 `SideOffsetX=0.60`；`Entities.LockHats` 把背帽放到身后侧 `pos.x - facing*0.60`、`y=pos.y-0.40+0.19*(i-1)`，随朝向镜像；`View.DrawHats` 背帽按 0.68 缩放绘制；纯视觉不改物理/归属/AI。
+  - 瞄准线：`View.DrawTrajectory` 改深藏青描边 + 橙金主体 + 白高光流动虚线（步长 0.032s，满蓄力亮金）+ 高对比落点标记（深色底 + 粗外圈 + 白内圈 + 四刻度 + 脉动白芯）；`View.DrawGuides` 提示胶囊改冰蓝果冻底 + 蓝描边 + 藏青字。
+  - UI：`assets/generators/gen_menu_style.py` 生成 `assets/image/ui/menu_bg.png`（1920x1080 天空蓝泡泡主视觉）与 `logo_title.png`（立体标题 + 圣诞帽）；`Menu.lua` 选角/弹窗背景、糖果渐变按钮（硬底阴影/高光/粗描边）、冰蓝渐变卡片与头像框、logo 标题重做；`Hud.lua` 从 `HudGlow` 起全量重绘（悬浮白色果冻顶栏含蓝/红比分泡泡 + 金色计时胶囊、冰蓝倒计时盘、果冻横幅/提示/通知、深蓝底 + 白色果冻结算卡与排行榜胶囊/名次徽章）。注意 `UI.Label.lineHeight` 是倍率不是像素。
+  - 验证：新增 `validate_charge_hats.lua` 14/14 PASS（含蓄力截图）；`validate_menu` PASS 0 布局警告、`validate_dpr_menu` 4/4、`validate_snowball_fx` 30/30、`validate_friendly` 5/5、`validate_pause` 25/25、`validate_ui_modes` 32/32、`validate_input` 15/15、`validate_help` 3/3，全部 0 Layout Warning、0 lua/resource/engine errors。
 - **2026-12-17 下午（左键蓄力 / 雪球按下即出现 / 0.1s 短按炸开 / 全套特效，本地提交）**：
   - `Input.Read` 桌面端并入 `input:GetMouseButtonDown(MOUSEB_LEFT)` 蓄力（`UI.FindWidgetAt` 过滤压在 UI 控件上的点击并抑制到松开、Android/iOS/HarmonyOS 不启用模拟左键、`Input.override` 路径不变）；`Settings.Snowball.MinChargeTime=0`、`BeginCharge` 立即 `hasSnowball=true`；新增 `ShortReleaseTime=0.1`：`EndCharge` 短按发 `SnowballBurst` 原地炸开（无飞行雪球/不进入投掷冷却/纯表现），`>=0.1s` 松手正常投掷并进入 0.4s 冷却；新增 `ChargeFull` 事件，`Throw` 带 `dirX/dirY/power`；`Sfx.OnEvent` 映射新事件。
   - `View.lua` 技术美术：粒子支持 chunk/flake/star/dot、重力系数/阻力/落地弹跳/旋转/锥形发射、420 上限、尾部交换回收；新增 `View.shocks` 柔光冲击；`DrawChargeAura`/`DrawChargeBall`（按下即画手里雪球 ×0.8 手部缩放、脚环、环绕雪晶、螺旋雪雾）；`UpdatePlayerFx` 奔跑雪尘 + 落地雪雾；雪球飞行冷白光晕/采样拖尾/脱落冰晶尾迹；`OnEvent` 覆盖 `SnowballBurst`/`ChargeStart`/`ChargeFull` 并强化 `Throw`/`Jump`/`HitPlayer`/`HitGround`/`Score`/`Boing`/`Pick`/`Deposit`。

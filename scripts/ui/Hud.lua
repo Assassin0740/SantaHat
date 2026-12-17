@@ -251,6 +251,68 @@ local function HudGlow(ctx, x, y, radius, r, g, b, a)
     nvgFill(ctx)
 end
 
+--- 球球大作战风果冻胶囊：硬底边 3D 厚度 + 纵向糖果渐变 + 粗描边 + 顶部白色果冻高光
+---@param ctx NVGContextWrapper
+---@param x number
+---@param y number
+---@param w number
+---@param h number
+---@param from table {r,g,b}
+---@param to table {r,g,b}
+---@param rim table {r,g,b}
+---@param opts? table {radius, bw, shadow}
+local function GlossPill(ctx, x, y, w, h, from, to, rim, opts)
+    opts = opts or {}
+    local r = opts.radius or (h * 0.5)
+    local bw = opts.bw or 2.5
+    local shadow = opts.shadow or 120
+    -- 硬底边投影（气泡厚度）
+    nvgBeginPath(ctx)
+    nvgRoundedRect(ctx, x, y + 4, w, h, r)
+    nvgFillColor(ctx, nvgRGBA(8, 24, 64, shadow))
+    nvgFill(ctx)
+    -- 渐变主体
+    nvgBeginPath(ctx)
+    nvgRoundedRect(ctx, x, y, w, h, r)
+    nvgFillPaint(ctx, nvgLinearGradient(ctx, 0, y, 0, y + h,
+        nvgRGBA(from[1], from[2], from[3], 255), nvgRGBA(to[1], to[2], to[3], 255)))
+    nvgFill(ctx)
+    -- 粗描边
+    nvgStrokeWidth(ctx, bw)
+    nvgStrokeColor(ctx, nvgRGBA(rim[1], rim[2], rim[3], 255))
+    nvgStroke(ctx)
+    -- 顶部果冻高光
+    local gh = math.max(4, (h - 6) * 0.44)
+    nvgBeginPath(ctx)
+    nvgRoundedRect(ctx, x + 5, y + 3, w - 10, gh, math.min(r - 3, gh * 0.5))
+    nvgFillPaint(ctx, nvgLinearGradient(ctx, 0, y + 3, 0, y + 3 + gh,
+        nvgRGBA(255, 255, 255, 135), nvgRGBA(255, 255, 255, 0)))
+    nvgFill(ctx)
+end
+
+--- 描边文字：8 向深色粗描边 + 可选投影，再填主色，任何背景都清晰
+---@param ctx NVGContextWrapper
+---@param x number
+---@param y number
+---@param text string
+---@param fill table {r,g,b,a?}
+---@param outline table {r,g,b,a?}
+---@param thick number
+local function OutlineText(ctx, x, y, text, fill, outline, thick)
+    thick = thick or 3
+    local oa = outline[4] or 255
+    nvgFillColor(ctx, nvgRGBA(outline[1], outline[2], outline[3], oa))
+    for _, d in ipairs({
+        { -thick, 0 }, { thick, 0 }, { 0, -thick }, { 0, thick },
+        { -thick * 0.7, -thick * 0.7 }, { thick * 0.7, -thick * 0.7 },
+        { -thick * 0.7, thick * 0.7 }, { thick * 0.7, thick * 0.7 },
+    }) do
+        nvgText(ctx, x + d[1], y + d[2], text, nil)
+    end
+    nvgFillColor(ctx, nvgRGBA(fill[1], fill[2], fill[3], fill[4] or 255))
+    nvgText(ctx, x, y, text, nil)
+end
+
 ---@param ctx NVGContextWrapper
 ---@param w integer
 ---@param h integer
@@ -278,7 +340,7 @@ function Hud.Draw(ctx, w, h)
     end
 end
 
---- 开局前几秒的目标提示（10 秒内看懂目标）
+--- 开局前几秒的目标提示（10 秒内看懂目标）：白色果冻胶囊 + 蓝边 + 海军蓝字
 ---@param ctx NVGContextWrapper
 ---@param w integer
 ---@param h integer
@@ -294,22 +356,27 @@ function Hud.DrawIntroHint(ctx, w, h, elapsed)
     nvgFontSize(ctx, fs)
     nvgTextAlign(ctx, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE)
     local bounds = nvgTextBounds(ctx, 0, 0, text, nil) or (#text * fs)
-    local pw, ph = math.min(bounds + 36, w - 24), 34
+    local pw, ph = math.min(bounds + 44, w - 24), 36
     local ins = Hud.insets or { left = 0, top = 0, right = 0, bottom = 0 }
     local cx = ins.left + (w - ins.left - ins.right) * 0.5
     local cy = ins.top + 92
     nvgBeginPath(ctx)
-    nvgRoundedRect(ctx, cx - pw * 0.5, cy - ph * 0.5, pw, ph, ph * 0.5)
-    nvgFillColor(ctx, nvgRGBA(8, 16, 32, math.floor(170 * alpha)))
+    nvgRoundedRect(ctx, cx - pw * 0.5, cy - ph * 0.5 + 4, pw, ph, ph * 0.5)
+    nvgFillColor(ctx, nvgRGBA(8, 24, 64, math.floor(90 * alpha)))
     nvgFill(ctx)
-    nvgStrokeWidth(ctx, 1.5)
-    nvgStrokeColor(ctx, nvgRGBA(150, 200, 255, math.floor(80 * alpha)))
+    nvgBeginPath(ctx)
+    nvgRoundedRect(ctx, cx - pw * 0.5, cy - ph * 0.5, pw, ph, ph * 0.5)
+    nvgFillPaint(ctx, nvgLinearGradient(ctx, 0, cy - ph * 0.5, 0, cy + ph * 0.5,
+        nvgRGBA(255, 255, 255, math.floor(246 * alpha)), nvgRGBA(222, 242, 255, math.floor(246 * alpha))))
+    nvgFill(ctx)
+    nvgStrokeWidth(ctx, 2.5)
+    nvgStrokeColor(ctx, nvgRGBA(46, 128, 246, math.floor(255 * alpha)))
     nvgStroke(ctx)
-    nvgFillColor(ctx, nvgRGBA(235, 243, 255, math.floor(240 * alpha)))
+    nvgFillColor(ctx, nvgRGBA(22, 46, 104, math.floor(250 * alpha)))
     nvgText(ctx, cx, cy - 1, text, nil)
 end
 
---- 持续提示（联机断线等待重连等）
+--- 持续提示（联机断线等待重连等）：白色果冻胶囊 + 红边 + 深红字
 ---@param ctx NVGContextWrapper
 ---@param w integer
 ---@param h integer
@@ -320,18 +387,23 @@ function Hud.DrawNotice(ctx, w, h)
     nvgFontSize(ctx, fs)
     nvgTextAlign(ctx, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE)
     local bounds = nvgTextBounds(ctx, 0, 0, text, nil) or (#text * fs)
-    local pw, ph = math.min(bounds + 40, w - 24), 36
+    local pw, ph = math.min(bounds + 44, w - 24), 38
     local ins = Hud.insets or { left = 0, top = 0, right = 0, bottom = 0 }
     local cx = ins.left + (w - ins.left - ins.right) * 0.5
     local cy = h - ins.bottom - 110
     nvgBeginPath(ctx)
-    nvgRoundedRect(ctx, cx - pw * 0.5, cy - ph * 0.5, pw, ph, 10)
-    nvgFillColor(ctx, nvgRGBA(60, 18, 22, 225))
+    nvgRoundedRect(ctx, cx - pw * 0.5, cy - ph * 0.5 + 4, pw, ph, ph * 0.5)
+    nvgFillColor(ctx, nvgRGBA(8, 24, 64, 110))
     nvgFill(ctx)
-    nvgStrokeWidth(ctx, 1.5)
-    nvgStrokeColor(ctx, nvgRGBA(255, 140, 140, 190))
+    nvgBeginPath(ctx)
+    nvgRoundedRect(ctx, cx - pw * 0.5, cy - ph * 0.5, pw, ph, ph * 0.5)
+    nvgFillPaint(ctx, nvgLinearGradient(ctx, 0, cy - ph * 0.5, 0, cy + ph * 0.5,
+        nvgRGBA(255, 250, 250, 250), nvgRGBA(255, 224, 228, 250)))
+    nvgFill(ctx)
+    nvgStrokeWidth(ctx, 2.5)
+    nvgStrokeColor(ctx, nvgRGBA(226, 52, 66, 255))
     nvgStroke(ctx)
-    nvgFillColor(ctx, nvgRGBA(255, 230, 230, 245))
+    nvgFillColor(ctx, nvgRGBA(132, 18, 34, 255))
     nvgText(ctx, cx, cy - 1, text, nil)
 end
 
@@ -340,96 +412,102 @@ end
 ---@param st table
 function Hud.DrawTopBar(ctx, w, st)
     local ins = Hud.insets or { left = 0, top = 0, right = 0, bottom = 0 }
-    local contentH = 60
-    local barH = contentH + ins.top
-    local contentY = ins.top + contentH * 0.5
-    -- 顶栏底：上深下浅的渐变 + 底部一条冷色细亮线
-    nvgBeginPath(ctx)
-    nvgRect(ctx, 0, 0, w, barH)
-    local grad = nvgLinearGradient(ctx, 0, 0, 0, barH,
-        nvgRGBA(8, 15, 30, 228), nvgRGBA(10, 20, 40, 150))
-    nvgFillPaint(ctx, grad)
-    nvgFill(ctx)
-    nvgBeginPath(ctx)
-    nvgRect(ctx, 0, barH - 1, w, 1)
-    nvgFillColor(ctx, nvgRGBA(150, 200, 255, 46))
-    nvgFill(ctx)
-
     local cx = ins.left + (w - ins.left - ins.right) * 0.5
-    local bc = Settings.CampColor[1]
-    local rc = Settings.CampColor[2]
-
-    -- 单机对局左上角标出当前 AI 难度，方便确认这局在打什么强度
-    if Hud.localPlayer then
-        local d = Settings.Difficulties[Hud.difficulty] or Settings.Difficulties[Settings.Difficulty.Normal]
-        nvgFontSize(ctx, 13)
-        nvgFontFace(ctx, "sans")
-        nvgTextAlign(ctx, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE)
-        nvgFillColor(ctx, nvgRGBA(150, 178, 215, 205))
-        nvgText(ctx, ins.left + 18, contentY, string.format(Text.difficultyHudFormat, d.name), nil)
-    end
-    local br, bg, bb = math.floor(bc[1] * 255), math.floor(bc[2] * 255), math.floor(bc[3] * 255)
-    local rr, rg, rb = math.floor(rc[1] * 255), math.floor(rc[2] * 255), math.floor(rc[3] * 255)
-
-    -- 入库瞬间的高亮（Hud.pulse 0.35 -> 0）
     local pulse = Util.Clamp01(Hud.pulse / 0.35)
 
-    -- 双方比分胶囊
-    local chipW, chipH = 78, 40
-    local chipY = ins.top + (contentH - chipH) * 0.5
-    local leftX = cx - 74 - chipW
-    local rightX = cx + 74
+    -- 顶部中央悬浮气泡计分盘（不铺满整条暗色横栏，保留明亮画面）
+    local pillW, pillH = 348, 60
+    local px, py = cx - pillW * 0.5, ins.top + 10
 
+    -- 底部投影 + 白色果冻底 + 蓝色粗描边 + 顶部高光
     nvgBeginPath(ctx)
-    nvgRoundedRect(ctx, leftX, chipY, chipW, chipH, 12)
-    nvgFillColor(ctx, nvgRGBA(br, bg, bb, math.floor(46 + 80 * pulse)))
+    nvgRoundedRect(ctx, px, py + 7, pillW, pillH, pillH * 0.5)
+    nvgFillColor(ctx, nvgRGBA(6, 20, 60, 115))
     nvgFill(ctx)
-    nvgStrokeWidth(ctx, 1.5)
-    nvgStrokeColor(ctx, nvgRGBA(br, bg, bb, 160))
-    nvgStroke(ctx)
-
     nvgBeginPath(ctx)
-    nvgRoundedRect(ctx, rightX, chipY, chipW, chipH, 12)
-    nvgFillColor(ctx, nvgRGBA(rr, rg, rb, math.floor(46 + 80 * pulse)))
+    nvgRoundedRect(ctx, px, py, pillW, pillH, pillH * 0.5)
+    nvgFillPaint(ctx, nvgLinearGradient(ctx, 0, py, 0, py + pillH,
+        nvgRGBA(255, 255, 255, 252), nvgRGBA(204, 234, 255, 252)))
     nvgFill(ctx)
-    nvgStrokeWidth(ctx, 1.5)
-    nvgStrokeColor(ctx, nvgRGBA(rr, rg, rb, 160))
+    nvgStrokeWidth(ctx, 3.5)
+    nvgStrokeColor(ctx, nvgRGBA(42, 126, 246, 255))
     nvgStroke(ctx)
+    nvgBeginPath(ctx)
+    nvgRoundedRect(ctx, px + 12, py + 4, pillW - 24, pillH * 0.34, pillH * 0.17)
+    nvgFillPaint(ctx, nvgLinearGradient(ctx, 0, py + 4, 0, py + 4 + pillH * 0.34,
+        nvgRGBA(255, 255, 255, 215), nvgRGBA(255, 255, 255, 0)))
+    nvgFill(ctx)
 
-    -- 蓝方 / 红方分数（Variant 读回来是 Double，必须取整再显示，否则会出现 "6.0"）
-    nvgFontSize(ctx, 30)
-    nvgFontFace(ctx, "sans")
-    nvgTextAlign(ctx, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE)
-    nvgFillColor(ctx, nvgRGBA(br, bg, bb, 255))
-    nvgText(ctx, leftX + chipW * 0.5, contentY - 1, tostring(math.floor(st.blue + 0.5)), nil)
-    nvgFillColor(ctx, nvgRGBA(rr, rg, rb, 255))
-    nvgText(ctx, rightX + chipW * 0.5, contentY - 1, tostring(math.floor(st.red + 0.5)), nil)
+    -- 蓝 / 红 双方比分气泡
+    local bw, bh = 72, 43
+    local by = py + (pillH - bh) * 0.5
+    local blueX = px + 8
+    local redX = px + pillW - 8 - bw
+    local bump = math.floor(4 * pulse)
+    GlossPill(ctx, blueX, by - bump * 0.5, bw, bh, { 116, 228, 255 }, { 30, 138, 255 }, { 10, 74, 186 }, { bw = 2.5, radius = 21.5, shadow = 110 })
+    GlossPill(ctx, redX, by - bump * 0.5, bw, bh, { 255, 150, 166 }, { 255, 50, 96 }, { 168, 20, 60 }, { bw = 2.5, radius = 21.5, shadow = 110 })
 
-    -- 计时胶囊
+    -- 计时胶囊（居中）
+    local timerX = blueX + bw + 6
+    local timerW = redX - 6 - timerX
     local secs = math.ceil(st.timeLeft)
     local mm = math.floor(secs / 60)
     local ss = secs % 60
     local text = string.format("%d:%02d", mm, ss)
     if st.suddenDeath then text = Text.suddenPrefix .. text end
     local urgent = st.timeLeft <= 10 and st.state == 2
+    local u = 0.5 + 0.5 * math.sin(Hud.time * 9)
+    if urgent then
+        HudGlow(ctx, timerX + timerW * 0.5, by + bh * 0.5, 70, 255, 90, 90, math.floor(70 + 70 * u))
+    end
+    if urgent then
+        GlossPill(ctx, timerX, by, timerW, bh, { 255, 168, 150 }, { 255, 58, 70 }, { 168, 16, 44 }, { bw = 2.5, radius = 21.5, shadow = 110 })
+    else
+        GlossPill(ctx, timerX, by, timerW, bh, { 255, 244, 140 }, { 255, 172, 26 }, { 180, 88, 0 }, { bw = 2.5, radius = 21.5, shadow = 110 })
+    end
 
-    local timerW = 132
-    nvgBeginPath(ctx)
-    nvgRoundedRect(ctx, cx - timerW * 0.5, chipY, timerW, chipH, chipH * 0.5)
-    nvgFillColor(ctx, nvgRGBA(255, 255, 255, 14))
-    nvgFill(ctx)
-    nvgStrokeWidth(ctx, 1.5)
-    nvgStrokeColor(ctx, urgent and nvgRGBA(255, 110, 110, 200) or nvgRGBA(255, 255, 255, 46))
-    nvgStroke(ctx)
+    nvgFontFace(ctx, "sans")
+    nvgTextAlign(ctx, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE)
 
-    nvgFontSize(ctx, 24)
+    -- 比分数字：白色粗体 + 深色偏移投影
+    local scoreFs = 30 + bump
+    nvgFontSize(ctx, scoreFs)
+    local btxt = tostring(math.floor(st.blue + 0.5))
+    local rtxt = tostring(math.floor(st.red + 0.5))
+    nvgFillColor(ctx, nvgRGBA(8, 44, 110, 150))
+    nvgText(ctx, blueX + bw * 0.5 + 1.5, by + bh * 0.5 + 1.5, btxt, nil)
+    nvgText(ctx, redX + bw * 0.5 + 1.5, by + bh * 0.5 + 1.5, rtxt, nil)
+    nvgFillColor(ctx, nvgRGBA(255, 255, 255, 255))
+    nvgText(ctx, blueX + bw * 0.5, by + bh * 0.5, btxt, nil)
+    nvgText(ctx, redX + bw * 0.5, by + bh * 0.5, rtxt, nil)
+
+    -- 计时文字：金色胶囊上用深棕字，紧急时用白字 + 深红描边
+    nvgFontSize(ctx, st.suddenDeath and 20 or 25)
     nvgTextAlign(ctx, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE)
     if urgent then
-        local u = 0.5 + 0.5 * math.sin(Hud.time * 9)
-        HudGlow(ctx, cx, contentY, timerW * 0.62, 255, 90, 90, math.floor(36 + 52 * u))
+        OutlineText(ctx, timerX + timerW * 0.5, by + bh * 0.5, text,
+            { 255, 255, 255 }, { 120, 10, 30 }, 2.5)
+    else
+        nvgFillColor(ctx, nvgRGBA(255, 255, 255, 120))
+        nvgText(ctx, timerX + timerW * 0.5, by + bh * 0.5 - 1, text, nil)
+        nvgFillColor(ctx, nvgRGBA(96, 42, 0, 255))
+        nvgText(ctx, timerX + timerW * 0.5, by + bh * 0.5, text, nil)
     end
-    nvgFillColor(ctx, urgent and nvgRGBA(255, 120, 120, 255) or nvgRGBA(255, 255, 255, 255))
-    nvgText(ctx, cx, contentY - 1, text, nil)
+
+    -- 单机对局左上角标出当前 AI 难度（深蓝半透明小胶囊，白字）
+    if Hud.localPlayer then
+        local d = Settings.Difficulties[Hud.difficulty] or Settings.Difficulties[Settings.Difficulty.Normal]
+        local dtext = string.format(Text.difficultyHudFormat, d.name)
+        nvgFontSize(ctx, 13)
+        nvgFontFace(ctx, "sans")
+        nvgTextAlign(ctx, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE)
+        local adv = nvgTextBounds(ctx, 0, 0, dtext, nil) or (#dtext * 13)
+        local tw = adv + 26
+        local dx, dy = ins.left + 14, ins.top + 12
+        GlossPill(ctx, dx, dy, tw, 30, { 36, 82, 180 }, { 18, 44, 116 }, { 120, 178, 255 }, { bw = 2, radius = 15, shadow = 70 })
+        nvgFillColor(ctx, nvgRGBA(255, 255, 255, 250))
+        nvgText(ctx, dx + tw * 0.5, dy + 15, dtext, nil)
+    end
 end
 
 ---@param ctx NVGContextWrapper
@@ -443,20 +521,38 @@ function Hud.DrawCountdown(ctx, w, h, countdown)
     local ins = Hud.insets or { left = 0, top = 0, right = 0, bottom = 0 }
     local cx = ins.left + (w - ins.left - ins.right) * 0.5
     local cy = ins.top + (h - ins.top - ins.bottom) * 0.42
-    nvgFontSize(ctx, 96 + (1 - frac) * 20)
+    local txt = tostring(n)
+    local pop = 1 - frac
+    local R = 88 + pop * 10
+
+    -- 气泡底盘：白→冰蓝果冻圆 + 蓝色粗边 + 金色光晕；外圈扩散波纹
+    HudGlow(ctx, cx, cy, R * 2.3, 255, 236, 150, math.floor(70 + 70 * frac))
+    nvgBeginPath(ctx)
+    nvgCircle(ctx, cx, cy + 6, R)
+    nvgFillColor(ctx, nvgRGBA(8, 24, 70, 110))
+    nvgFill(ctx)
+    nvgBeginPath(ctx)
+    nvgCircle(ctx, cx, cy, R)
+    nvgFillPaint(ctx, nvgRadialGradient(ctx, cx - R * 0.25, cy - R * 0.32, R * 0.1, R * 1.15,
+        nvgRGBA(255, 255, 255, 255), nvgRGBA(188, 228, 255, 255)))
+    nvgFill(ctx)
+    nvgStrokeWidth(ctx, 4.5)
+    nvgStrokeColor(ctx, nvgRGBA(40, 126, 248, 255))
+    nvgStroke(ctx)
+    nvgBeginPath(ctx)
+    nvgCircle(ctx, cx, cy, R + 10 + (1 - frac) * 16)
+    nvgStrokeWidth(ctx, 3)
+    nvgStrokeColor(ctx, nvgRGBA(255, 255, 255, math.floor(180 * frac)))
+    nvgStroke(ctx)
+
+    -- 数字：金色填充 + 深蓝粗描边 + 白高光偏移
     nvgFontFace(ctx, "sans")
     nvgTextAlign(ctx, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE)
-    -- 数字背后的冷光圆盘
-    HudGlow(ctx, cx, cy, 150, 140, 200, 255, math.floor(60 + 70 * frac))
-    -- 四向描边再叠白字，保证任何背景上都清晰
-    local txt = tostring(n)
-    nvgFillColor(ctx, nvgRGBA(10, 22, 46, 235))
-    nvgText(ctx, cx - 3, cy, txt, nil)
-    nvgText(ctx, cx + 3, cy, txt, nil)
-    nvgText(ctx, cx, cy - 3, txt, nil)
-    nvgText(ctx, cx, cy + 3, txt, nil)
-    nvgFillColor(ctx, nvgRGBA(255, 255, 255, 255))
-    nvgText(ctx, cx, cy, txt, nil)
+    nvgFontSize(ctx, math.floor(104 + pop * 14))
+    OutlineText(ctx, cx, cy + 4, txt, { 255, 214, 64 }, { 16, 38, 104 }, 5)
+    nvgFontSize(ctx, math.floor(104 + pop * 14) - 8)
+    nvgFillColor(ctx, nvgRGBA(255, 255, 255, 70))
+    nvgText(ctx, cx - 2, cy + 1, txt, nil)
 end
 
 ---@param ctx NVGContextWrapper
@@ -466,43 +562,51 @@ function Hud.DrawBanner(ctx, w, h)
     local b = Hud.banner
     local k = b.t / b.life
     local alpha = math.floor(255 * (1 - k * k))
-    local pop = 1 + 0.14 * math.max(0, 1 - b.t * 8)
-    local fs = math.floor(54 * pop)
+    local pop = 1 + 0.16 * math.max(0, 1 - b.t * 8)
+    local fs = math.floor(48 * pop)
     nvgFontSize(ctx, fs)
     nvgFontFace(ctx, "sans")
     nvgTextAlign(ctx, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE)
     local adv = nvgTextBounds(ctx, 0, 0, b.text, nil)
     local tw = adv or (#b.text * fs)
-    local pw, ph = math.min(tw + 96, w - 24), fs + 36
+    local pw, ph = math.min(tw + 104, w - 24), fs + 38
     local ins = Hud.insets or { left = 0, top = 0, right = 0, bottom = 0 }
     local cx = ins.left + (w - ins.left - ins.right) * 0.5
-    local cy = ins.top + (h - ins.top - ins.bottom) * 0.3
+    local cy = ins.top + (h - ins.top - ins.bottom) * 0.30
     local px, py = cx - pw * 0.5, cy - ph * 0.5
+
+    -- 深蓝果冻横幅 + 主题色粗描边 + 顶部高光 + 底边投影
+    nvgBeginPath(ctx)
+    nvgRoundedRect(ctx, px, py + 6, pw, ph, ph * 0.5)
+    nvgFillColor(ctx, nvgRGBA(4, 14, 48, math.floor(alpha * 0.55)))
+    nvgFill(ctx)
     nvgBeginPath(ctx)
     nvgRoundedRect(ctx, px, py, pw, ph, ph * 0.5)
-    nvgFillColor(ctx, nvgRGBA(8, 16, 32, math.floor(alpha * 0.55)))
+    nvgFillPaint(ctx, nvgLinearGradient(ctx, 0, py, 0, py + ph,
+        nvgRGBA(44, 92, 204, alpha), nvgRGBA(18, 42, 122, alpha)))
     nvgFill(ctx)
-    nvgStrokeWidth(ctx, 2)
-    nvgStrokeColor(ctx, nvgRGBA(b.color[1], b.color[2], b.color[3], math.floor(alpha * 0.5)))
+    nvgStrokeWidth(ctx, 4)
+    nvgStrokeColor(ctx, nvgRGBA(b.color[1], b.color[2], b.color[3], alpha))
     nvgStroke(ctx)
-    nvgFillColor(ctx, nvgRGBA(0, 0, 0, math.floor(alpha * 0.55)))
-    nvgText(ctx, cx + 3, cy + 3, b.text, nil)
-    nvgFillColor(ctx, nvgRGBA(b.color[1], b.color[2], b.color[3], alpha))
-    nvgText(ctx, cx, cy, b.text, nil)
+    nvgBeginPath(ctx)
+    nvgRoundedRect(ctx, px + 12, py + 5, pw - 24, ph * 0.34, ph * 0.17)
+    nvgFillPaint(ctx, nvgLinearGradient(ctx, 0, py + 5, 0, py + 5 + ph * 0.34,
+        nvgRGBA(255, 255, 255, math.floor(alpha * 0.30)), nvgRGBA(255, 255, 255, 0)))
+    nvgFill(ctx)
+
+    -- 文字：主题色填充 + 深色描边
+    OutlineText(ctx, cx, cy, b.text,
+        { b.color[1], b.color[2], b.color[3], alpha },
+        { 10, 22, 66, alpha }, 4)
 end
 
----@param ctx NVGContextWrapper
----@param w integer
----@param h integer
----@param st table
--- 金币图标（与界面金币图标同款：矢量圆形金币，结算金币行使用）
+--- 金币图标（与界面金币图标同款：矢量圆形金币，结算金币行使用）
 ---@param ctx NVGContextWrapper
 ---@param cx number 中心 x
 ---@param cy number 中心 y
 ---@param d number 直径（基准像素）
 local function DrawCoinIcon(ctx, cx, cy, d)
     local r = d * 0.5
-    -- 外圈：深金渐变 + 轻投影
     nvgBeginPath(ctx)
     nvgCircle(ctx, cx, cy + d * 0.07, r)
     nvgFillColor(ctx, nvgRGBA(40, 22, 4, 70))
@@ -512,24 +616,20 @@ local function DrawCoinIcon(ctx, cx, cy, d)
     nvgFillPaint(ctx, nvgLinearGradient(ctx, cx, cy - r, cx, cy + r,
         nvgRGBA(255, 218, 116, 255), nvgRGBA(204, 122, 16, 255)))
     nvgFill(ctx)
-    -- 内面：亮金渐变
     nvgBeginPath(ctx)
     nvgCircle(ctx, cx, cy, r * 0.78)
     nvgFillPaint(ctx, nvgLinearGradient(ctx, cx, cy - r * 0.78, cx, cy + r * 0.78,
         nvgRGBA(255, 238, 154, 255), nvgRGBA(246, 176, 40, 255)))
     nvgFill(ctx)
-    -- 内圈细线
     nvgBeginPath(ctx)
     nvgCircle(ctx, cx, cy, r * 0.64)
     nvgStrokeWidth(ctx, math.max(1, d * 0.05))
     nvgStrokeColor(ctx, nvgRGBA(210, 136, 22, 170))
     nvgStroke(ctx)
-    -- 左上高光圆点
     nvgBeginPath(ctx)
     nvgCircle(ctx, cx - r * 0.30, cy - r * 0.32, r * 0.16)
     nvgFillColor(ctx, nvgRGBA(255, 255, 238, 210))
     nvgFill(ctx)
-    -- 中心菱形反光
     nvgBeginPath(ctx)
     nvgMoveTo(ctx, cx, cy - r * 0.40)
     nvgLineTo(ctx, cx + r * 0.16, cy)
@@ -541,9 +641,11 @@ local function DrawCoinIcon(ctx, cx, cy, d)
 end
 
 function Hud.DrawGameOver(ctx, w, h, st)
+    -- 深海蓝渐变遮罩（保留一点战场背景）
     nvgBeginPath(ctx)
     nvgRect(ctx, 0, 0, w, h)
-    nvgFillColor(ctx, nvgRGBA(8, 12, 22, 170))
+    nvgFillPaint(ctx, nvgLinearGradient(ctx, 0, 0, 0, h,
+        nvgRGBA(10, 34, 92, 190), nvgRGBA(6, 16, 52, 205)))
     nvgFill(ctx)
 
     nvgFontFace(ctx, "sans")
@@ -553,15 +655,59 @@ function Hud.DrawGameOver(ctx, w, h, st)
     local ux = ins.left + (w - ins.left - ins.right) * 0.5
     local uy = ins.top
     local uh = h - ins.top - ins.bottom
+    local tableTop = uy + uh * 0.445
+    local rowH = 30
 
-    nvgFontSize(ctx, 48)
-    nvgFillColor(ctx, nvgRGBA(255, 230, 120, 255))
-    nvgText(ctx, ux, uy + uh * 0.2, st.winnerText or "", nil)
+    -- 白色果冻结算气泡卡片（包住标题/比分/榜单/战绩）
+    local cardW = math.min(700, w - ins.left - ins.right - 32)
+    local cardTop = uy + uh * 0.112
+    local cardBottom = tableTop + 50 + 6 * rowH + 68
+    local cardH = cardBottom - cardTop
+    local cardX = ux - cardW * 0.5
+    nvgBeginPath(ctx)
+    nvgRoundedRect(ctx, cardX, cardTop + 10, cardW, cardH, 36)
+    nvgFillColor(ctx, nvgRGBA(4, 14, 48, 150))
+    nvgFill(ctx)
+    nvgBeginPath(ctx)
+    nvgRoundedRect(ctx, cardX, cardTop, cardW, cardH, 36)
+    nvgFillPaint(ctx, nvgLinearGradient(ctx, 0, cardTop, 0, cardTop + cardH,
+        nvgRGBA(255, 255, 255, 252), nvgRGBA(220, 241, 255, 252)))
+    nvgFill(ctx)
+    nvgStrokeWidth(ctx, 4)
+    nvgStrokeColor(ctx, nvgRGBA(44, 126, 246, 255))
+    nvgStroke(ctx)
+    nvgBeginPath(ctx)
+    nvgRoundedRect(ctx, cardX + 16, cardTop + 8, cardW - 32, 46, 23)
+    nvgFillPaint(ctx, nvgLinearGradient(ctx, 0, cardTop + 8, 0, cardTop + 54,
+        nvgRGBA(255, 255, 255, 200), nvgRGBA(255, 255, 255, 0)))
+    nvgFill(ctx)
 
-    nvgFontSize(ctx, 26)
-    nvgFillColor(ctx, nvgRGBA(255, 255, 255, 230))
-    nvgText(ctx, ux, uy + uh * 0.29,
-        string.format("%d  :  %d", math.floor(st.blue + 0.5), math.floor(st.red + 0.5)), nil)
+    -- 胜负大标题：金色/冰白粗体 + 深蓝描边
+    local titleTxt = st.winnerText or ""
+    local titleColor = { 255, 206, 54 }
+    if st.winner == nil or st.winner == 0 then titleColor = { 255, 255, 255 } end
+    nvgFontSize(ctx, 50)
+    OutlineText(ctx, ux, uy + uh * 0.196, titleTxt, titleColor, { 16, 38, 104 }, 4.5)
+
+    -- 比分胶囊
+    local scW, scH = 240, 44
+    local scX, scY = ux - scW * 0.5, uy + uh * 0.29 - scH * 0.5
+    GlossPill(ctx, scX, scY, scW, scH, { 255, 255, 255 }, { 206, 234, 255 }, { 44, 126, 246 }, { bw = 2.5, radius = 22, shadow = 80 })
+    local blueSc = math.floor(st.blue + 0.5)
+    local redSc = math.floor(st.red + 0.5)
+    nvgFontSize(ctx, 27)
+    local bc = Settings.CampColor[1]
+    local rc = Settings.CampColor[2]
+    nvgTextAlign(ctx, NVG_ALIGN_RIGHT | NVG_ALIGN_MIDDLE)
+    nvgFillColor(ctx, nvgRGBA(math.floor(bc[1] * 255), math.floor(bc[2] * 255), math.floor(bc[3] * 255), 255))
+    nvgText(ctx, ux - 26, scY + scH * 0.5, tostring(blueSc), nil)
+    nvgTextAlign(ctx, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE)
+    nvgFillColor(ctx, nvgRGBA(30, 56, 112, 255))
+    nvgText(ctx, ux, scY + scH * 0.5, ":", nil)
+    nvgTextAlign(ctx, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE)
+    nvgFillColor(ctx, nvgRGBA(math.floor(rc[1] * 255), math.floor(rc[2] * 255), math.floor(rc[3] * 255), 255))
+    nvgText(ctx, ux + 26, scY + scH * 0.5, tostring(redSc), nil)
+    nvgTextAlign(ctx, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE)
 
     -- 告诉玩家自己所在队伍的胜负（单机取本地玩家，联机取 viewer）
     local myCamp = Hud.localPlayer and Hud.localPlayer.camp or Hud.viewerCamp
@@ -577,15 +723,15 @@ function Hud.DrawGameOver(ctx, w, h, st)
     if myCamp and myCamp > 0 then
         local won = st.winner == myCamp
         nvgFontSize(ctx, 22)
-        nvgFillColor(ctx, won and nvgRGBA(255, 230, 120, 255)
-            or nvgRGBA(185, 202, 232, 235))
-        nvgText(ctx, ux, uy + uh * 0.335,
-            won and Text.winText or Text.loseText, nil)
+        OutlineText(ctx, ux, uy + uh * 0.338,
+            won and Text.winText or Text.loseText,
+            won and { 255, 188, 40 } or { 236, 244, 255 },
+            { 28, 56, 118 }, 1.8)
     end
 
     if reasonText then
         nvgFontSize(ctx, 15)
-        nvgFillColor(ctx, nvgRGBA(160, 185, 220, 230))
+        nvgFillColor(ctx, nvgRGBA(92, 122, 178, 245))
         nvgText(ctx, ux, uy + uh * 0.372, reasonText, nil)
     end
 
@@ -598,16 +744,15 @@ function Hud.DrawGameOver(ctx, w, h, st)
         end
         if mine then
             nvgFontSize(ctx, 16)
-            nvgFillColor(ctx, nvgRGBA(235, 240, 250, 235))
+            nvgFillColor(ctx, nvgRGBA(26, 52, 108, 245))
             nvgText(ctx, ux, uy + uh * 0.408, string.format(Text.myStatsFormat,
                 mine.stolen or 0, mine.deposited or 0, mine.hits or 0, mine.hitTaken or 0), nil)
         end
     end
 
-    local tableTop = uy + uh * 0.445
     Hud.DrawLeaderboard(ctx, w, h, st.rows or {}, tableTop)
 
-    -- 轻量生涯留存（胜/负、连胜、单局最高入库）+ 本局金币奖励
+    -- 轻量生涯留存 + 本局金币奖励
     if Hud.record then
         local rec = Hud.record
         local txt = string.format(Text.careerFormat,
@@ -616,20 +761,21 @@ function Hud.DrawGameOver(ctx, w, h, st)
         if rec.newBestStreak then badge = Text.newBestStreak elseif rec.newBestDeposited then badge = Text.newBestDeposit end
         local lineY = tableTop + 50 + 6 * 30 + 6
         nvgFontSize(ctx, 14)
-        nvgFillColor(ctx, nvgRGBA(180, 200, 230, 230))
+        nvgFillColor(ctx, nvgRGBA(54, 84, 144, 240))
         nvgText(ctx, ux, lineY, txt .. badge, nil)
         if rec.coinsEarned ~= nil then
             local coinText = string.format(Text.rewardFormat, rec.coinsEarned or 0, rec.coins or 0)
-            nvgFontSize(ctx, 15)
-            local adv = nvgTextBounds(ctx, 0, 0, coinText, nil) or (#coinText * 15)
-            local iconSize = 19
+            nvgFontSize(ctx, 16)
+            nvgFillColor(ctx, nvgRGBA(196, 96, 0, 255))
+            local adv = nvgTextBounds(ctx, 0, 0, coinText, nil) or (#coinText * 16)
+            local iconSize = 20
             local gap = 7
             local totalW = iconSize + gap + adv
             local startX = ux - totalW * 0.5
-            local textY = lineY + 23
+            local textY = lineY + 24
             DrawCoinIcon(ctx, startX + iconSize * 0.5, textY, iconSize)
-            nvgFillColor(ctx, nvgRGBA(255, 226, 130, 245))
             nvgTextAlign(ctx, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE)
+            nvgFillColor(ctx, nvgRGBA(196, 96, 0, 255))
             nvgText(ctx, startX + iconSize + gap, textY, coinText, nil)
             nvgTextAlign(ctx, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE)
         end
@@ -653,10 +799,10 @@ function Hud.DrawLeaderboard(ctx, w, h, rows, top)
     local rowH = 30
 
     -- 列位置：名字 / 抢帽 / 入库 / 命中 / 被砸
-    local colName = x0 + 16
+    local colName = x0 + 40
     local cols = {}
     for i = 0, 3 do
-        cols[i + 1] = x0 + tableW * (0.48 + 0.13 * i)
+        cols[i + 1] = x0 + tableW * (0.50 + 0.125 * i)
     end
 
     nvgFontFace(ctx, "sans")
@@ -664,7 +810,7 @@ function Hud.DrawLeaderboard(ctx, w, h, rows, top)
     -- 表头
     nvgFontSize(ctx, 15)
     nvgTextAlign(ctx, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE)
-    nvgFillColor(ctx, nvgRGBA(150, 170, 205, 230))
+    nvgFillColor(ctx, nvgRGBA(84, 114, 172, 240))
     nvgText(ctx, colName, top, Text.lbChar, nil)
     nvgTextAlign(ctx, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE)
     local heads = { Text.lbStolen, Text.lbDeposited, Text.lbHits, Text.lbHitTaken }
@@ -678,35 +824,65 @@ function Hud.DrawLeaderboard(ctx, w, h, rows, top)
         local cr = math.floor(c[1] * 255)
         local cg = math.floor(c[2] * 255)
         local cb = math.floor(c[3] * 255)
+        local rx, ry, rw, rh = x0, y - rowH * 0.43, tableW, rowH * 0.86
 
-        -- 行底
+        -- 行底：MVP 金色果冻，其余白→冰蓝果冻
         nvgBeginPath(ctx)
-        nvgRoundedRect(ctx, x0, y - rowH * 0.42, tableW, rowH * 0.84, 6)
-        nvgFillColor(ctx, i == 1 and nvgRGBA(255, 230, 120, 38) or nvgRGBA(255, 255, 255, 16))
+        nvgRoundedRect(ctx, rx, ry + 2, rw, rh, 13)
+        nvgFillColor(ctx, nvgRGBA(10, 40, 110, 45))
         nvgFill(ctx)
+        nvgBeginPath(ctx)
+        nvgRoundedRect(ctx, rx, ry, rw, rh, 13)
+        if i == 1 then
+            nvgFillPaint(ctx, nvgLinearGradient(ctx, 0, ry, 0, ry + rh,
+                nvgRGBA(255, 252, 224, 255), nvgRGBA(255, 228, 150, 255)))
+        else
+            nvgFillPaint(ctx, nvgLinearGradient(ctx, 0, ry, 0, ry + rh,
+                nvgRGBA(255, 255, 255, 245), nvgRGBA(224, 242, 255, 245)))
+        end
+        nvgFill(ctx)
+        nvgStrokeWidth(ctx, i == 1 and 2.2 or 1.4)
+        nvgStrokeColor(ctx, i == 1 and nvgRGBA(214, 132, 0, 255) or nvgRGBA(cr, cg, cb, 135))
+        nvgStroke(ctx)
 
-        -- 阵营色条
+        -- 名次圆徽章（第 1 名金色、其余蓝色）
+        local rankX = rx + 20
         nvgBeginPath(ctx)
-        nvgRoundedRect(ctx, x0 + 6, y - rowH * 0.28, 5, rowH * 0.56, 2)
-        nvgFillColor(ctx, nvgRGBA(cr, cg, cb, 255))
+        nvgCircle(ctx, rankX, y, 11)
+        if i == 1 then
+            nvgFillPaint(ctx, nvgLinearGradient(ctx, 0, y - 11, 0, y + 11,
+                nvgRGBA(255, 226, 90, 255), nvgRGBA(255, 158, 20, 255)))
+        else
+            nvgFillPaint(ctx, nvgLinearGradient(ctx, 0, y - 11, 0, y + 11,
+                nvgRGBA(120, 206, 255, 255), nvgRGBA(52, 132, 246, 255)))
+        end
         nvgFill(ctx)
+        nvgStrokeWidth(ctx, 1.5)
+        nvgStrokeColor(ctx, i == 1 and nvgRGBA(160, 82, 0, 255) or nvgRGBA(18, 72, 168, 255))
+        nvgStroke(ctx)
+        nvgFontSize(ctx, 13)
+        nvgTextAlign(ctx, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE)
+        nvgFillColor(ctx, nvgRGBA(255, 255, 255, 255))
+        nvgText(ctx, rankX, y, tostring(i), nil)
 
         -- 名字
         local name = Settings.GetCharacter(r.charId).displayName
         if r.isBot then name = name .. " (AI)" end
         if i == 1 then name = "MVP  " .. name end
-        nvgFontSize(ctx, 17)
+        nvgFontSize(ctx, 16)
         nvgTextAlign(ctx, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE)
-        nvgFillColor(ctx, i == 1 and nvgRGBA(255, 230, 120, 255)
-            or nvgRGBA(255, 255, 255, 235))
+        nvgFillColor(ctx, i == 1 and nvgRGBA(150, 76, 0, 255) or nvgRGBA(26, 52, 108, 245))
         nvgText(ctx, colName, y, name, nil)
 
         -- 数值
         nvgTextAlign(ctx, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE)
         local vals = { r.stolen, r.deposited, r.hits, r.hitTaken }
         for k = 1, 4 do
-            nvgFillColor(ctx, (k == 2 and r.deposited > 0)
-                and nvgRGBA(255, 230, 120, 255) or nvgRGBA(235, 240, 250, 235))
+            if k == 2 and r.deposited > 0 then
+                nvgFillColor(ctx, nvgRGBA(206, 102, 0, 255))
+            else
+                nvgFillColor(ctx, i == 1 and nvgRGBA(120, 66, 0, 245) or nvgRGBA(40, 70, 130, 240))
+            end
             nvgText(ctx, cols[k], y, tostring(vals[k]), nil)
         end
     end

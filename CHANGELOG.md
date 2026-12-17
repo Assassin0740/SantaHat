@@ -1,5 +1,27 @@
 # 变更记录（CHANGELOG）
 
+## 2026-12-17 晚（蓄力踏步像素帧 / 背帽移到身侧压低 / 高对比瞄准线 / 球球大作战风糖果 UI）
+
+### 改进
+- **蓄力时脚会动（像素帧重绘）**：新增 `assets/generators/gen_charge_frames.py`，对 8 张角色/皮肤图集（`Lazi/Lazi_Ice/Leizi/Leizi_Thunder/Qiezi/Qiezi_Flame/Taozi/Taozi_Mint.png`）逐帧重画第 22/23/24 帧（`Set` 蓄力动画）腿部，沿用各自图集原有腿部调色板：22 帧左脚外踏、右脚抬起；23 帧双脚分开站稳；24 帧右脚落地、左脚抬起，形成左右踏步循环；`Settings.AnimFps.Set` 10 → 12 更利落。
+- **蓄力脚下雪尘**：`View.UpdatePlayerFx(..., charging)` 在蓄力、着地、未眩晕时交替向左右脚侧（x = pos.x ± 0.30）喷出 `kind="charge"` 的小雪屑粒子（每 0.06s，单帧最多 2 个，受 420 粒子上限约束）。
+- **背帽移到身侧、压低不挡头**：`Settings.Carry` 改为 `HeadBaseY = -0.40`、`StackOffsetY = 0.19`，新增 `SideOffsetX = 0.60`；`Entities.LockHats` 把背在身上的帽子放到角色身后侧（`pos.x - facing方向 * 0.60`），`y = pos.y + (-0.40) + 0.19*(i-1)`，随朝向左右镜像；`View.DrawHats` 对背在身上的帽子按 0.68 缩放绘制（金帽光晕同步缩放）。只改视觉位置（携带中帽子本为 kinematic），不影响物理、归属、AI 与平衡。
+- **瞄准线高对比重绘**：`View.DrawTrajectory` 改为深藏青描边 + 橙金主体 + 白色高光的圆点虚线（采样步长 0.032s），亮度波沿弹道流动，满蓄力转为亮金；落点标记改为深色底盘 + 柔光 + 加粗外圈 + 白色内圈 + 4 条对角刻度 + 脉动白芯，亮雪地与深色雪墙上都清晰可辨。
+- **操作提示胶囊**：`View.DrawGuides` 白底 → 冰蓝渐变果冻胶囊（蓝色 2.5px 描边 + 底部投影 + 高光、藏青文字、阵营色圆点带白环）。
+- **球球大作战风糖果 UI**：
+  - 新主视觉资源：`assets/generators/gen_menu_style.py` 生成 `assets/image/ui/menu_bg.png`（1920x1080 青→蓝→靛渐变、中心顶光、放射光线、半透明高光泡泡、四角星芒、粉/青侧光、三层雪丘）与 `assets/image/ui/logo_title.png`（「雪帽大作战」立体渐变描边标题 + 小圣诞帽，Noto Sans SC Black）。
+  - `scripts/ui/Menu.lua`：选角页/弹窗面板背景换成天空蓝泡泡主视觉；按钮改为红/蓝/绿/金/紫糖果渐变 + 高饱和描边 + 4px 硬底阴影 + 顶部高光；卡片白→冰蓝渐变圆角 + 蓝色描边 + 层叠阴影；头像框白→天蓝渐变；标题换成 `logoTitle` 图 + 糖果金币胶囊；按钮文案色改深藏青/亮色系。
+  - `scripts/ui/Hud.lua`（`HudGlow` 起全量重绘）：顶栏不再整条压暗，改为居中悬浮白色果冻胶囊（蓝/红比分泡泡 + 金色计时胶囊，紧急时转红脉动，左上小号藏青难度胶囊）；倒计时为白色冰蓝径向圆盘 + 金色描边数字；横幅/提示/通知全部改为果冻胶囊；结算面板改为深蓝底 + 白色果冻卡片（标题、比分泡泡、胜负与原因、战绩、排行榜、金币奖励），排行榜每行为果冻胶囊 + 圆形名次徽章（MVP 金框、其他蓝框），入库数高亮橙棕。
+  - 兼容低分辨率/矮屏：选角页紧凑分支 logo 缩为 150x62；`UI.Label.lineHeight` 为倍率而非像素（误用 14 会导致 353px 高的标签）。
+- 新增 `scripts/validate_charge_hats.lua`：蓄力 0.30s 校验 `Set` 动画、`AnimFps.Set≥12`、3 帧 22/23/24、左右两侧 `charge` 粒子 ≥2、`hasSnowball`；释放后落地传送并注入 3 顶敌方帽，校验侧位偏移 `-facing*SideOffsetX`（±0.05）、`|dx|≥0.4`、帽顶低于头顶（`firstDy<-0.2`、`topDy<0.35`）、层间距 0.19、朝向翻转镜像，并保持满蓄力 + 3 顶帽截图核对。
+
+### 验证（桌面 preview 运行时后台 `--nosound`，均 0 lua/resource/engine errors、0 Layout Warning）
+- `validate_charge_hats.lua` 1000/1200/150：`COMPLETED`/PASS，checks 14 fails 0；截图核对蓄力踏步帧、3 顶红帽叠在角色身侧低于头顶、橙金瞄准虚线与满蓄力金环。
+- `validate_menu.lua` 520/700/150：PASS，0 失败 0 布局警告（1920x1080 糖果风选角页截图核对）。
+- `validate_dpr_menu.lua` 650/800/150：4/4 PASS（约 905x509 紧凑视口，截图核对完整无溢出）。
+- `validate_snowball_fx.lua` 1700/1900/180：30/30 PASS；`validate_friendly.lua` 1000/1400/150：5/5 PASS；`validate_pause.lua` 2800/3400/150：25/25 PASS；`validate_ui_modes.lua` 500/700/150：32/32 PASS；`validate_input.lua` 420/1200/180：15/15 PASS；`validate_help.lua` 650/800/150：3/3 PASS。
+- 截图抽查：暂停/对局 HUD（悬浮胶囊顶栏、引导胶囊、金暂停按钮、难度胶囊）、皮肤商店（白色果冻卡片 + 糖果按钮）、蓄力姿态与身侧背帽均正常无越界。
+
 ## 2026-12-17 下午（鼠标左键蓄力 / 雪球按下即出 / 0.1 秒短按炸开 / 全套粒子与光效）
 
 ### 新增与调整

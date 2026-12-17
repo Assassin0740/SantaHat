@@ -69,7 +69,8 @@ taptap-maker preview validate --target-dir "D:/Unity Project/SnowHatMaker" \
 | `validate_sudden.lua` | 加时金帽生成/被抢/入库/制胜 |
 | `validate_pause.lua` | 24 项：玩法说明、音量/静音回调、存档重读持久化、暂停冻结时间/物理/输入、恢复、返回选角清零、结算记录、重开 |
 | `validate_help.lua` | 首局自动弹出玩法说明（截图） |
-| `validate_snowball_fx.lua` | 29 项雪球即时出现 / 0.1 秒短按炸开 / 连点不冷却 / 0.18 秒正常投掷 / 奔跑雪尘 / 落地雪雾 / 炸开粒子与形状 / 冲击环与柔光冲击 / 粒子总量上限（含满蓄力姿态截图） |
+| `validate_charge_hats.lua` | 蓄力踏步像素帧（Set 动画 3 帧 + `AnimFps.Set≥12`）、蓄力脚侧雪屑粒子、背帽移到身侧并压低（偏移/镜像/层间距/缩放）14 项（含满蓄力姿态截图） |
+| `validate_snowball_fx.lua` | 30 项雪球即时出现 / 0.1 秒短按炸开 / 连点不冷却 / 0.18 秒正常投掷 / 奔跑雪尘 / 落地雪雾 / 炸开粒子与形状 / 冲击环与柔光冲击 / 粒子总量上限（含满蓄力姿态截图） |
 | `validate_pauseshot.lua` | 暂停/设置面板常驻（截图） |
 | `validate_result.lua` | 结算面板、排行榜四项统计与生涯记录 3/3（截图） |
 | `validate_menu.lua` | 首屏/选角界面（截图） |

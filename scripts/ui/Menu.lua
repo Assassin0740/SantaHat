@@ -13,27 +13,31 @@ local Viewport = require("core.Viewport")
 local UI = require("urhox-libs/UI")
 local Style = require("urhox-libs/UI/Core/Style")
 
-local BROWN_DARK = { 74, 46, 28, 255 }
-local BROWN_TEXT = { 96, 66, 44, 255 }
-local BROWN_SOFT = { 126, 92, 62, 230 }
+-- 球球大作战风糖果配色：深海军蓝文字（在亮白/亮蓝卡片上都清晰）
+local BROWN_DARK = { 20, 42, 96, 255 }
+local BROWN_TEXT = { 46, 76, 138, 255 }
+local BROWN_SOFT = { 96, 124, 178, 235 }
 
--- 按钮配色（柔和渐变 + 细描边 + 投影/内高光）：from=顶部亮色，to=底部主色，
--- text=文字色，rim=描边色。hover/pressed 渐变在模块加载时由主色自动提亮/压暗。
+-- 按钮配色（糖果高饱和渐变 + 深色粗描边 + 底部硬投影 3D 气泡 + 顶部内高光）：
+-- from=顶部亮色，to=底部主色，text=文字色，rim=描边色。
 local BTN_TONES = {
-    red   = { from = { 255, 128, 120, 255 }, to = { 214, 48, 64, 255 },  text = { 255, 250, 246, 255 }, rim = { 128, 22, 36, 150 } },
-    blue  = { from = { 104, 178, 250, 255 }, to = { 46, 108, 208, 255 }, text = { 246, 252, 255, 255 }, rim = { 18, 50, 112, 150 } },
-    green = { from = { 112, 212, 136, 255 }, to = { 42, 148, 90, 255 },  text = { 248, 255, 246, 255 }, rim = { 14, 76, 44, 150 } },
-    gold  = { from = { 255, 232, 146, 255 }, to = { 240, 166, 46, 255 }, text = { 84, 48, 8, 255 },     rim = { 132, 78, 10, 160 } },
+    red    = { from = { 255, 132, 150, 255 }, to = { 255, 58, 104, 255 },  text = { 255, 252, 252, 255 }, rim = { 176, 20, 62, 255 } },
+    blue   = { from = { 104, 224, 255, 255 }, to = { 40, 140, 255, 255 },  text = { 255, 255, 255, 255 }, rim = { 12, 76, 190, 255 } },
+    green  = { from = { 164, 246, 108, 255 }, to = { 52, 204, 86, 255 },   text = { 255, 255, 255, 255 }, rim = { 12, 118, 46, 255 } },
+    gold   = { from = { 255, 240, 112, 255 }, to = { 255, 166, 22, 255 },  text = { 104, 44, 0, 255 },    rim = { 186, 90, 0, 255 } },
+    purple = { from = { 198, 152, 255, 255 }, to = { 124, 84, 250, 255 },  text = { 255, 252, 255, 255 }, rim = { 64, 30, 160, 255 } },
 }
 for _, tone in pairs(BTN_TONES) do
     tone.grad = { direction = "to-bottom", from = tone.from, to = tone.to }
     tone.hoverGrad = { direction = "to-bottom",
-        from = Style.Lighten(tone.from, 0.12), to = Style.Lighten(tone.to, 0.12) }
+        from = Style.Lighten(tone.from, 0.16), to = Style.Lighten(tone.to, 0.10) }
     tone.pressedGrad = { direction = "to-bottom",
-        from = Style.Darken(tone.from, 0.10), to = Style.Darken(tone.to, 0.10) }
+        from = Style.Darken(tone.from, 0.10), to = Style.Darken(tone.to, 0.08) }
     tone.shadow = {
-        { x = 0, y = 4, blur = 10, spread = 0, color = { 4, 10, 24, 92 } },
-        { x = 0, y = 1, blur = 0, spread = 0, color = { 255, 255, 255, 58 }, inset = true },
+        { x = 0, y = 4, blur = 0, spread = 0, color = { 8, 30, 86, 150 } },          -- 硬底边：气泡 3D 厚度
+        { x = 0, y = 7, blur = 12, spread = 0, color = { 4, 18, 64, 80 } },          -- 外投影
+        { x = 0, y = 3, blur = 6, spread = 0, color = { 255, 255, 255, 150 }, inset = true },   -- 顶部果冻高光
+        { x = 0, y = -4, blur = 8, spread = 0, color = { 0, 18, 64, 52 }, inset = true },       -- 底部内暗边
     }
 end
 
@@ -47,18 +51,22 @@ local function ApplyToneToButton(btn, tone)
     btn:SetProp("pressedBackgroundGradient", tone.pressedGrad)
     btn:SetProp("borderColor", tone.rim)
     btn:SetProp("textColor", tone.text)
+    btn:SetProp("boxShadow", tone.shadow)
+    btn:SetProp("borderWidth", 2.5)
 end
 
--- 奶油色圆角卡片：柔和纵向渐变 + 细边 + 大投影与顶部内高光
+-- 亮白蓝果冻气泡卡片：亮白→冰蓝纵向渐变 + 蓝色粗描边 + 底部厚边与外投影 + 顶部内高光
 local CARD_STYLE = {
     gradient = { direction = "to-bottom",
-        from = { 255, 253, 248, 250 }, to = { 243, 231, 208, 250 } },
-    radius = 22,
-    rim = { 150, 108, 72, 95 },
+        from = { 255, 255, 255, 255 }, to = { 222, 242, 255, 255 } },
+    radius = 32,
+    rim = { 42, 122, 244, 255 },
+    borderWidth = 3,
     shadow = {
-        { x = 0, y = 16, blur = 36, spread = 0, color = { 3, 8, 22, 150 } },
-        { x = 0, y = 2, blur = 8, spread = 0, color = { 3, 8, 22, 70 } },
-        { x = 0, y = 1, blur = 0, spread = 0, color = { 255, 255, 255, 170 }, inset = true },
+        { x = 0, y = 9, blur = 0, spread = 0, color = { 16, 62, 168, 190 } },
+        { x = 0, y = 18, blur = 34, spread = 0, color = { 4, 16, 60, 140 } },
+        { x = 0, y = 5, blur = 10, spread = 0, color = { 255, 255, 255, 220 }, inset = true },
+        { x = 0, y = -8, blur = 14, spread = 0, color = { 118, 188, 255, 100 }, inset = true },
     },
 }
 
@@ -136,6 +144,7 @@ local charButtons_ = {}
 local charPortraits_ = {}   -- charId -> 头像 Panel（按已装备皮肤刷新）
 local skinPortraits_ = {}   -- skinId -> 商店皮肤缩略图外框 Panel
 local coinsLabel_ = nil     -- 选角页标题栏金币徽章数字
+local logoPanel_ = nil      -- 选角页左上角标题 Logo（矢量重绘图像）
 
 local state_ = 0          -- 当前对局状态（0 选角 / 1 倒计时 / 2 对局 / 3 结算）
 local paused_ = false
@@ -392,7 +401,7 @@ end
 -- 圆角渐变按钮 / 卡片 / 头像底座（NanoVG 矢量，随分辨率清晰缩放）
 -- ----------------------------------------------------------------------------
 
-local TONE_ALIAS = { primary = "red", secondary = "blue", lime = "green", purple = "blue", pink = "red" }
+local TONE_ALIAS = { primary = "red", secondary = "blue", lime = "green", purple = "purple", pink = "red" }
 
 --- 设置入口文案：默认静音时带「静音」提示，提醒玩家可进设置打开音效/音乐
 local function SettingsButtonText()
@@ -417,7 +426,7 @@ local function SmoothButton(tone, props)
     props.hoverBackgroundGradient = t.hoverGrad
     props.pressedBackgroundGradient = t.pressedGrad
     props.borderRadius = 999
-    props.borderWidth = 1.5
+    props.borderWidth = 2.5
     props.borderColor = t.rim
     props.boxShadow = t.shadow
     props.textColor = props.textColor or t.text
@@ -435,7 +444,7 @@ local function CardPanel(props)
     props = props or {}
     props.backgroundGradient = CARD_STYLE.gradient
     props.borderRadius = CARD_STYLE.radius
-    props.borderWidth = 1.5
+    props.borderWidth = CARD_STYLE.borderWidth
     props.borderColor = CARD_STYLE.rim
     props.boxShadow = CARD_STYLE.shadow
     return props
@@ -445,14 +454,16 @@ end
 ---@param props table
 ---@param boxSize number 底座边长（基准像素）
 local function ApplyAvatarBox(props, boxSize)
+    -- 亮蓝果冻头像气泡：白→天蓝渐变 + 白色粗描边 + 蓝色 3D 底边，像球球大作战的圆形头像徽章
     props.backgroundGradient = { direction = "to-bottom",
-        from = { 255, 250, 240, 255 }, to = { 228, 210, 184, 255 } }
-    props.borderRadius = math.max(8, math.floor(boxSize * 0.28))
-    props.borderWidth = 1.5
-    props.borderColor = { 140, 100, 66, 110 }
+        from = { 120, 222, 255, 255 }, to = { 44, 142, 255, 255 } }
+    props.borderRadius = math.max(10, math.floor(boxSize * 0.34))
+    props.borderWidth = 2.5
+    props.borderColor = { 255, 255, 255, 255 }
     props.boxShadow = {
-        { x = 0, y = 2, blur = 6, spread = 0, color = { 60, 36, 14, 70 } },
-        { x = 0, y = 1, blur = 0, spread = 0, color = { 255, 255, 255, 165 }, inset = true },
+        { x = 0, y = 3, blur = 0, spread = 0, color = { 18, 74, 182, 170 } },
+        { x = 0, y = 5, blur = 9, spread = 0, color = { 10, 40, 120, 80 } },
+        { x = 0, y = 2, blur = 5, spread = 0, color = { 255, 255, 255, 170 }, inset = true },
     }
     return props
 end
@@ -545,6 +556,7 @@ function Menu.Build()
         }
     end
     cardsPanel_ = UI.Panel {
+        id = "cardsPanel",
         gap = 8,
         children = cardRows,
     }
@@ -594,7 +606,7 @@ function Menu.Build()
     }
 
     -- 独立入口：玩法说明 / 皮肤商店 / 设置 / 退出游戏（各自独立面板）
-    helpButton_ = UI.Button(SmoothButton("blue", {
+    helpButton_ = UI.Button(SmoothButton("purple", {
         text = Text.helpButton,
         variant = "secondary",
         fontSize = 13,
@@ -605,7 +617,7 @@ function Menu.Build()
             Menu.ShowHelp()
         end,
     }))
-    shopButton_ = UI.Button(SmoothButton("green", {
+    shopButton_ = UI.Button(SmoothButton("gold", {
         text = string.format(Text.shopButtonFormat, Profile.GetCoins()),
         variant = "secondary",
         fontSize = 13,
@@ -647,7 +659,7 @@ function Menu.Build()
     modeHintLabel_ = UI.Label {
         text = Text.soloModeHint,
         fontSize = 12,
-        fontColor = { 164, 56, 30, 255 },
+        fontColor = { 255, 84, 70, 255 },
         textAlign = "center",
         whiteSpace = "normal",
         maxWidth = "100%",
@@ -656,9 +668,9 @@ function Menu.Build()
 
     coinsLabel_ = UI.Label {
         text = tostring(Profile.GetCoins()),
-        fontSize = 15,
-        width = 60,
-        height = 24,
+        fontSize = 16,
+        width = 64,
+        height = 26,
         fontWeight = "bold",
         fontColor = BTN_TONES.gold.text,
         textAlign = "left",
@@ -670,19 +682,20 @@ function Menu.Build()
         justifyContent = "flex-start",
         gap = 6,
         paddingLeft = 12,
-        paddingRight = 8,
-        width = 128,
-        height = 40,
+        paddingRight = 10,
+        width = 134,
+        height = 44,
         flexShrink = 0,
-        -- 金色圆角胶囊：浅金渐变 + 细描边 + 暖色投影/内高光，与按钮同一套柔和质感
+        -- 糖果金气泡胶囊：亮黄→橙金渐变 + 深金粗描边 + 底边 3D 投影 + 顶部内高光
         backgroundGradient = { direction = "to-bottom",
-            from = { 255, 242, 198, 255 }, to = { 248, 208, 116, 255 } },
+            from = { 255, 244, 168, 255 }, to = { 255, 184, 38, 255 } },
         borderRadius = 999,
-        borderWidth = 1.5,
-        borderColor = { 150, 98, 20, 130 },
+        borderWidth = 2.5,
+        borderColor = { 186, 96, 0, 255 },
         boxShadow = {
-            { x = 0, y = 3, blur = 8, spread = 0, color = { 70, 40, 6, 80 } },
-            { x = 0, y = 1, blur = 0, spread = 0, color = { 255, 255, 255, 120 }, inset = true },
+            { x = 0, y = 4, blur = 0, spread = 0, color = { 12, 40, 96, 140 } },
+            { x = 0, y = 7, blur = 12, spread = 0, color = { 4, 18, 64, 70 } },
+            { x = 0, y = 3, blur = 6, spread = 0, color = { 255, 255, 255, 170 }, inset = true },
         },
         children = {
             UI.Panel {
@@ -695,41 +708,40 @@ function Menu.Build()
             coinsLabel_,
         },
     }
-    local titleBlock = UI.Panel {
-        flex = 1,
-        gap = 2,
-        alignItems = "flex-start",
-        children = {
-            UI.Label {
-                text = Text.gameTitle,
-                fontSize = 32,
-                fontWeight = "bold",
-                fontColor = BROWN_DARK,
-                textAlign = "left",
-            },
-            UI.Label {
-                text = Text.subtitle,
-                fontSize = 12,
-                fontColor = BROWN_TEXT,
-                textAlign = "left",
-                whiteSpace = "normal",
-            },
-        },
+    logoPanel_ = UI.Panel {
+        id = "logoTitle",
+        width = 198,
+        height = 82,
+        backgroundImage = Settings.UI.LogoTitle,
+        backgroundFit = "contain",
+        flexShrink = 0,
+    }
+    local subtitleLabel = UI.Label {
+        id = "subtitleLabel",
+        text = Text.subtitle,
+        fontSize = 12,
+        fontWeight = "bold",
+        fontColor = BROWN_TEXT,
+        textAlign = "left",
+        whiteSpace = "nowrap",
     }
     local titleRow = UI.Panel {
+        id = "titleRow",
+        height = 84,
         flexDirection = "row",
         alignItems = "center",
         justifyContent = "space-between",
         gap = 12,
-        children = { titleBlock, coinBadge },
+        children = { logoPanel_, coinBadge },
     }
 
-    startButton_ = UI.Button(SmoothButton("red", {
+    startButton_ = UI.Button(SmoothButton("gold", {
         text = Menu.StartText(),
         variant = "primary",
-        fontSize = 20,
-        height = 52,
+        fontSize = 24,
+        height = 60,
         width = "100%",
+        borderWidth = 3,
         onClick = function()
             if onStart_ then onStart_(selected_, nil) end
         end,
@@ -743,6 +755,7 @@ function Menu.Build()
         alignItems = "stretch",
         children = {
             titleRow,
+            subtitleLabel,
             cardsPanel_,
             modeRow_,
             startButton_,
@@ -762,20 +775,23 @@ function Menu.Build()
         top = 0, left = 0, right = 0, bottom = 0,
         justifyContent = "center",
         alignItems = "center",
-        -- 柔和压暗选角页背后的 AI 演示，避免角色/光圈抢卡片主视觉（仍保留可见的演示动态）
-        backgroundColor = { 8, 12, 24, 172 },
+        -- 球球大作战风明亮气泡主视觉：晴空蓝渐变 + 玻璃气泡 + 星光雪丘（矢量生成图）
+        backgroundImage = Settings.UI.MenuBackground,
+        backgroundFit = "cover",
+        backgroundColor = { 40, 146, 255, 255 },
         pointerEvents = "auto",
         children = { selectCard_ },
     }
 
     -- 对局中右上角暂停按钮（触屏可用，键鼠也可按 P / Esc；联机模式不显示）
-    pauseButton_ = UI.Button(SmoothButton("blue", {
+    pauseButton_ = UI.Button(SmoothButton("gold", {
         id = "pauseButton",
         text = Text.pauseButton,
         variant = "secondary",
-        fontSize = 14,
-        height = 44,
-        paddingHorizontal = 14,
+        fontSize = 16,
+        height = 46,
+        paddingHorizontal = 18,
+        borderWidth = 3,
         position = "absolute",
         top = 12, right = 14,
         pointerEvents = "auto",
@@ -801,7 +817,7 @@ function Menu.Build()
                 justifyContent = "center",
                 pointerEvents = "box-none",
                 children = {
-                    UI.Button(SmoothButton("red", {
+                    UI.Button(SmoothButton("gold", {
                         text = Text.againButton,
                         variant = "primary",
                         fontSize = 18,
@@ -877,7 +893,7 @@ function Menu.Build()
         top = 0, left = 0, right = 0, bottom = 0,
         justifyContent = "center",
         alignItems = "center",
-        backgroundColor = { 8, 12, 22, 165 },
+        backgroundColor = { 10, 28, 74, 165 },
         pointerEvents = "auto",
         children = {
             UI.Panel(CardPanel {
@@ -924,7 +940,7 @@ function Menu.Build()
         top = 0, left = 0, right = 0, bottom = 0,
         justifyContent = "center",
         alignItems = "center",
-        backgroundColor = { 8, 12, 22, 150 },
+        backgroundColor = { 10, 28, 74, 150 },
         pointerEvents = "auto",
         children = {
             UI.Panel(CardPanel {
@@ -992,7 +1008,7 @@ function Menu.Build()
         top = 0, left = 0, right = 0, bottom = 0,
         justifyContent = "center",
         alignItems = "center",
-        backgroundColor = { 8, 12, 22, 170 },
+        backgroundColor = { 10, 28, 74, 170 },
         pointerEvents = "auto",
         children = {
             UI.Panel(CardPanel {
@@ -1091,7 +1107,7 @@ function Menu.Build()
         top = 0, left = 0, right = 0, bottom = 0,
         justifyContent = "center",
         alignItems = "center",
-        backgroundColor = { 8, 12, 22, 185 },
+        backgroundColor = { 10, 28, 74, 185 },
         pointerEvents = "auto",
         children = { helpCard_ },
     }
@@ -1144,7 +1160,7 @@ function Menu.Build()
         top = 0, left = 0, right = 0, bottom = 0,
         justifyContent = "center",
         alignItems = "center",
-        backgroundColor = { 8, 12, 22, 190 },
+        backgroundColor = { 10, 28, 74, 190 },
         pointerEvents = "auto",
         children = { modeHelpCard_ },
     }
@@ -1173,7 +1189,7 @@ function Menu.Build()
         top = 0, left = 0, right = 0, bottom = 0,
         justifyContent = "center",
         alignItems = "center",
-        backgroundColor = { 8, 12, 22, 185 },
+        backgroundColor = { 10, 28, 74, 185 },
         pointerEvents = "auto",
         children = {
             UI.Panel(CardPanel {
@@ -1356,7 +1372,7 @@ function Menu.Build()
         top = 0, left = 0, right = 0, bottom = 0,
         justifyContent = "center",
         alignItems = "center",
-        backgroundColor = { 8, 12, 22, 190 },
+        backgroundColor = { 10, 28, 74, 190 },
         pointerEvents = "auto",
         children = { shopCard_ },
     }
@@ -1377,7 +1393,7 @@ function Menu.Build()
         top = 0, left = 0, right = 0, bottom = 0,
         justifyContent = "center",
         alignItems = "center",
-        backgroundColor = { 8, 12, 22, 190 },
+        backgroundColor = { 10, 28, 74, 190 },
         pointerEvents = "auto",
         children = {
             UI.Panel(CardPanel {
@@ -1464,6 +1480,10 @@ ApplyDensity = function()
     compactApplied_ = compact
     selectCard_:SetProp("padding", compact and 12 or 22)
     selectCard_:SetProp("gap", compact and 5 or 10)
+    if logoPanel_ then
+        logoPanel_:SetProp("width", compact and 150 or 198)
+        logoPanel_:SetProp("height", compact and 62 or 82)
+    end
     if cardsPanel_ then
         cardsPanel_:SetProp("gap", compact and 5 or 8)
     end

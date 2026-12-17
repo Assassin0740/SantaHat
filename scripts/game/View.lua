@@ -1021,6 +1021,8 @@ function View.DrawHats(ents)
         local camp = GetNum(n, Settings.VARS.HatCamp, Settings.Camp.Middle)
         local golden = GetBool(n, Settings.VARS.Golden, false)
         local carried = GetBool(n, Settings.VARS.Carried, false)
+        -- 背在身侧的帽子缩小一点，和角色像素并排时不抢角色轮廓
+        local drawScale = carried and 0.68 or 1.0
 
         -- 掉在雪地上的散帽：脚下一点软阴影，帽子不再像浮在空中
         if not carried and camp == Settings.Camp.Middle then
@@ -1031,10 +1033,10 @@ function View.DrawHats(ents)
         -- 加时金帽：金色光晕 + 环绕的小星点，一眼就能认出来
         if golden then
             local pulse = 0.75 + 0.25 * math.sin(View.time * 6.0)
-            Glow(ctx, sx, sy, 1.15 * View.ppu, 255, 206, 70, math.floor(110 * pulse))
+            Glow(ctx, sx, sy, 1.15 * drawScale * View.ppu, 255, 206, 70, math.floor(110 * pulse))
             for i = 1, 5 do
                 local a = View.time * 2.4 + i * (math.pi * 2 / 5)
-                local rr = (0.62 + 0.08 * math.sin(View.time * 5 + i)) * View.ppu
+                local rr = (0.62 + 0.08 * math.sin(View.time * 5 + i)) * drawScale * View.ppu
                 local px, py = sx + math.cos(a) * rr, sy + math.sin(a) * rr
                 local tw = 0.5 + 0.5 * math.sin(View.time * 9 + i * 1.9)
                 Glow(ctx, px, py, 10 + tw * 8, 255, 242, 180, math.floor(90 + 140 * tw))
@@ -1046,18 +1048,20 @@ function View.DrawHats(ents)
 
         SpriteCache.Draw(Settings.Textures.Hat, sx, sy, View.ppu, {
             tint = tint,
-            alpha = carried and 0.95 or 1.0,
+            alpha = carried and 0.98 or 1.0,
+            scale = drawScale,
         })
     end
 end
 
---- 玩家运动表现追踪：落地雪雾 + 奔跑脚下雪尘（只读位置/着地状态，不改任何规则）
+--- 玩家运动表现追踪：落地雪雾 + 奔跑脚下雪尘 + 蓄力搓雪球脚边雪屑（只读位置/着地状态，不改任何规则）
 ---@param playerId integer
 ---@param pos table Vector2-like
 ---@param grounded boolean
 ---@param stunned boolean
 ---@param dt number
-local function UpdatePlayerFx(playerId, pos, grounded, stunned, dt)
+---@param charging? boolean
+local function UpdatePlayerFx(playerId, pos, grounded, stunned, dt, charging)
     local fx = View.playerFx[playerId]
     if fx == nil then
         fx = { x = pos.x, y = pos.y, grounded = grounded, dustT = 0, frame = View.frameId }
@@ -1076,6 +1080,42 @@ local function UpdatePlayerFx(playerId, pos, grounded, stunned, dt)
 
     local vx, vy = dx / dt, dy / dt
     local footY = pos.y - CHAR_FOOT_DROP
+
+    -- 蓄力搓雪球：双脚交替踩地时脚边溅起小雪屑（左右交替，短按 0.1s 内基本不触发）
+    if charging and grounded and not stunned then
+        fx.chargeT = (fx.chargeT or 0.06) - dt
+        local guardC = 0
+        while fx.chargeT <= 0 and guardC < 2 do
+            guardC = guardC + 1
+            fx.chargeStep = (fx.chargeStep or 0) + 1
+            local side = (fx.chargeStep % 2 == 0) and 1 or -1
+            local list = View.particles
+            if #list < View.MAX_PARTICLES then
+                list[#list + 1] = {
+                    x = pos.x + side * 0.30 + Util.Random(-0.05, 0.05),
+                    y = footY + 0.01,
+                    vx = side * Util.Random(0.45, 1.30),
+                    vy = Util.Random(0.85, 1.85),
+                    size = Util.Random(0.035, 0.062),
+                    color = { 222, 242, 255 },
+                    t = 0,
+                    life = Util.Random(0.22, 0.34),
+                    shape = Util.Random() < 0.45 and "flake" or "dot",
+                    rot = Util.Random(0, math.pi * 2),
+                    vr = Util.Random(-7.0, 7.0),
+                    g = 0.85,
+                    drag = 1.85,
+                    floor = false,
+                    glow = false,
+                    kind = "charge",
+                }
+            end
+            fx.chargeT = fx.chargeT + 0.06
+        end
+        if fx.chargeT < 0 then fx.chargeT = 0 end
+    else
+        fx.chargeT = nil
+    end
 
     -- 落地：从空中落到地面的一瞬间扬起一团雪雾 + 小环
     if grounded and not prevGrounded and vy < -1.5 then
@@ -1284,8 +1324,8 @@ function View.DrawPlayers(ents)
         local charging = GetBool(n, Settings.VARS.Charging, false)
         local chargeRatio = charging and GetNum(n, Settings.VARS.Charge, 0) or 0
 
-        -- 移动表现：落地雪雾 + 奔跑雪尘（在画角色前推进本帧位置追踪）
-        UpdatePlayerFx(playerId, pos, grounded, stunned, View.dt)
+        -- 移动表现：落地雪雾 + 奔跑雪尘 + 蓄力脚边雪屑（在画角色前推进本帧位置追踪）
+        UpdatePlayerFx(playerId, pos, grounded, stunned, View.dt, charging)
 
         -- 脚下软阴影：落地时更实，腾空时更淡
         SoftEllipse(ctx, sx, footY + 2,
@@ -1675,19 +1715,33 @@ function View.DrawGuides(ents)
     local tw = adv or (#hint * 20)
     local pillW, pillH = tw + 62, 38
     local pillX, pillY = View.screenW * 0.5 - pillW * 0.5, insetTop + (introVisible and 118 or 72)
+    -- 白色果冻气泡胶囊 + 蓝色粗描边 + 底边投影 + 阵营色圆点徽章 + 深海军蓝文字
+    nvgBeginPath(ctx)
+    nvgRoundedRect(ctx, pillX, pillY + 4, pillW, pillH, pillH * 0.5)
+    nvgFillColor(ctx, nvgRGBA(8, 24, 64, 100))
+    nvgFill(ctx)
     nvgBeginPath(ctx)
     nvgRoundedRect(ctx, pillX, pillY, pillW, pillH, pillH * 0.5)
-    nvgFillColor(ctx, nvgRGBA(10, 20, 38, 150))
+    nvgFillPaint(ctx, nvgLinearGradient(ctx, 0, pillY, 0, pillY + pillH,
+        nvgRGBA(255, 255, 255, 248), nvgRGBA(220, 240, 255, 248)))
     nvgFill(ctx)
-    nvgStrokeWidth(ctx, 1.5)
-    nvgStrokeColor(ctx, nvgRGBA(col[1], col[2], col[3], 130))
+    nvgStrokeWidth(ctx, 2.5)
+    nvgStrokeColor(ctx, nvgRGBA(44, 126, 246, 255))
     nvgStroke(ctx)
-    Glow(ctx, pillX + 22, pillY + pillH * 0.5, 14, col[1], col[2], col[3], 150)
     nvgBeginPath(ctx)
-    nvgCircle(ctx, pillX + 22, pillY + pillH * 0.5, 5)
+    nvgRoundedRect(ctx, pillX + 8, pillY + 3, pillW - 16, pillH * 0.36, pillH * 0.18)
+    nvgFillPaint(ctx, nvgLinearGradient(ctx, 0, pillY + 3, 0, pillY + 3 + pillH * 0.36,
+        nvgRGBA(255, 255, 255, 200), nvgRGBA(255, 255, 255, 0)))
+    nvgFill(ctx)
+    Glow(ctx, pillX + 23, pillY + pillH * 0.5, 15, col[1], col[2], col[3], 150)
+    nvgBeginPath(ctx)
+    nvgCircle(ctx, pillX + 23, pillY + pillH * 0.5, 8)
     nvgFillColor(ctx, nvgRGBA(col[1], col[2], col[3], 255))
     nvgFill(ctx)
-    nvgFillColor(ctx, nvgRGBA(255, 255, 255, 242))
+    nvgStrokeWidth(ctx, 2)
+    nvgStrokeColor(ctx, nvgRGBA(255, 255, 255, 255))
+    nvgStroke(ctx)
+    nvgFillColor(ctx, nvgRGBA(22, 46, 104, 250))
     nvgText(ctx, View.screenW * 0.5 + 10, pillY + pillH * 0.5, hint, nil)
 
     -- 目标在屏幕内就不用画箭头
@@ -1727,6 +1781,7 @@ function View.DrawGuides(ents)
 end
 
 --- 蓄力时的抛物线预览（与投掷完全同一套公式）
+--- 高对比：每个点带深蓝描边 + 橙金主色 + 白色高光，沿路径流动；满蓄力转亮金
 ---@param n Node
 function View.DrawTrajectory(n)
     local ctx = View.ctx
@@ -1738,6 +1793,7 @@ function View.DrawTrajectory(n)
     local ay = GetNum(n, "AimY", 0.35)
     local speed = GetNum(n, "ThrowSpeed", Settings.Snowball.BaseThrowSpeed)
     local ratio = GetNum(n, Settings.VARS.Charge, 0)
+    local t = View.time
 
     local g = Settings.Physics.Gravity * Settings.Snowball.GravityScale
     local sx0 = pos.x - Settings.ThrowPoint.x * facing
@@ -1745,40 +1801,93 @@ function View.DrawTrajectory(n)
     local vx, vy = ax * speed, ay * speed
 
     local full = ratio >= 0.999
-    local r, gcol, b = 255, full and 220 or 255, full and 90 or 255
-    local baseAlpha = full and 240 or 160
+    local cr, cg, cb = 255, 168, 26
+    if full then cr, cg, cb = 255, 214, 36 end
 
-    local step = 0.04
-    local t = 0
+    -- 采样抛物线（0.032s 一个点，虚线更密、更好瞄准）
+    local step = 0.032
+    local pts = {}
+    local tt = 0
     local hitX, hitY
-    while t <= 2.2 do
-        t = t + step
-        local wx = sx0 + vx * t
-        local wy = sy0 + vy * t - 0.5 * g * t * t
+    local guard = 0
+    while tt <= 2.2 and guard < 110 do
+        guard = guard + 1
+        tt = tt + step
+        local wx = sx0 + vx * tt
+        local wy = sy0 + vy * tt - 0.5 * g * tt * tt
         if wy < World.GroundTop() then
             hitX, hitY = wx, World.GroundTop()
+            pts[#pts + 1] = { x = wx, y = hitY, t = tt, hit = true }
             break
         end
         hitX, hitY = wx, wy
-        -- 越远越淡、越小，形成虚线拖尾的透视感
-        local fade = Util.Clamp01(1 - t / 2.2)
-        local sxDot, syDot = View.ToScreenX(wx), View.ToScreenY(wy)
-        nvgBeginPath(ctx)
-        nvgCircle(ctx, sxDot, syDot, 1.8 + 2.4 * fade)
-        nvgFillColor(ctx, nvgRGBA(r, gcol, b, math.floor(baseAlpha * (0.2 + 0.8 * fade))))
-        nvgFill(ctx)
+        pts[#pts + 1] = { x = wx, y = wy, t = tt }
     end
 
-    -- 落点标记：呼吸小圆环，方便瞄准
+    -- 虚线点：深蓝描边打底 → 橙金主色 → 左上白色高光；亮度沿路径向落点方向流动
+    for i = 1, #pts do
+        local p = pts[i]
+        if not p.hit then
+            local fade = Util.Clamp01(1.15 - p.t / 1.9)
+            local wave = 0.5 + 0.5 * math.sin((i * 0.95 - t * 13.0))
+            local r = 2.3 + 3.0 * fade * (0.78 + 0.34 * wave)
+            local a = math.floor(235 * (0.50 + 0.50 * fade))
+            local sxDot, syDot = View.ToScreenX(p.x), View.ToScreenY(p.y)
+
+            nvgBeginPath(ctx)
+            nvgCircle(ctx, sxDot, syDot, r + 2.3)
+            nvgFillColor(ctx, nvgRGBA(10, 26, 62, math.floor(a * 0.82)))
+            nvgFill(ctx)
+            nvgBeginPath(ctx)
+            nvgCircle(ctx, sxDot, syDot, r)
+            nvgFillColor(ctx, nvgRGBA(cr, cg, cb, a))
+            nvgFill(ctx)
+            nvgBeginPath(ctx)
+            nvgCircle(ctx, sxDot - r * 0.28, syDot - r * 0.30, r * 0.40)
+            nvgFillColor(ctx, nvgRGBA(255, 250, 224, math.floor(a * 0.92)))
+            nvgFill(ctx)
+        end
+    end
+
+    -- 落点标记：深色底盘 + 亮色双环 + 四向刻度 + 白芯，呼吸扩散
     if hitX then
         local ix, iy = View.ToScreenX(hitX), View.ToScreenY(hitY)
-        local pulse = 0.5 + 0.5 * math.sin(View.time * 8)
-        Glow(ctx, ix, iy, 18, r, gcol, b, 110)
+        local pulse = 0.5 + 0.5 * math.sin(t * 8.5)
+        local outer = 13 + pulse * 5
+        -- 深色投影底，压住亮雪地
         nvgBeginPath(ctx)
-        nvgCircle(ctx, ix, iy, 6 + pulse * 4)
-        nvgStrokeWidth(ctx, 2)
-        nvgStrokeColor(ctx, nvgRGBA(r, gcol, b, 220))
+        nvgCircle(ctx, ix, iy, outer + 3.5)
+        nvgFillColor(ctx, nvgRGBA(10, 26, 62, 120))
+        nvgFill(ctx)
+        Glow(ctx, ix, iy, 30 + pulse * 8, cr, cg, cb, 150)
+        -- 外环（亮色）
+        nvgBeginPath(ctx)
+        nvgCircle(ctx, ix, iy, outer)
+        nvgStrokeWidth(ctx, 4.2)
+        nvgStrokeColor(ctx, nvgRGBA(cr, cg, cb, 255))
         nvgStroke(ctx)
+        -- 内环（白芯）
+        nvgBeginPath(ctx)
+        nvgCircle(ctx, ix, iy, outer * 0.52)
+        nvgStrokeWidth(ctx, 2.4)
+        nvgStrokeColor(ctx, nvgRGBA(255, 252, 235, 245))
+        nvgStroke(ctx)
+        -- 四向刻度
+        for k = 0, 3 do
+            local a = k * (math.pi * 0.5) + math.pi * 0.25
+            local r0, r1 = outer + 3, outer + 9 + pulse * 3
+            nvgBeginPath(ctx)
+            nvgMoveTo(ctx, ix + math.cos(a) * r0, iy + math.sin(a) * r0)
+            nvgLineTo(ctx, ix + math.cos(a) * r1, iy + math.sin(a) * r1)
+            nvgStrokeWidth(ctx, 3.2)
+            nvgStrokeColor(ctx, nvgRGBA(255, 250, 224, 235))
+            nvgStroke(ctx)
+        end
+        -- 中心圆点
+        nvgBeginPath(ctx)
+        nvgCircle(ctx, ix, iy, 4.4 + pulse * 1.2)
+        nvgFillColor(ctx, nvgRGBA(255, 252, 235, 255))
+        nvgFill(ctx)
     end
 end
 

@@ -19,7 +19,7 @@
   - 表现：全分辨率平滑渲染（已移除像素相机）：矢量柔光/圆角雪堤/平台/冰棱/雪堆/圆形色环/柔光飘雪 + 1920x1080 平滑冬夜背景（线性过滤），角色/帽子 32~38px 手绘贴图保持最近邻清晰像素造型；矢量圆角渐变 UI（卡片/胶囊按钮/圆角头像/矢量金币）；程序化粒子/震屏/飘字/音效。
   - 联机：`network/Server.lua`、`Client.lua`、`Shared.lua`，测试服最小联机链路（1 真人 + 5 AI）曾打通。
 - 最新本地工作区状态（开工时需重新确认）：
-  - 最新状态（2026-12-17）：`6c923e7` 修复雪球友伤/开局滞空/相机跟随；`e7d6132` 完成视觉平滑化（移除 `PixelCamera` 与 Kenney 像素 UI、平滑世界与矢量界面）；后续提交修复超宽屏背景覆盖、选角页层次与静音提示、Bot 节奏调优（`validate_balance` 11/11 PASS）；2026-12-17 下午新增鼠标左键蓄力、雪球按下即出（移除 0.25s 门槛）、0.1s 内松手原地炸开（纯表现）与全套 NanoVG 粒子/光效（`validate_snowball_fx` 29/29 PASS、`validate_balance` 11/11、`validate_perf` 8/8 avg 5.290ms）。
+  - 最新状态（2026-12-17 晚）：`b09edb9` 完成鼠标左键蓄力、雪球按下即出（`MinChargeTime=0`）、0.1s 内松手原地炸开与全套粒子/光效；之后工作区完成蓄力踏步像素帧（8 张图集 22/23/24 帧腿部重绘 + 蓄力脚侧雪屑 + `AnimFps.Set=12`）、背帽移到身侧 `SideOffsetX=0.60` / `HeadBaseY=-0.40` / `StackOffsetY=0.19` / 缩放 0.68、高对比橙金虚线瞄准线与落点标记、球球大作战风糖果 UI（`menu_bg.png`/`logo_title.png` 主视觉、`Menu.lua` 糖果按钮与冰蓝卡片、`Hud.lua` 全量重绘：悬浮果冻顶栏/倒计时盘/横幅/结算卡/排行榜）；`validate_charge_hats` 14/14、`validate_snowball_fx` 30/30、`validate_friendly` 5/5、`validate_pause` 25/25、`validate_ui_modes` 32/32、`validate_input` 15/15、`validate_help` 3/3、`validate_menu` 0 布局警告、`validate_dpr_menu` 4/4 全 PASS。
   - 历史环境坑（已恢复）：shell/ripgrep/子进程 exit code 5 期间改动已恢复验证；`.maker-preview/source` 缓存路径可按 HANDOFF 清理。
 - 配置注意：`.project/settings.json` 中 `multiplayer.enabled = true`，validate 必须带 `--network`（不带会报 UNSUPPORTED）；不要擅自改 false 除非临时验证并改回。
 

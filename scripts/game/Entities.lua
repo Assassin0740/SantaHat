@@ -374,16 +374,19 @@ function Entities.PickUpHat(sim, p, hat)
     sim:Emit("Pick", { playerId = p.id, x = p.node.position2D.x, y = p.node.position2D.y })
 end
 
---- 把捡到的帽子叠戴到头顶（对应 LockAllHatsTransform）
---- 第一顶帽底压住角色头顶（见 Settings.Carry.HeadBaseY），后续逐顶向上叠加
+--- 把捡到的帽子背到身侧（对应 LockAllHatsTransform）
+--- 贴图原生面朝左：帽子堆放在朝向的反侧（身后一侧），高度压在角色身体旁（见 Settings.Carry），
+--- 逐顶小间距向上叠，不再顶在头顶叠成高塔挡住角色像素
 ---@param p table
 function Entities.LockHats(p)
     local pos = p.node.position2D
-    local baseY = Settings.Carry.HeadBaseY
-        or (Settings.CharacterSheet.WorldSize * 0.5 + Settings.HatBody.Size * 0.5 - 0.14)
+    local C = Settings.Carry
+    local baseY = C.HeadBaseY
+    local sideX = C.SideOffsetX or 0.46
+    local dir = -((p.facing or 1) >= 0 and 1 or -1)
     for i, hat in ipairs(p.wornHats) do
-        local y = pos.y + baseY + Settings.Carry.StackOffsetY * (i - 1)
-        hat.node:SetPosition2D(pos.x, y)
+        local y = pos.y + baseY + C.StackOffsetY * (i - 1)
+        hat.node:SetPosition2D(pos.x + dir * sideX, y)
     end
 end
 
