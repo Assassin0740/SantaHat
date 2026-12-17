@@ -16,7 +16,7 @@ local Style = require("urhox-libs/UI/Core/Style")
 -- 球球大作战风糖果配色：深海军蓝文字（在亮白/亮蓝卡片上都清晰）
 local BROWN_DARK = { 20, 42, 96, 255 }
 local BROWN_TEXT = { 46, 76, 138, 255 }
-local BROWN_SOFT = { 96, 124, 178, 235 }
+local BROWN_SOFT = { 68, 98, 158, 245 }
 
 -- 按钮配色（糖果高饱和渐变 + 深色粗描边 + 底部硬投影 3D 气泡 + 顶部内高光）：
 -- from=顶部亮色，to=底部主色，text=文字色，rim=描边色。

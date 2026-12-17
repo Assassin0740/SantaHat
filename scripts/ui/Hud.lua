@@ -498,15 +498,15 @@ function Hud.DrawTopBar(ctx, w, st)
     if Hud.localPlayer then
         local d = Settings.Difficulties[Hud.difficulty] or Settings.Difficulties[Settings.Difficulty.Normal]
         local dtext = string.format(Text.difficultyHudFormat, d.name)
-        nvgFontSize(ctx, 13)
+        nvgFontSize(ctx, 15)
         nvgFontFace(ctx, "sans")
         nvgTextAlign(ctx, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE)
-        local adv = nvgTextBounds(ctx, 0, 0, dtext, nil) or (#dtext * 13)
-        local tw = adv + 26
+        local adv = nvgTextBounds(ctx, 0, 0, dtext, nil) or (#dtext * 15)
+        local tw = adv + 32
         local dx, dy = ins.left + 14, ins.top + 12
-        GlossPill(ctx, dx, dy, tw, 30, { 36, 82, 180 }, { 18, 44, 116 }, { 120, 178, 255 }, { bw = 2, radius = 15, shadow = 70 })
-        nvgFillColor(ctx, nvgRGBA(255, 255, 255, 250))
-        nvgText(ctx, dx + tw * 0.5, dy + 15, dtext, nil)
+        GlossPill(ctx, dx, dy, tw, 34, { 40, 88, 198 }, { 18, 44, 116 }, { 132, 190, 255 }, { bw = 2.2, radius = 17, shadow = 70 })
+        nvgFillColor(ctx, nvgRGBA(255, 255, 255, 255))
+        nvgText(ctx, dx + tw * 0.5, dy + 17, dtext, nil)
     end
 end
 

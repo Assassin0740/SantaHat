@@ -981,11 +981,218 @@ function View.DrawJumpPads()
 end
 
 ---@param ents table
+--- 矢量平滑冰屋（取代 60x31 像素基地贴图 12 倍最近邻放大，避免靠近基地时满屏粗像素块）：
+--- 椭圆拱顶轮廓内逐行排布圆角雪砖（上白下彩渐变 + 柔色描边，无黑边；砖缝间露出阵营色底衬形成层次），
+--- 顶部小雪帽 + 阵营小旗，正面阵营色糖果拱门 + 门洞炉火暖光 + 门楣积雪 + 雪门槛。
+---@param ctx NVGContextWrapper
+---@param sx number 基地中心屏幕 x
+---@param sy number 基地中心屏幕 y
+---@param ppu number
+---@param camp integer
+---@param dir integer 门朝向（蓝方 +1 朝右，红方 -1 朝左）
+local function DrawIgloo(ctx, sx, sy, ppu, camp, dir)
+    local W = (240 / Settings.BasePpu) * ppu
+    local H = (124 / Settings.BasePpu) * ppu
+    local cx = sx
+    local bottomY = sy + H * 0.5 - 0.02 * ppu
+    local blue = (camp == Settings.Camp.Blue)
+    local a = W * 0.485
+    local Hd = H * 0.90
+
+    -- 配色：雪砖（上白下彩蓝/彩粉）、砖边、穹顶底衬（砖缝阴影色）、阵营强调色
+    local brickBot = blue and { 200, 224, 252 } or { 252, 208, 218 }
+    local brickEdge = blue and { 92, 146, 226 } or { 224, 116, 138 }
+    local backTop = blue and { 136, 180, 238 } or { 236, 150, 168 }
+    local backBot = blue and { 78, 124, 206 } or { 188, 92, 118 }
+    local accent = blue and { 44, 128, 250 } or { 252, 76, 104 }
+    local accentDark = blue and { 18, 74, 190 } or { 176, 28, 64 }
+    local accentLight = blue and { 150, 220, 255 } or { 255, 170, 180 }
+
+    -- 穹顶底衬：椭圆拱顶 + 平底，砖缝之间露出深一档的阵营阴影色
+    local CW = rawget(_G, "NVG_CW") or 1
+    nvgBeginPath(ctx)
+    nvgMoveTo(ctx, cx - a, bottomY)
+    nvgEllipseArc(ctx, cx, bottomY, a, Hd, 0, math.pi, math.pi * 2, CW)
+    nvgLineTo(ctx, cx + a, bottomY)
+    nvgClosePath(ctx)
+    nvgFillPaint(ctx, nvgLinearGradient(ctx, 0, bottomY - Hd, 0, bottomY,
+        nvgRGBA(backTop[1], backTop[2], backTop[3], 255),
+        nvgRGBA(backBot[1], backBot[2], backBot[3], 255)))
+    nvgFill(ctx)
+
+    -- 逐行圆角雪砖：行宽按椭圆轮廓在行顶处收窄（阶梯穹顶），行高自下而上渐变分层
+    local rowF = { 0.00, 0.160, 0.325, 0.490, 0.650, 0.805, 0.945 }
+    local gap = 0.036 * ppu
+    local brickTarget = 0.92 * ppu
+    local function RowHalfWidth(f)
+        local s = 1 - f * f
+        if s < 0.02 then s = 0.02 end
+        return a * math.sqrt(s)
+    end
+    for r = 1, #rowF - 1 do
+        local f0, f1 = rowF[r], rowF[r + 1]
+        local yTop = bottomY - f1 * Hd
+        local yBot = bottomY - f0 * Hd
+        local rh = yBot - yTop
+        local hw = RowHalfWidth(f1)
+        local nb = math.floor((hw * 2) / brickTarget + 0.5)
+        if nb < 1 then nb = 1 end
+        local step = (hw * 2) / nb
+        local bw = step - gap
+        local bh = rh - gap * 0.72
+        local by = yTop + gap * 0.36
+        local br = math.min(bh * 0.32, 0.15 * ppu)
+        -- 越靠下越偏蓝/粉，越靠上越白，让穹顶有由亮到暗的体积感
+        local shade = 0.30 + 0.70 * f1
+        local botR = math.floor(brickBot[1] + (246 - brickBot[1]) * shade * 0.75)
+        local botG = math.floor(brickBot[2] + (250 - brickBot[2]) * shade * 0.75)
+        local botB = math.floor(brickBot[3] + (255 - brickBot[3]) * shade * 0.75)
+        for i = 0, nb - 1 do
+            local bx = cx - hw + i * step + gap * 0.5
+            -- 雪砖主体：上白下彩渐变
+            nvgBeginPath(ctx)
+            nvgRoundedRect(ctx, bx, by, bw, bh, br)
+            nvgFillPaint(ctx, nvgLinearGradient(ctx, 0, by, 0, by + bh,
+                nvgRGBA(255, 255, 255, 255),
+                nvgRGBA(botR, botG, botB, 255)))
+            nvgFill(ctx)
+            nvgStrokeWidth(ctx, 0.018 * ppu)
+            nvgStrokeColor(ctx, nvgRGBA(brickEdge[1], brickEdge[2], brickEdge[3], 205))
+            nvgStroke(ctx)
+            -- 顶部高光
+            nvgBeginPath(ctx)
+            nvgRoundedRect(ctx, bx + bw * 0.10, by + bh * 0.10, bw * 0.80, bh * 0.30, bh * 0.15)
+            nvgFillPaint(ctx, nvgLinearGradient(ctx, 0, by + bh * 0.10, 0, by + bh * 0.40,
+                nvgRGBA(255, 255, 255, 215), nvgRGBA(255, 255, 255, 0)))
+            nvgFill(ctx)
+        end
+    end
+
+    -- 顶部蓬松雪帽：贴穹顶最高处铺一排小雪团
+    local domeTop = bottomY - Hd
+    SoftEllipse(ctx, cx, domeTop + 0.055 * H, W * 0.24, 0.055 * H, 20, 52, 112, 62)
+    local bumps = {
+        { -0.150, 0.058, 0.050 }, { -0.080, 0.026, 0.058 }, { 0.000, 0.014, 0.062 },
+        { 0.085, 0.028, 0.058 }, { 0.160, 0.062, 0.048 },
+    }
+    for _, b in ipairs(bumps) do
+        local bx, by, br = cx + b[1] * W, domeTop + b[2] * W - 0.015 * ppu, b[3] * W
+        nvgBeginPath(ctx)
+        nvgCircle(ctx, bx, by, br)
+        nvgFillPaint(ctx, nvgLinearGradient(ctx, 0, by - br, 0, by + br,
+            nvgRGBA(255, 255, 255, 255),
+            nvgRGBA(blue and 222 or 250, blue and 238 or 224, blue and 255 or 230, 255)))
+        nvgFill(ctx)
+    end
+
+    -- 顶部阵营小旗（随风轻摆，朝场地中央）
+    local poleX = cx
+    local poleBase = domeTop - 0.02 * W
+    local poleTop = poleBase - 0.62 * ppu
+    nvgBeginPath(ctx)
+    nvgMoveTo(ctx, poleX, poleBase + 0.035 * H)
+    nvgLineTo(ctx, poleX, poleTop)
+    nvgStrokeWidth(ctx, 0.032 * ppu)
+    nvgStrokeColor(ctx, nvgRGBA(48, 68, 118, 255))
+    nvgStroke(ctx)
+    local wave = math.sin(View.time * 3.4 + camp * 1.9) * 0.05 * ppu
+    local fl = 0.78 * ppu
+    local fh = 0.44 * ppu
+    nvgBeginPath(ctx)
+    nvgMoveTo(ctx, poleX, poleTop)
+    nvgLineTo(ctx, poleX + dir * fl, poleTop + fh * 0.42 + wave)
+    nvgLineTo(ctx, poleX, poleTop + fh * 0.88)
+    nvgClosePath(ctx)
+    nvgFillPaint(ctx, nvgLinearGradient(ctx, poleX, poleTop, poleX + dir * fl, poleTop + fh,
+        nvgRGBA(accentLight[1], accentLight[2], accentLight[3], 255),
+        nvgRGBA(accent[1], accent[2], accent[3], 255)))
+    nvgFill(ctx)
+    nvgStrokeWidth(ctx, 0.024 * ppu)
+    nvgStrokeColor(ctx, nvgRGBA(accentDark[1], accentDark[2], accentDark[3], 220))
+    nvgStroke(ctx)
+    nvgBeginPath(ctx)
+    nvgCircle(ctx, poleX + dir * fl * 0.32, poleTop + fh * 0.44 + wave * 0.4, fh * 0.15)
+    nvgFillColor(ctx, nvgRGBA(255, 255, 255, 240))
+    nvgFill(ctx)
+    nvgBeginPath(ctx)
+    nvgCircle(ctx, poleX, poleTop, 0.062 * ppu)
+    nvgFillColor(ctx, nvgRGBA(255, 220, 96, 255))
+    nvgFill(ctx)
+
+    -- 拱形门洞：阵营色糖果拱框 + 深蓝内壁 + 底部炉火暖光 + 门楣积雪 + 雪门槛
+    local doorW = W * 0.195
+    local doorH = H * 0.50
+    local doorBottom = bottomY
+    local doorTop = doorBottom - doorH
+    local doorCX = cx + dir * 0.36 * ppu
+    local doorLeft = doorCX - doorW * 0.5
+    local rTop = doorW * 0.5
+    local fpad = 0.072 * ppu
+    local flick = 0.80 + 0.20 * math.sin(View.time * 6.4 + camp * 1.7)
+
+    nvgBeginPath(ctx)
+    nvgRoundedRectVarying(ctx, doorLeft - fpad, doorTop - fpad, doorW + fpad * 2, doorH + fpad,
+        rTop + fpad, rTop + fpad, 0.05 * ppu, 0.05 * ppu)
+    nvgFillPaint(ctx, nvgLinearGradient(ctx, 0, doorTop - fpad, 0, doorBottom,
+        nvgRGBA(accentLight[1], accentLight[2], accentLight[3], 255),
+        nvgRGBA(accent[1], accent[2], accent[3], 255)))
+    nvgFill(ctx)
+    nvgStrokeWidth(ctx, 0.020 * ppu)
+    nvgStrokeColor(ctx, nvgRGBA(accentDark[1], accentDark[2], accentDark[3], 230))
+    nvgStroke(ctx)
+
+    nvgBeginPath(ctx)
+    nvgRoundedRectVarying(ctx, doorLeft, doorTop, doorW, doorH, rTop, rTop, 0.03 * ppu, 0.03 * ppu)
+    nvgFillPaint(ctx, nvgLinearGradient(ctx, 0, doorTop, 0, doorBottom,
+        nvgRGBA(12, 22, 56, 255), nvgRGBA(42, 30, 66, 255)))
+    nvgFill(ctx)
+    -- 门洞内壁暖光（拱形内叠一层下暖上透渐变 + 炉芯亮点，像屋里有炉火）
+    local iw = doorW - 0.24 * ppu
+    local ih = doorH * 0.58
+    local ix = doorCX - iw * 0.5
+    local iy = doorBottom - ih
+    nvgBeginPath(ctx)
+    nvgRoundedRectVarying(ctx, ix, iy, iw, ih, iw * 0.5, iw * 0.5, 0.02 * ppu, 0.02 * ppu)
+    nvgFillPaint(ctx, nvgLinearGradient(ctx, 0, iy, 0, doorBottom,
+        nvgRGBA(255, 132, 48, 0), nvgRGBA(255, 208, 116, math.floor(205 + 35 * flick))))
+    nvgFill(ctx)
+    nvgBeginPath(ctx)
+    nvgCircle(ctx, doorCX, doorBottom - ih * 0.30, 0.115 * ppu * (0.9 + 0.15 * flick))
+    nvgFillColor(ctx, nvgRGBA(255, 244, 196, 230))
+    nvgFill(ctx)
+    nvgBeginPath(ctx)
+    nvgRoundedRectVarying(ctx, doorLeft, doorTop, doorW, doorH, rTop, rTop, 0.03 * ppu, 0.03 * ppu)
+    nvgStrokeWidth(ctx, 0.024 * ppu)
+    nvgStrokeColor(ctx, nvgRGBA(24, 38, 84, 235))
+    nvgStroke(ctx)
+
+    -- 门楣积雪（小圆角雪条压在拱框顶）
+    nvgBeginPath(ctx)
+    nvgRoundedRect(ctx, doorLeft - fpad - 0.015 * ppu, doorTop - fpad - 0.055 * ppu,
+        doorW + fpad * 2 + 0.03 * ppu, 0.135 * ppu, 0.0675 * ppu)
+    nvgFillColor(ctx, nvgRGBA(255, 255, 255, 252))
+    nvgFill(ctx)
+    nvgStrokeWidth(ctx, 0.018 * ppu)
+    nvgStrokeColor(ctx, nvgRGBA(brickEdge[1], brickEdge[2], brickEdge[3], 190))
+    nvgStroke(ctx)
+
+    -- 门口雪门槛
+    nvgBeginPath(ctx)
+    nvgRoundedRect(ctx, doorLeft - 0.10 * ppu, doorBottom - 0.085 * ppu,
+        doorW + 0.20 * ppu, 0.14 * ppu, 0.07 * ppu)
+    nvgFillPaint(ctx, nvgLinearGradient(ctx, 0, doorBottom - 0.085 * ppu, 0, doorBottom + 0.055 * ppu,
+        nvgRGBA(255, 255, 255, 255), nvgRGBA(brickBot[1], brickBot[2], brickBot[3], 255)))
+    nvgFill(ctx)
+    nvgStrokeWidth(ctx, 0.018 * ppu)
+    nvgStrokeColor(ctx, nvgRGBA(brickEdge[1], brickEdge[2], brickEdge[3], 200))
+    nvgStroke(ctx)
+end
+
+---@param ents table
 function View.DrawBases(ents)
     local ctx = View.ctx
     for _, b in ipairs(World.bases) do
-        local path = b.camp == Settings.Camp.Blue
-            and Settings.Textures.BlueBase or Settings.Textures.RedBase
+        local dir = b.camp == Settings.Camp.Blue and 1 or -1
         local sx = View.ToScreenX(b.data.x)
         local sy = View.ToScreenY(b.data.y)
 
@@ -993,12 +1200,11 @@ function View.DrawBases(ents)
         SoftEllipse(ctx, sx, View.ToScreenY(World.GroundTop() + 0.02),
             3.0 * View.ppu, 0.22 * View.ppu, 12, 30, 64, 95)
 
-        SpriteCache.Draw(path, sx, sy, View.ppu)
+        -- 矢量平滑冰屋（不再用 60x31 像素贴图放大，整体画面保持平滑高清）
+        DrawIgloo(ctx, sx, sy, View.ppu, b.camp, dir)
 
         -- 冰屋门洞暖光：像屋里生了火，轻微呼吸闪烁（蓝方门朝右，红方门朝左）
-        -- 60x31 基地贴图的世界尺寸为 240/45 x 124/45，门洞中心在贴图中心偏内 4 源像素、
-        -- 偏下 9.5 源像素：世界偏移 x = ±4*4/45 ≈ ±0.36，y = -9.5*4/45 ≈ -0.84。
-        local dir = b.camp == Settings.Camp.Blue and 1 or -1
+        -- 门洞中心在基地中心偏内 0.36、偏下 0.84 世界单位
         local doorX = View.ToScreenX(b.data.x + dir * 0.36)
         local doorY = View.ToScreenY(b.data.y - 0.84)
         local flick = 0.82 + 0.18 * math.sin(View.time * 5.3 + b.camp * 1.7)
@@ -1023,6 +1229,12 @@ function View.DrawHats(ents)
         local carried = GetBool(n, Settings.VARS.Carried, false)
         -- 背在身侧的帽子缩小一点，和角色像素并排时不抢角色轮廓
         local drawScale = carried and 0.68 or 1.0
+        -- 背帽随角色移动轻微上下浮动 + 左右小摆，贴合角色踏步节奏（纯绘制偏移，不改物理位置）
+        local drawY, drawRot = sy, nil
+        if carried then
+            drawY = sy + math.sin(View.time * 3.4 + sx * 0.035) * 1.8
+            drawRot = math.sin(View.time * 2.7 + sy * 0.045) * 0.055
+        end
 
         -- 掉在雪地上的散帽：脚下一点软阴影，帽子不再像浮在空中
         if not carried and camp == Settings.Camp.Middle then
@@ -1046,10 +1258,11 @@ function View.DrawHats(ents)
         -- 原工程帽子不染色（保持红色圣诞帽原样），只有加时赛的金帽染金色便于辨识
         local tint = golden and { 255, 215, 64, 255 } or nil
 
-        SpriteCache.Draw(Settings.Textures.Hat, sx, sy, View.ppu, {
+        SpriteCache.Draw(Settings.Textures.Hat, sx, drawY, View.ppu, {
             tint = tint,
             alpha = carried and 0.98 or 1.0,
             scale = drawScale,
+            rot = drawRot,
         })
     end
 end
@@ -1213,17 +1426,35 @@ local function DrawChargeBall(ctx, ox, oy, ratio)
         Glow(ctx, ox, oy, aura * 1.45, 255, 224, 128, math.floor(70 + 56 * pulse))
     end
 
-    -- 雪球本体：贴图三档取帧 + 连续缩放（按下瞬间 ratio=0 就可见；手比飞行雪球略收 0.8 倍，
-    -- 免得满蓄力的大雪球把角色整个挡住）
-    local HAND_BALL_SCALE = 0.80
+    -- 雪球本体：贴图三档取帧 + 连续缩放（按下瞬间 ratio=0 就可见；手比飞行雪球略收 0.72 倍
+    -- + 呼吸缩放，既显蓄力又有余地看清角色造型）
+    local HAND_BALL_SCALE = 0.72
     local frames = SpriteCache.SnowballFrames
     local fi = ratio < 0.34 and 1 or (ratio < 0.67 and 2 or 3)
+    local wobble = 1 + 0.035 * math.sin(t * (7.0 + 4.5 * ratio))
     local world = Settings.SnowballBody.Radius * 2 * HAND_BALL_SCALE
-        * Util.Lerp(Settings.Snowball.MinScale, Settings.Snowball.MaxScale, ratio)
+        * Util.Lerp(Settings.Snowball.MinScale, Settings.Snowball.MaxScale, ratio) * wobble
     local bob = math.sin(t * (8.0 + 5.0 * ratio)) * (0.018 + 0.024 * ratio) * ppu
     SpriteCache.DrawRect(Settings.Textures.SnowBall, frames[fi], ox, oy + bob, world, world, ppu, {
         rot = -t * math.rad(Settings.Snowball.RotateSpeed) * (0.55 + 0.55 * ratio),
     })
+
+    -- 能量环：沿球体边缘的呼吸描边（冰蓝 → 满蓄力转亮金），让蓄力进度与球体轮廓更清楚
+    local ballR = world * 0.5 * ppu
+    local rr, rg, rb = 150, 214, 255
+    if full then rr, rg, rb = 255, 226, 120 end
+    nvgBeginPath(ctx)
+    nvgCircle(ctx, ox, oy + bob, ballR * (1.06 + 0.03 * pulse))
+    nvgStrokeWidth(ctx, full and 3.0 or 1.8)
+    nvgStrokeColor(ctx, nvgRGBA(rr, rg, rb, math.floor(120 + 110 * ratio)))
+    nvgStroke(ctx)
+    if full then
+        nvgBeginPath(ctx)
+        nvgCircle(ctx, ox, oy + bob, ballR * (1.16 + 0.05 * pulse))
+        nvgStrokeWidth(ctx, 1.6)
+        nvgStrokeColor(ctx, nvgRGBA(255, 248, 220, math.floor(90 + 100 * pulse)))
+        nvgStroke(ctx)
+    end
 
     -- 环绕雪晶：4 颗沿椭圆轨道绕球旋转，蓄力越满转得越快、越亮
     local orbBase = (0.24 + 0.30 * ratio) * ppu
@@ -1342,6 +1573,7 @@ function View.DrawPlayers(ents)
                 flipX = facing > 0,  -- 贴图原生面朝左，facing>0 时镜像成面朝右
                 tint = tint,
                 skinPath = skinPath,
+                camp = camp,  -- 蓝方蓝像素描边 / 红方红像素描边
             })
         end
 
@@ -1824,30 +2056,53 @@ function View.DrawTrajectory(n)
         pts[#pts + 1] = { x = wx, y = wy, t = tt }
     end
 
-    -- 虚线点：深蓝描边打底 → 橙金主色 → 左上白色高光；亮度沿路径向落点方向流动
+    -- 虚线胶囊：沿弹道切线方向的圆角胶囊，深蓝描边打底 → 橙色渐变主色 → 白色高光芯；
+    -- 亮度与长度沿路径向落点方向流动，满蓄力转亮金；胶囊沿弧线首尾相接更像一条弹道
+    nvgLineCap(ctx, NVG_ROUND)
     for i = 1, #pts do
         local p = pts[i]
         if not p.hit then
-            local fade = Util.Clamp01(1.15 - p.t / 1.9)
-            local wave = 0.5 + 0.5 * math.sin((i * 0.95 - t * 13.0))
-            local r = 2.3 + 3.0 * fade * (0.78 + 0.34 * wave)
-            local a = math.floor(235 * (0.50 + 0.50 * fade))
+            local q = pts[i + 1] or pts[i - 1] or p
             local sxDot, syDot = View.ToScreenX(p.x), View.ToScreenY(p.y)
+            local qx, qy = View.ToScreenX(q.x), View.ToScreenY(q.y)
+            local dx, dy = qx - sxDot, qy - syDot
+            local len = math.sqrt(dx * dx + dy * dy)
+            if len < 0.001 then dx, dy, len = 1, 0, 1 end
+            local tx, ty = dx / len, dy / len
 
+            local fade = Util.Clamp01(1.16 - p.t / 1.9)
+            local wave = 0.5 + 0.5 * math.sin(i * 0.95 - t * 13.0)
+            local w = 4.4 + 4.0 * fade * (0.72 + 0.38 * wave)
+            local half = w * 1.10
+            local a = math.floor(240 * (0.48 + 0.52 * fade))
+            local x0, y0 = sxDot - tx * half, syDot - ty * half
+            local x1, y1 = sxDot + tx * half, syDot + ty * half
+
+            -- 深蓝描边胶囊（亮雪地与深色墙前都压得住）
             nvgBeginPath(ctx)
-            nvgCircle(ctx, sxDot, syDot, r + 2.3)
-            nvgFillColor(ctx, nvgRGBA(10, 26, 62, math.floor(a * 0.82)))
-            nvgFill(ctx)
+            nvgMoveTo(ctx, x0, y0)
+            nvgLineTo(ctx, x1, y1)
+            nvgStrokeWidth(ctx, w + 5.0)
+            nvgStrokeColor(ctx, nvgRGBA(8, 22, 58, math.floor(a * 0.86)))
+            nvgStroke(ctx)
+            -- 主体：上浅下深的糖果渐变
             nvgBeginPath(ctx)
-            nvgCircle(ctx, sxDot, syDot, r)
-            nvgFillColor(ctx, nvgRGBA(cr, cg, cb, a))
-            nvgFill(ctx)
+            nvgMoveTo(ctx, x0, y0)
+            nvgLineTo(ctx, x1, y1)
+            nvgStrokePaint(ctx, nvgLinearGradient(ctx, sxDot, syDot - w, sxDot, syDot + w,
+                nvgRGBA(math.min(255, cr + 30), math.min(255, cg + 46), math.min(255, cb + 90), a),
+                nvgRGBA(cr, math.max(0, cg - 46), math.max(0, cb - 10), a)))
+            nvgStroke(ctx)
+            -- 白色高光芯
             nvgBeginPath(ctx)
-            nvgCircle(ctx, sxDot - r * 0.28, syDot - r * 0.30, r * 0.40)
-            nvgFillColor(ctx, nvgRGBA(255, 250, 224, math.floor(a * 0.92)))
-            nvgFill(ctx)
+            nvgMoveTo(ctx, x0, y0)
+            nvgLineTo(ctx, x1, y1)
+            nvgStrokeWidth(ctx, math.max(1.3, w * 0.30))
+            nvgStrokeColor(ctx, nvgRGBA(255, 255, 255, math.floor(a * 0.78)))
+            nvgStroke(ctx)
         end
     end
+    nvgLineCap(ctx, NVG_BUTT or 0)
 
     -- 落点标记：深色底盘 + 亮色双环 + 四向刻度 + 白芯，呼吸扩散
     if hitX then

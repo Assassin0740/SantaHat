@@ -9,6 +9,11 @@
 
 ## 2. 现场状态（2026-12-17 更新）
 
+- **2026-12-17 晚续（角色蓝/红像素描边 / 矢量平滑冰屋 / 细节打磨，本地提交）**：
+  - 阵营描边：`assets/generators/gen_team_outlines.py` 为 8 张角色/皮肤图集生成 16 张描边版 `*_Blue.png`/`*_Red.png`（1656x36，每帧 36x36 = 32x32 居中 + 2px 描边留白；蓝 `#1E60FA`、红 `#F03040`）；`Settings.CharacterSheet.OutlineSuffix/OutlinedFrameSize/OutlinedWorldSize`；`SpriteCache.TeamSheetPath/Prewarm/Size/DrawCharacterFrame(opts.camp)` 按阵营选路，`View.DrawPlayers` 传 `camp`；皮肤描边同样生效；原图集不变。
+  - 矢量冰屋：`View.DrawBases` 改调 `View.DrawIgloo`（椭圆穹顶阵营色底衬 + 6 行圆角雪砖 + 雪帽 + 阵营小旗 + 阵营色糖果拱门/门洞炉火暖光/门楣积雪/雪门槛），不再绘制 12 倍放大的像素 `BlueBase/RedBase.png`（贴图保留）。
+  - 打磨：`View.DrawTrajectory` 胶囊虚线（深蓝描边 + 橙金渐变 + 白高光芯）；`View.DrawChargeBall` 手里雪球 0.72 缩放 + 呼吸 + 冰蓝→金能量环；背帽绘制加浮动/小摆；HUD 难度胶囊 15px/34 高；菜单次级文字加深。
+  - 验证：新增 `validate_team_outline.lua` 9/9；`validate_friendly` 5/5、`validate_charge_hats` 14/14、`validate_snowball_fx` 30/30、`validate_pause` 25/25、`validate_menu` 0 警告、`validate_resilience` 12/12、`validate_perf` PASS（avg 5.595ms、p95 8ms、p99 10ms、内存 +317KB、节点 18→21）。
 - **2026-12-17 晚（蓄力踏步帧 / 身侧背帽 / 高对比瞄准线 / 球球风糖果 UI，本地提交）**：
   - 蓄力动画：`assets/generators/gen_charge_frames.py` 重绘 8 张角色/皮肤图集第 22/23/24 帧（`Set` 动画）腿部踏步循环并保留各自调色板；`Settings.AnimFps.Set` 10→12；`View.UpdatePlayerFx` 蓄力时脚侧交替喷 `kind="charge"` 雪屑。
   - 背帽：`Settings.Carry.HeadBaseY=-0.40`、`StackOffsetY=0.19`、新增 `SideOffsetX=0.60`；`Entities.LockHats` 把背帽放到身后侧 `pos.x - facing*0.60`、`y=pos.y-0.40+0.19*(i-1)`，随朝向镜像；`View.DrawHats` 背帽按 0.68 缩放绘制；纯视觉不改物理/归属/AI。

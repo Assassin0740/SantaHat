@@ -1,5 +1,19 @@
 # 变更记录（CHANGELOG）
 
+## 2026-12-17 晚续（角色蓝/红像素描边 / 矢量平滑冰屋基地 / 弹道胶囊等打磨）
+
+### 改进
+- **角色阵营像素描边（蓝方蓝描边 / 红方红描边）**：新增 `assets/generators/gen_team_outlines.py`，为 8 张角色/皮肤图集各生成蓝、红两份描边图集（`*_Blue.png` / `*_Red.png`，16 张 + `.meta`）。原图集几乎每帧贴满 32x32 帧边界，因此描边版每帧扩为 36x36（原图居中 + 上下左右各 2px 留白，46 帧横排 → 1656x36），透明像素 8 邻域内有不透明像素即填 1 源像素阵营色（蓝 `#1E60FA` / 红 `#F03040`），不透明像素不变。`Settings.CharacterSheet` 新增 `OutlineSuffix/OutlinedFrameSize=36/OutlinedWorldSize=(64/45)*(36/32)=1.6`（等比放大，屏幕像素大小与站位不变）；`SpriteCache.TeamSheetPath/Prewarm/Size` 与 `DrawCharacterFrame` 按 `opts.camp` 选描边图集（未就绪回退原图），皮肤（如 `Lazi_Ice_Blue.png`）同样生效；`View.DrawPlayers` 传 `camp = camp`。原图集保持不变（UI 头像/商店不受影响）。
+- **矢量平滑冰屋基地（解决靠近基地时满屏粗像素块）**：`View.DrawBases` 不再把 60x31 的 `BlueBase/RedBase.png` 放大 12 倍绘制，新增 `View.DrawIgloo` 程序化矢量绘制：椭圆穹顶阵营色底衬（砖缝阴影）+ 6 行圆角雪砖（行宽按穹顶轮廓收窄、上白下彩渐变、顶部高光、柔色描边，无黑边）+ 顶部蓬松雪帽 + 随风轻摆的阵营小旗 + 阵营色糖果拱门 + 深蓝门洞内壁与炉火暖光 + 门楣积雪 + 雪门槛。蓝方冰蓝底衬/蓝旗/蓝门框，红方红粉底衬/红旗/红门框；门洞位置（±0.36, 偏下 0.84 世界单位）与原有门洞暖光/地面光斑对齐，门朝场地中央。原基地贴图保留但不再绘制。
+- **瞄准弹道与蓄力细节打磨**：`View.DrawTrajectory` 虚线由圆点改为沿弹道切线方向的圆角胶囊（深蓝描边 + 橙金上浅下深渐变 + 白色高光芯，亮度/长度沿路径向落点流动，满蓄力亮金）；`View.DrawChargeBall` 手里雪球缩放 0.80→0.72 并加呼吸缩放与冰蓝→亮金能量环（少挡角色脸、蓄力进度更清楚）；背在身侧的帽子加轻微上下浮动与小角度摆动（纯绘制偏移）；HUD 左上难度胶囊放大提亮（15px / 34 高）；菜单次级文字加深提高可读性。
+- 新增 `scripts/validate_team_outline.lua`（+`.meta`）：16 张描边图集预加载就绪、路径助手（经典/皮肤/中立）、对局实绘蓝方全部 `_Blue`/红方全部 `_Red`、帧格 36x36 与世界尺寸 1.6（等像素大小）、无未描边角色残留、皮肤描边 `Lazi_Ice_Blue`（临时覆盖装备读取，不改存档）、两队同框落地截图。
+
+### 验证（桌面 preview 运行时后台 `--nosound`，均 0 lua/resource/engine errors、0 Layout Warning）
+- `validate_team_outline.lua` 3200/3500/150：`COMPLETED`/PASS，9 项 0 失败（蓝方 3 人 `_Blue`、红方 3 人 `_Red`、16/16 图集就绪、几何 36/1.6000、皮肤描边、6/6 落地）；截图核对 6 人同框蓝/红像素描边清晰（首轮截图落在启动加载屏时后移截图帧复跑通过）。
+- 矢量冰屋截图核对（临时脚本，已删）：蓝方冰蓝穹顶蓝旗右开门、红方红粉穹顶红旗左开门，雪砖圆角层次、雪帽、拱门炉火暖光均正常。
+- 回归：`validate_friendly` 5/5、`validate_charge_hats` 14/14、`validate_snowball_fx` 30/30、`validate_pause` 25/25、`validate_menu` 0 失败 0 布局警告、`validate_resilience` 12/12。
+- `validate_perf.lua` 6600/7000/200：PASS（9 项 0 失败；avg=5.595ms、p95=8ms、p99=10ms、Lua 内存增长 317KB、节点 18→21，较前基线 5.278ms 略升但仍远低于 16ms 预算）。
+
 ## 2026-12-17 晚（蓄力踏步像素帧 / 背帽移到身侧压低 / 高对比瞄准线 / 球球大作战风糖果 UI）
 
 ### 改进

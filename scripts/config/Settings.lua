@@ -401,6 +401,12 @@ Settings.CharacterSheet = {
     Ppu = Settings.BasePpu / 2,
     WorldSize = 64 / Settings.BasePpu,
     Path = function(id) return "image/character/" .. id:gsub("^%l", string.upper) .. ".png" end,
+    -- 阵营像素描边图集（gen_team_outlines.py 生成）：每帧 36x36（原 32x32 居中 + 2px 像素描边留白），
+    -- 46 帧横排 → 1656x36；世界尺寸按 36/32 等比放大，屏幕像素大小/站位与旧图集一致。
+    -- 1=蓝方（蓝描边）、2=红方（红描边）；3=中立不描边。
+    OutlineSuffix = { [1] = "_Blue", [2] = "_Red" },
+    OutlinedFrameSize = 36,
+    OutlinedWorldSize = (64 / Settings.BasePpu) * (36 / 32),
 }
 
 -- 动画帧区间（由 Unity 的 .anim 文件 fileID 反查 sprite 名得到，四个角色布局一致）
