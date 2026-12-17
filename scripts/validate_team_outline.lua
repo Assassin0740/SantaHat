@@ -202,7 +202,7 @@ Standalone.onTick = function(dt)
             and h5 == "image/character/Qiezi.png" and h6 == "image/character/Lazi_Yellow.png",
             string.format("%s %s %s %s %s %s", h1, h2, h3, h4, h5, h6))
 
-        -- 皮肤描边实绘：临时让本地玩家用冰霜辣椒皮肤（不改存档），核对绘制本地金色 Lazi_Ice_Yellow
+        -- 皮肤描边实绘：临时让本地玩家用冰霜垃圾桶皮肤（不改存档），核对绘制本地金色 Lazi_Ice_Yellow
         skinCharId = me.charId
         origEquip = Profile.GetEquippedSkinId
         Profile.GetEquippedSkinId = function(charId)

@@ -9,6 +9,11 @@
 
 ## 2. 现场状态（2026-12-17 更新）
 
+- **2026-12-17 深夜续 9（角色改名为垃圾桶/雷电 + 桌面商店整体放大，本地提交）**：
+  - 角色/皮肤显示名：`Settings.lua` 角色 `lazi` 显示名「辣椒」→「垃圾桶」、`leizi` 显示名「雷子」→「雷电」；`Settings.Skins` 名称同步为「经典垃圾桶 / 冰霜垃圾桶 / 经典雷电 / 紫电雷电」（id、价格、图集路径、帽皮路径不变）；`Text.helpLines` 角色行改「垃圾桶均衡 · 雷电蓄力重炮」；`validate_bp.lua` 断言同步（`s.name == "垃圾桶"` / `"雷电"`）。
+  - 商店放大：`Menu.lua` 新增 `ShopDensityConfig` + `ApplyShopDensity`（每个视口刷新重算，不被 compact 未变提前返回跳过）：large 档（非紧凑、高 ≥760、可用宽 ≥1300）卡片最宽 1400、padding 24 / gap 10、列宽 150 / 列距 7 / 行距 12 / 列内 gap 8、头像 56（外框 68）、按钮 148x46 / 字号 12 / 内边距 3、角色名 20、标题 32、金币 22（宽 224 / 图标 30）、说明 15、提示 16、关闭按钮 180x58 / 字号 22；medium 档（可用宽 ≥1180）卡片 1240、列宽 138 / 列距 5 / 行距 10、头像 50（外框 62）、按钮 134x42 / 字号 11、角色名 18、标题 28、金币 18（宽 192 / 图标 26）、说明 14、提示 15、关闭 150x52 / 字号 20；base 档（紧凑屏/窄窗）沿用原尺寸（列宽 100 / 按钮 96x38 / 字号 9 / 头像 44 / 卡片 880），紧凑屏卡片按 96% 视口宽（不扣横向安全区）保证 8 列单排不换行（若按 availW 会挤到 768 宽换行导致 691 高溢出，已修正）。
+  - `PortraitBox` 改为同时返回外框与内层头像 Panel，`skinPortraitInners_` 保存内层；新增引用 `shopTitleLabel_/shopCoinIcon_/shopCloseButton_/shopCols_/shopNameLabels_/shopItemPanels_`，`Menu.Shutdown` 全部清理。
+  - 验证：`validate_ui_modes` 32/32 PASS（report PASS、0 Layout Warning，桌面卡片 1400x741、按钮/说明/关闭完整无裁切，截图 `.tmp/shot_ui_modes.png`）；`validate_bp` 29/29 PASS、`validate_dpr_menu` 6/6 PASS、`validate_economy` 30/30 PASS、`validate_menu` PASS（1400/1800），均 0 Layout Warning；临时紧凑屏入口（假 DPR3 1920x1080 + 刘海 insets）打开商店 0 Layout Warning（8 列单排、卡片在 905x509 内；`.tmp/shot_tmp_compact.png` 右侧轻微裁切为假视口1920与实际窗口1765的截图工具差异），验证后已删除临时脚本。
 - **2026-12-17 深夜续 8（圣诞帽重画 + 付费皮肤专属帽皮，本地提交）**：
   - 新增 `assets/generators/gen_hats.py`（+`.meta`）：程序化分层生成 38x38 像素圣诞帽（圆顶贝塞尔垂尾帽身/5 瓣云朵白绒帽檐/蓬松毛球/5 阶明暗/投影折痕/1px 黑描边/ASCII 徽记带深色描边）。重画 `assets/image/game/Hat.png` 经典红帽（冬青叶红果），新增 8 张付费皮肤帽皮 `Hat_Ice/Thunder/Flame/Mint/Gold/Salmon/Starry/Berry.png`（+`.meta`，均 38x38，世界尺寸 38/45 不变）。
   - `Settings.Skins` 16 项各加 `hatPath`（经典共用 `Hat.png`，付费各专属）；新增 `Settings.HatPathForSkin(skinId)`；`SpriteCache.WorldSize/Prewarm` 纳入全部帽皮；`View.HatPathFor(ents, n)` 只读解析本地玩家背帽按当前皮肤换贴图（其他玩家/AI/地上/中立帽用经典红帽，换装即时生效，不改归属/物理/命中/背包/网络）；`Text.shopDesc` 增付费皮肤附专属帽外观提示。

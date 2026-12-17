@@ -1,5 +1,21 @@
 # 变更记录（CHANGELOG）
 
+## 2026-12-17 深夜续 9（角色改名：辣椒→垃圾桶、雷子→雷电 + 桌面商店整体放大）
+
+### 改动
+- **角色/皮肤显示名**：`scripts/config/Settings.lua` 角色 `lazi` `displayName`「辣椒」→「垃圾桶」、`leizi` `displayName`「雷子」→「雷电」；`Settings.Skins` 名称同步 `经典垃圾桶`、`冰霜垃圾桶`、`经典雷电`、`紫电雷电`（id/price/图集/帽皮路径均不变）；`scripts/config/Text.lua` 玩法说明角色行改为「角色：垃圾桶均衡 · 雷电蓄力重炮 · …」；`scripts/validate_bp.lua` 断言同步。
+- **商店布局分档（`scripts/ui/Menu.lua`）**：新增 `ShopDensityConfig` / `ApplyShopDensity`，在 `ApplyDensity` 中每次视口变化都调用（位于 compact 未变提前返回之前）：
+  - large 档（非紧凑、高 ≥760、可用宽 ≥1300）：卡片最宽 1400（随可用宽）、padding 24 / gap 10、列宽 150 / 列距 7 / 行距 12、列内 gap 8 / 皮肤项 gap 5、头像 56（外框 68）、按钮 148x46 / 字号 12 / paddingHorizontal 3、角色名 20、标题 32、金币 22（宽 224 / 图标 30）、说明 15、提示 16、关闭按钮 180x58 / 字号 22。
+  - medium 档（可用宽 ≥1180）：卡片 1240、padding 18 / gap 8、列宽 138 / 列距 5 / 行距 10、头像 50（外框 62）、按钮 134x42 / 字号 11、角色名 18、标题 28、金币 18（宽 192 / 图标 26）、说明 14、提示 15、关闭 150x52 / 字号 20。
+  - base 档（紧凑屏/窄窗）：沿用基准（列宽 100 / 按钮 96x38 / 字号 9 / 头像 44 / 卡片 880）；紧凑屏卡片按视口宽 96%（不扣横向安全区），避免按安全区可用宽收缩成 768 宽后 8 列换行、卡片 691 高溢出 905x509 视口。
+  - `PortraitBox` 同时返回内层头像 Panel；新增 `skinPortraitInners_` 与 `shopTitleLabel_/shopCoinIcon_/shopCloseButton_/shopCols_/shopNameLabels_/shopItemPanels_` 引用，`Menu.Shutdown` 同步清理。
+- **文档**：README 角色表/商店布局说明同步新名与分档参数。
+
+### 验证（桌面 preview 运行时后台 `--nosound`）
+- `validate_ui_modes.lua` 1300/2200/300：32/32 PASS、report PASS、0 Layout Warning；截图 `.tmp/shot_ui_modes.png` 卡片 1400x741，16 皮肤按钮（含「经典垃圾桶 已拥有」「三文鱼饭团 80金币」）与说明/关闭文字完整无裁切。
+- `validate_bp.lua` 1300/2000/300：29/29 PASS、0 Layout Warning；`validate_dpr_menu.lua` 1300/2000/300：6/6 PASS、0 Layout Warning；`validate_economy.lua` 2400/3200/300：30/30 PASS、0 Layout Warning；`validate_menu.lua` 1400/1800/120：PASS、0 Layout Warning。
+- 临时紧凑屏入口（假 DPR3 1920x1080 + 刘海安全区）打开商店：0 Layout Warning（临时脚本验证后已删除）。
+
 ## 2026-12-17 深夜续 8（圣诞帽重画 + 付费皮肤专属帽皮，本地提交）
 
 ### 改动

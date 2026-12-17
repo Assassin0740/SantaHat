@@ -165,11 +165,11 @@ Settings.Difficulties = {
 -- 角色表（对应 CharacterTable.cs）
 -- ----------------------------------------------------------------------------
 Settings.Characters = {
-    { id = "lazi",   displayName = "辣椒", role = "均衡",
+    { id = "lazi",   displayName = "垃圾桶", role = "均衡",
       trait = "均衡稳健",
       moveMultiplier = 1.00, chargeMultiplier = 1.00, stunTakenMultiplier = 1.00,
       carryResist = 0.0, extraJumps = 0, dropOnlyTopOnHit = false },
-    { id = "leizi",  displayName = "雷子", role = "重炮",
+    { id = "leizi",  displayName = "雷电", role = "重炮",
       trait = "蓄力快·球更沉",
       moveMultiplier = 0.92, chargeMultiplier = 1.25, stunTakenMultiplier = 1.00,
       carryResist = 0.0, extraJumps = 0, dropOnlyTopOnHit = false },
@@ -224,23 +224,23 @@ Settings.Economy = {
 }
 
 -- 皮肤表：每个角色 1 个经典（免费）+ 1 个皮肤（金币购买），共 8 角色 16 款。
--- 8 款付费皮肤均为手绘像素造型（冰霜辣椒 / 紫电雷子 / 赤焰茄子 / 薄荷桃子 / 黄金桶 / 三文鱼饭团 / 星夜蘑菇 / 草莓布丁），非纯换色。
+-- 8 款付费皮肤均为手绘像素造型（冰霜垃圾桶 / 紫电雷电 / 赤焰茄子 / 薄荷桃子 / 黄金桶 / 三文鱼饭团 / 星夜蘑菇 / 草莓布丁），非纯换色。
 -- 只改贴图，不改碰撞、动画帧区间与角色数值；图集仍为 1472x32 46 帧。
 -- hatPath：该皮肤对应的圣诞帽外观（经典皮肤共用经典红帽 Hat.png；付费皮肤附带专属主题帽皮，
 -- 由 assets/generators/gen_hats.py 生成，38x38 与默认帽同尺寸）。本地玩家背着帽子时按当前角色已装备皮肤选帽皮，
 -- 只改绘制贴图，不改帽子归属/物理/命中/背包逻辑。
 -- 原创角色白桶 / 饭团 / 蘑菇 / 布丁由 assets/generators/gen_new_chars.py 分层像素骨架程序化手绘生成。
 Settings.Skins = {
-    { id = "lazi_classic",   charId = "lazi",  name = "经典辣椒", price = 0,
+    { id = "lazi_classic",   charId = "lazi",  name = "经典垃圾桶", price = 0,
       path = "image/character/Lazi.png",
       hatPath = "image/game/Hat.png" },
-    { id = "lazi_ice",       charId = "lazi",  name = "冰霜辣椒", price = 60,
+    { id = "lazi_ice",       charId = "lazi",  name = "冰霜垃圾桶", price = 60,
       path = "image/character/Lazi_Ice.png",
       hatPath = "image/game/Hat_Ice.png" },
-    { id = "leizi_classic",  charId = "leizi", name = "经典雷子", price = 0,
+    { id = "leizi_classic",  charId = "leizi", name = "经典雷电", price = 0,
       path = "image/character/Leizi.png",
       hatPath = "image/game/Hat.png" },
-    { id = "leizi_thunder",  charId = "leizi", name = "紫电雷子", price = 80,
+    { id = "leizi_thunder",  charId = "leizi", name = "紫电雷电", price = 80,
       path = "image/character/Leizi_Thunder.png",
       hatPath = "image/game/Hat_Thunder.png" },
     { id = "qiezi_classic",  charId = "qiezi", name = "经典茄子", price = 0,

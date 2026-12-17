@@ -69,7 +69,7 @@ Check("equip_not_owned", ok == false and reason == "not_owned"
 ok, reason = Profile.EquipSkin("nope")
 Check("equip_unknown", ok == false and reason == "unknown", tostring(reason))
 
--- 购买冰霜辣椒（60 金币）
+-- 购买冰霜垃圾桶（60 金币）
 Profile.AddCoins(60)
 Check("add_coins", Profile.GetCoins() == 100 and Profile.Records().totalEarned == 100,
     string.format("coins=%d", Profile.GetCoins()))

@@ -119,13 +119,13 @@ local function RunFlow()
     Check("you_slot_follows_selected", s1.charId == Menu.SelectedChar(),
         string.format("slot1=%s selected=%s", tostring(s1.charId), tostring(Menu.SelectedChar())))
 
-    -- 4) 重复选角换色：6 席全选辣椒 → 6 种不同颜色
+    -- 4) 重复选角换色：6 席全选垃圾桶 → 6 种不同颜色
     Menu.SetBPPicks({ "lazi", "lazi", "lazi", "lazi", "lazi", "lazi" })
     st = Menu.GetBPState()
     local allLazi, tones = true, {}
     for i = 1, 6 do
         local s = st.slots[i]
-        if s.charId ~= "lazi" or s.name ~= "辣椒" then allLazi = false end
+        if s.charId ~= "lazi" or s.name ~= "垃圾桶" then allLazi = false end
         tones[s.tone] = true
     end
     local toneKinds = 0
@@ -133,7 +133,7 @@ local function RunFlow()
     Check("dup_same_char_all_differ", allLazi and toneKinds == 6 and DuplicateTonesDiffer(st),
         string.format("allLazi=%s toneKinds=%d %s", tostring(allLazi), toneKinds, Tonelist(st)))
 
-    -- 混合重复：桃子×2、雷子×3、茄子×1
+    -- 混合重复：桃子×2、雷电×3、茄子×1
     Menu.SetBPPicks({ "taozi", "taozi", "leizi", "leizi", "leizi", "qiezi" })
     st = Menu.GetBPState()
     local dupOk = DuplicateTonesDiffer(st)
@@ -149,7 +149,7 @@ local function RunFlow()
     Menu.PickChar("leizi")
     st = Menu.GetBPState()
     Check("pick_char_updates_slot", Menu.SelectedChar() == "leizi" and st.slots[1].charId == "leizi"
-        and st.slots[1].name == "雷子" and st.slots[1].tone ~= toneBefore,
+        and st.slots[1].name == "雷电" and st.slots[1].tone ~= toneBefore,
         string.format("selected=%s slot1=%s/%s tone %s->%s", tostring(Menu.SelectedChar()),
             tostring(st.slots[1].charId), tostring(st.slots[1].name), tostring(toneBefore), tostring(st.slots[1].tone)))
     Check("pick_char_dup_still_differ", DuplicateTonesDiffer(st), Tonelist(st))

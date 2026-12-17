@@ -120,7 +120,7 @@ Standalone.onTick = function(dt)
         ok, res, msg = Menu.SkinAction("lazi_ice")
         Check("shop_reclick_no_charge", ok == true and res == "equipped" and Profile.GetCoins() == 79, msg)
 
-        -- 7) 差 1 金币买不起紫电雷子（80）
+        -- 7) 差 1 金币买不起紫电雷电（80）
         ok, res, msg = Menu.SkinAction("leizi_thunder")
         Check("shop_insufficient_one", ok == false and res == "insufficient"
             and string.find(msg, "还差 1 金币", 1, true) ~= nil and Profile.GetCoins() == 79, msg)
@@ -145,7 +145,7 @@ Standalone.onTick = function(dt)
             and loaded.equippedSkins["leizi"] == "leizi_thunder",
             string.format("coins=%d", loaded.coins))
 
-        -- 10) 准备最终截图状态：150 金币 → 买冰霜辣椒+赤焰茄子，再点紫电雷子显示金币不足
+        -- 10) 准备最终截图状态：150 金币 → 买冰霜垃圾桶+赤焰茄子，再点紫电雷电显示金币不足
         Profile.ResetProgress()
         Profile.AddCoins(150)
         Menu.RefreshCoins()

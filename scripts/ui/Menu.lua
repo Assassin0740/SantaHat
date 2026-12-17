@@ -45,7 +45,7 @@ for _, tone in pairs(BTN_TONES) do
 end
 
 -- BP 选角配色：同一角色被多人重复选中时按“第几次出现”顺延颜色，保证重复角色颜色不同。
--- 基础色按角色顺序错开（辣椒金 / 雷子蓝 / 茄子绿 / 桃子紫 / 白桶红 / 饭团青 / 蘑菇莓粉 / 布丁橙），每重复一次取下一个颜色。
+-- 基础色按角色顺序错开（垃圾桶金 / 雷电蓝 / 茄子绿 / 桃子紫 / 白桶红 / 饭团青 / 蘑菇莓粉 / 布丁橙），每重复一次取下一个颜色。
 local PICK_TONES = {
     { key = "gold",   from = { 255, 240, 112, 255 }, to = { 255, 166, 22, 255 },  rim = { 178, 92, 0, 255 },  text = { 96, 44, 0, 255 } },
     { key = "blue",   from = { 104, 224, 255, 255 }, to = { 40, 140, 255, 255 },  rim = { 12, 76, 190, 255 }, text = { 10, 52, 140, 255 } },
@@ -191,6 +191,12 @@ local shopColsRow_ = nil
 local shopCoinsLabel_ = nil
 local shopDescLabel_ = nil
 local shopMsgLabel_ = nil
+local shopTitleLabel_ = nil
+local shopCoinIcon_ = nil
+local shopCloseButton_ = nil
+local shopCols_ = {}            -- 商店角色列 Panel（ApplyShopDensity 用）
+local shopNameLabels_ = {}      -- 商店角色名列标题
+local shopItemPanels_ = {}      -- 商店每个皮肤（头像 + 按钮）容器
 local shopMsg_ = ""
 local shopLastResult_ = ""
 local shopVisible_ = false
@@ -213,6 +219,7 @@ local difficulty_ = nil
 local charButtons_ = {}
 local charPortraits_ = {}   -- charId -> 头像 Panel（按已装备皮肤刷新）
 local skinPortraits_ = {}   -- skinId -> 商店皮肤缩略图外框 Panel
+local skinPortraitInners_ = {} -- skinId -> 商店皮肤缩略图内层 Panel（头像本体）
 local coinsLabel_ = nil     -- BP 标题栏金币徽章数字
 
 local state_ = 0          -- 当前对局状态（0 选角 / 1 倒计时 / 2 对局 / 3 结算）
@@ -330,10 +337,17 @@ function Menu.Shutdown()
     shopCoinsLabel_ = nil
     shopDescLabel_ = nil
     shopMsgLabel_ = nil
+    shopTitleLabel_ = nil
+    shopCoinIcon_ = nil
+    shopCloseButton_ = nil
+    shopCols_ = {}
+    shopNameLabels_ = {}
+    shopItemPanels_ = {}
     skinButtons_ = {}
     charButtons_ = {}
     charPortraits_ = {}
     skinPortraits_ = {}
+    skinPortraitInners_ = {}
     coinsLabel_ = nil
     paused_ = false
     helpVisible_ = false
@@ -585,22 +599,22 @@ end
 ---@return table 带圆角底板的头像控件
 local function PortraitBox(imagePath, size, bgColor)
     local boxSize = size + 12
-    return UI.Panel(ApplyAvatarBox({
+    local inner = UI.Panel {
+        width = size,
+        height = size,
+        borderRadius = math.max(6, math.floor(size * 0.26)),
+        backgroundImage = imagePath,
+        backgroundFit = "contain",
+    }
+    local box = UI.Panel(ApplyAvatarBox({
         width = boxSize,
         height = boxSize,
         alignItems = "center",
         justifyContent = "center",
         flexShrink = 0,
-        children = {
-            UI.Panel {
-                width = size,
-                height = size,
-                borderRadius = math.max(6, math.floor(size * 0.26)),
-                backgroundImage = imagePath,
-                backgroundFit = "contain",
-            },
-        },
+        children = { inner },
     }, boxSize))
+    return box, inner
 end
 
 --- 金币徽章胶囊（主界面右上角与 BP 标题栏共用外观）：亮黄→橙金渐变 + 深金粗描边 + 3D 投影 + 顶部内高光
@@ -1920,7 +1934,7 @@ function Menu.Build()
         },
     }
 
-    -- 皮肤商店面板（每个角色一列 × 经典/皮肤两个按钮；8 角色列收窄为 100 宽、按钮 96 宽单排放进卡片，窄屏自动换行）
+    -- 皮肤商店面板（每个角色一列 × 经典/皮肤两个按钮；基准尺寸 8 列 100 宽，桌面宽屏由 ApplyShopDensity 整体放大）
     shopCoinsLabel_ = UI.Label {
         text = string.format(Text.shopCoinsFormat, Profile.GetCoins()),
         fontSize = 16,
@@ -1941,21 +1955,28 @@ function Menu.Build()
         whiteSpace = "normal",
         maxWidth = "100%",
     }
+    shopCols_ = {}
+    shopNameLabels_ = {}
+    shopItemPanels_ = {}
+    skinPortraits_ = {}
+    skinPortraitInners_ = {}
+    skinButtons_ = {}
     local shopCols = {}
     for _, charId in ipairs(Settings.CharacterOrder) do
         local c = Settings.GetCharacter(charId)
-        local colChildren = {
-            UI.Label {
-                text = c.displayName,
-                fontSize = 15,
-                                                fontWeight = "bold",
-                fontColor = BROWN_DARK,
-                textAlign = "center",
-            },
+        local nameLabel = UI.Label {
+            text = c.displayName,
+            fontSize = 15,
+            fontWeight = "bold",
+            fontColor = BROWN_DARK,
+            textAlign = "center",
         }
+        shopNameLabels_[#shopNameLabels_ + 1] = nameLabel
+        local colChildren = { nameLabel }
         for _, skin in ipairs(Settings.SkinsFor(charId)) do
-            local box = PortraitBox(Settings.SkinPortraitPath(skin.id), 44)
+            local box, inner = PortraitBox(Settings.SkinPortraitPath(skin.id), 44)
             skinPortraits_[skin.id] = box
+            skinPortraitInners_[skin.id] = inner
             local btn = UI.Button(SmoothButton("blue", {
                 text = SkinButtonText(skin),
                 variant = "secondary",
@@ -1968,18 +1989,22 @@ function Menu.Build()
                 end,
             }))
             skinButtons_[skin.id] = btn
-            colChildren[#colChildren + 1] = UI.Panel {
+            local item = UI.Panel {
                 gap = 3,
                 alignItems = "center",
                 children = { box, btn },
             }
+            shopItemPanels_[#shopItemPanels_ + 1] = item
+            colChildren[#colChildren + 1] = item
         end
-        shopCols[#shopCols + 1] = UI.Panel {
+        local col = UI.Panel {
             width = 100,
             gap = 5,
             alignItems = "stretch",
             children = colChildren,
         }
+        shopCols_[#shopCols_ + 1] = col
+        shopCols[#shopCols + 1] = col
     end
     shopColsRow_ = UI.Panel {
         id = "shopColsRow",
@@ -2000,6 +2025,31 @@ function Menu.Build()
         whiteSpace = "normal",
         maxWidth = "100%",
     }
+    shopTitleLabel_ = UI.Label {
+        text = Text.shopTitle,
+        fontSize = 26,
+        fontWeight = "bold",
+        fontColor = BROWN_DARK,
+        textAlign = "center",
+    }
+    shopCoinIcon_ = UI.Panel {
+        width = 24,
+        height = 24,
+        backgroundImage = Settings.UI.CoinImage,
+        backgroundFit = "contain",
+        flexShrink = 0,
+    }
+    shopCloseButton_ = UI.Button(SmoothButton("blue", {
+        text = Text.shopClose,
+        variant = "primary",
+        fontSize = 18,
+        width = 120,
+        height = 48,
+        paddingHorizontal = 12,
+        onClick = function()
+            Menu.HideShop()
+        end,
+    }))
     shopCard_ = UI.Panel(CardPanel {
         width = "96%",
         maxWidth = 880,
@@ -2007,47 +2057,28 @@ function Menu.Build()
         gap = 8,
         alignItems = "stretch",
         children = {
-                    UI.Label {
-                        text = Text.shopTitle,
-                        fontSize = 26,
-                                                                        fontWeight = "bold",
-                fontColor = BROWN_DARK,
-                        textAlign = "center",
-                    },
-                    UI.Panel {
-                        flexDirection = "row",
-                        alignItems = "center",
-                        justifyContent = "center",
-                        gap = 5,
-                        children = {
-                            UI.Panel {
-                                width = 24,
-                                height = 24,
-                                backgroundImage = Settings.UI.CoinImage,
-                                backgroundFit = "contain",
-                                flexShrink = 0,
-                            },
-                            shopCoinsLabel_,
-                        },
-                    },
-                    shopDescLabel_,
-                    shopColsRow_,
-                    shopMsgLabel_,
-                    UI.Panel {
-                        flexDirection = "row",
-                        justifyContent = "center",
-                        alignItems = "center",
-                        children = {
-                            UI.Button(SmoothButton("blue", {
-                                text = Text.shopClose,
-                                variant = "primary",
-                                fontSize = 18,
-                                onClick = function()
-                                    Menu.HideShop()
-                                end,
-                            })),
-                        },
-                    },
+            shopTitleLabel_,
+            UI.Panel {
+                flexDirection = "row",
+                alignItems = "center",
+                justifyContent = "center",
+                gap = 5,
+                children = {
+                    shopCoinIcon_,
+                    shopCoinsLabel_,
+                },
+            },
+            shopDescLabel_,
+            shopColsRow_,
+            shopMsgLabel_,
+            UI.Panel {
+                flexDirection = "row",
+                justifyContent = "center",
+                alignItems = "center",
+                children = {
+                    shopCloseButton_,
+                },
+            },
         },
     })
     shopPanel_ = UI.Panel {
@@ -2170,6 +2201,114 @@ local function HomeStartFontSize()
     return 30
 end
 
+--- 商店布局档位：桌面宽屏放大（8 列单排仍不溢出），中等桌面略收一档，紧凑屏/窄窗沿用基准尺寸
+---@param compact boolean
+---@param vh number
+---@param availW number
+---@return table
+local function ShopDensityConfig(compact, vh, availW)
+    if not compact and vh >= 760 and availW >= 1300 then
+        return { tier = "large",
+            colW = 150, colGap = 7, rowGap = 12, colInnerGap = 8, itemGap = 5,
+            portrait = 56, btnW = 148, btnH = 46, btnFont = 12, btnPadH = 3,
+            nameFont = 20, cardPad = 24, cardGap = 10, cardMaxW = 1400,
+            titleFont = 32, coinsFont = 22, coinsW = 224, coinIcon = 30,
+            descFont = 15, msgFont = 16,
+            closeFont = 22, closeH = 58, closeW = 180, closePadH = 22 }
+    end
+    if not compact and availW >= 1180 then
+        return { tier = "medium",
+            colW = 138, colGap = 5, rowGap = 10, colInnerGap = 7, itemGap = 4,
+            portrait = 50, btnW = 134, btnH = 42, btnFont = 11, btnPadH = 2,
+            nameFont = 18, cardPad = 18, cardGap = 8, cardMaxW = 1240,
+            titleFont = 28, coinsFont = 18, coinsW = 192, coinIcon = 26,
+            descFont = 14, msgFont = 15,
+            closeFont = 20, closeH = 52, closeW = 150, closePadH = 16 }
+    end
+    return { tier = "base",
+        colW = 100, colGap = 4, rowGap = 8, colInnerGap = 5, itemGap = 3,
+        portrait = 44, btnW = 96, btnH = 38, btnFont = 9, btnPadH = 1,
+        nameFont = 15, cardPad = compact and 12 or 16, cardGap = compact and 4 or 6, cardMaxW = 880,
+        titleFont = 26, coinsFont = 16, coinsW = 160, coinIcon = 24,
+        descFont = 12, msgFont = 13,
+        closeFont = 18, closeH = 48, closeW = 120, closePadH = 12 }
+end
+
+--- 按视口套用商店尺寸：卡片/头像/角色名/按钮/金币/说明/关闭按钮随档位缩放，窄屏仍单排 8 列不溢出
+---@param compact boolean
+---@param vw number
+---@param vh number
+---@param availW number
+local function ApplyShopDensity(compact, vw, vh, availW)
+    if shopCard_ == nil then return end
+    local cfg = ShopDensityConfig(compact, vh, availW)
+    local cardW
+    if compact then
+        -- 紧凑屏沿用 96% 视口宽（安全区只在纵向收紧），否则 8 列会被挤到换行并纵向溢出
+        cardW = math.min(cfg.cardMaxW, math.floor(vw * 0.96))
+    else
+        cardW = math.min(cfg.cardMaxW, availW)
+    end
+    if cardW < 1 then cardW = 1 end
+    shopCard_:SetProp("width", cardW)
+    shopCard_:SetProp("maxWidth", cardW)
+    shopCard_:SetProp("padding", cfg.cardPad)
+    shopCard_:SetProp("gap", cfg.cardGap)
+    if shopTitleLabel_ then SetLabelFont(shopTitleLabel_, cfg.titleFont) end
+    if shopCoinsLabel_ then
+        SetLabelFont(shopCoinsLabel_, cfg.coinsFont)
+        shopCoinsLabel_:SetProp("width", cfg.coinsW)
+    end
+    if shopCoinIcon_ then
+        shopCoinIcon_:SetProp("width", cfg.coinIcon)
+        shopCoinIcon_:SetProp("height", cfg.coinIcon)
+    end
+    -- 说明/提示为多行自动换行，只改字号不锁定高度
+    if shopDescLabel_ then shopDescLabel_:SetProp("fontSize", cfg.descFont) end
+    if shopMsgLabel_ then shopMsgLabel_:SetProp("fontSize", cfg.msgFont) end
+    if shopCloseButton_ then
+        shopCloseButton_:SetProp("fontSize", cfg.closeFont)
+        shopCloseButton_:SetProp("height", cfg.closeH)
+        shopCloseButton_:SetProp("width", cfg.closeW)
+        shopCloseButton_:SetProp("paddingHorizontal", cfg.closePadH)
+    end
+    if shopColsRow_ then
+        shopColsRow_:SetProp("gap", cfg.colGap)
+        shopColsRow_:SetProp("rowGap", cfg.rowGap)
+    end
+    for _, col in ipairs(shopCols_) do
+        col:SetProp("width", cfg.colW)
+        col:SetProp("gap", cfg.colInnerGap)
+    end
+    for _, lbl in ipairs(shopNameLabels_) do
+        SetLabelFont(lbl, cfg.nameFont)
+    end
+    for _, item in ipairs(shopItemPanels_) do
+        item:SetProp("gap", cfg.itemGap)
+    end
+    local boxSize = cfg.portrait + 12
+    local boxRadius = math.max(10, math.floor(boxSize * 0.34))
+    local innerRadius = math.max(6, math.floor(cfg.portrait * 0.26))
+    for skinId, box in pairs(skinPortraits_) do
+        box:SetProp("width", boxSize)
+        box:SetProp("height", boxSize)
+        box:SetProp("borderRadius", boxRadius)
+        local inner = skinPortraitInners_[skinId]
+        if inner then
+            inner:SetProp("width", cfg.portrait)
+            inner:SetProp("height", cfg.portrait)
+            inner:SetProp("borderRadius", innerRadius)
+        end
+        local btn = skinButtons_[skinId]
+        if btn then
+            btn:SetProp("width", cfg.btnW)
+            btn:SetProp("height", cfg.btnH)
+            btn:SetProp("fontSize", cfg.btnFont)
+            btn:SetProp("paddingHorizontal", cfg.btnPadH)
+        end
+    end
+end
+
 --- 矮屏（高 DPR 手机基准视口高约 480–530）收紧主界面 / BP 选角 / 说明面板的间距与内边距，
 --- 避免面板纵向溢出；BP 席位与选角卡同步收紧尺寸以保证一屏可见。
 ApplyDensity = function()
@@ -2191,6 +2330,8 @@ ApplyDensity = function()
         homePanel_:SetProp("paddingLeft", 16 + (ins.left or 0))
         homePanel_:SetProp("paddingRight", 16 + (ins.right or 0))
     end
+    -- 商店尺寸随视口宽高独立计算（compact 未变时也要随宽度档位重算）
+    ApplyShopDensity(compact, vw, vh, availW)
     if compactApplied_ == compact then return end
     compactApplied_ = compact
 
@@ -2297,10 +2438,6 @@ ApplyDensity = function()
     if modeHelpCard_ then
         modeHelpCard_:SetProp("padding", compact and 12 or 20)
         modeHelpCard_:SetProp("gap", compact and 4 or 8)
-    end
-    if shopCard_ then
-        shopCard_:SetProp("padding", compact and 12 or 20)
-        shopCard_:SetProp("gap", compact and 4 or 8)
     end
 end
 
