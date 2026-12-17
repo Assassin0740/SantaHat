@@ -9,6 +9,10 @@
 
 ## 2. 现场状态（2026-12-17 更新）
 
+- **2026-12-17 深夜续 3（雷子/茄子/桃子三款皮肤重制为手绘像素造型，本地提交）**：
+  - 新增 `assets/generators/gen_skins_handdrawn.py`（+`.meta`）：逐帧剪影 IoU 对齐第 0 帧 + 锚点色最近邻重映射 + 分区换靴色 + ASCII 手绘点阵（邻接透明自动 1px 黑描边），输出仍为 1472x32/46 帧：紫电雷子（头顶闪电呆毛、腹前小闪电、3 枚电火花、金色电光靴）、赤焰茄子（叶萼变赤焰火冠 + 左右火舌、锯齿熔岩裂纹 + 分叉、飘浮火星、余烬靴）、薄荷桃子（薄荷叶冠 + 红樱桃 + 五瓣小白花、腹前旋纹糖徽、巧克力靴）。
+  - `gen_ui.py` 重生成 3 张新皮肤 64x64 头像；`gen_team_outlines.py` 重生成 6 张 `_Blue/_Red` 描边图集（其余产物字节不变）；`Settings.lua` 皮肤表注释改为 4 款均手绘；皮肤 id/名称/价格/数量不变（8 项）。
+  - 验证：`validate_team_outline` 9/9、`validate_ui_modes` 32/32（商店截图核对新头像）、`validate_economy` 30/30、`validate_attract` 38/38、`validate_dpr_menu` 6/6、`validate_bp` 29/29、`validate_menu` PASS（首轮截图撞加载页，1200 帧重跑 PASS）、`validate_mode_shot`/`validate_skin_shot` PASS；临时入口分别装备三款新皮肤开局（`atlasReady=true`）并截图核对对局内渲染，本次均 0 lua/resource/engine errors、0 Layout Warning。
 - **2026-12-17 深夜续 2（恢复像素雪屋 / 背帽原尺寸贴身 / 去阵营脚环 / 自绘像素特效，本地提交）**：
   - 基地：`View.DrawBases` 恢复 `SpriteCache.Draw(BlueBase/RedBase)` 手绘像素雪屋（60x31 贴图 + 冷色投影 + 门洞炉火暖光/门前光斑），删除矢量 `DrawIgloo`。
   - 背帽：`View.DrawHats` 去掉 0.68 缩小（`drawScale=1.0`）；`Settings.Carry` = `SideOffsetX 0.78`、`HeadBaseY -0.34`、`StackOffsetY 0.28`，原尺寸帽子紧贴角色身侧偏下向上叠放。

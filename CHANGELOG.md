@@ -1,5 +1,18 @@
 # 变更记录（CHANGELOG）
 
+## 2026-12-17 深夜续 3（雷子/茄子/桃子三款皮肤重制为手绘像素造型，非纯换色）
+
+### 新增与改动
+- **三款付费皮肤手绘重制**：新增 `assets/generators/gen_skins_handdrawn.py`（+`.meta`），沿用冰霜辣椒管线——逐帧按剪影 IoU 对齐第 0 帧（抵消 f1 下移 1px、f14/15/16-18 等攻击帧 ±1~2px 位移）、源图主色锚点最近邻重映射（保留明暗层次与半透明像素）、靴子按第 0 帧 `y>=28` 分区换色、手绘 ASCII 点阵叠加在主体上并仅对邻接透明区域自动补 1px 黑描边。输出仍为 1472x32 / 46 帧 32x32（46 帧均非空）：
+  - **紫电雷子 `Leizi_Thunder.png`**（80 金币）：紫电身躯（电白高光/亮紫/主紫/深靛暗部）、头顶 ⚡ 闪电呆毛（根部接头顶）、腹前小闪电纹、3 枚电火花（左/右上/右中）、金色电光靴。
+  - **赤焰茄子 `Qiezi_Flame.png`**（80 金币）：叶萼变赤焰火冠（亮黄→橙红渐变）、左右两道探出叶萼的手绘火舌（奶白焰心）、腹侧锯齿熔岩裂纹 + 右侧小分叉（亮黄 + 橙暗面）、3 枚飘浮火星、余烬靴（橙鞋面暗红底）。
+  - **薄荷桃子 `Taozi_Mint.png`**（60 金币）：薄荷绿身躯 + 深薄荷叶冠、冠顶左侧红樱桃（高光/暗面）、右上五瓣小白花（奶白花瓣/花心黄/暗面）、腹前薄荷旋纹糖徽（白底红纹深青描边）、巧克力脆皮靴（高光/主色/暗部三阶）。
+- **头像与阵营描边同步重生成**：`gen_ui.py` 更新 `skin_leizi_thunder/qiezi_flame/taozi_mint.png`（64x64）；`gen_team_outlines.py` 更新 6 张 `_Blue/_Red.png`（其余 5 张头像与 10 张描边字节不变，皮肤 id/名称/价格与 `Settings.Skins` 8 项数量不变）；`Settings.lua` 皮肤表注释改为「4 款皮肤均为手绘像素造型」。
+
+### 验证（桌面 preview 运行时后台 `--nosound`，均 0 lua/resource/engine errors、0 Layout Warning）
+- `validate_team_outline.lua` 900/960/240：COMPLETED/PASS 9/9（16 张描边图集就绪）；`validate_ui_modes.lua` 980/240：32/32 PASS（商店截图目视三款新皮肤头像与卡片无溢出）；`validate_economy.lua` 30/30 PASS；`validate_attract.lua` 38/38 PASS；`validate_dpr_menu.lua` 6/6 PASS；`validate_bp.lua` 29/29 PASS；`validate_menu.lua` PASS（首轮 900 帧截图撞引擎启动加载页，runner 判 bootstrap_incomplete，改 1200 帧重跑 PASS）；`validate_mode_shot.lua`、`validate_skin_shot.lua`（`equipped=lazi_ice atlasReady=true`）PASS。
+- 临时入口（验证后已删）分别装备 `leizi_thunder`/`qiezi_flame`/`taozi_mint` 以雷子/茄子/桃子开局，均 `PLAYING ... equipped=... atlasReady=true`，截图目视对局中蓝方像素描边 + 手绘头饰/腹饰/靴子清晰贴合无裁切。
+
 ## 2026-12-17 深夜续 2（恢复像素雪屋 / 背帽原尺寸贴身 / 去掉阵营脚环 / 自绘像素特效）
 
 ### 修复与改进
