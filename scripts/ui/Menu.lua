@@ -118,6 +118,16 @@ local homePanel_ = nil
 local homeCard_ = nil
 local homeLogo_ = nil
 local homeSubtitle_ = nil
+local homeTopBar_ = nil
+local homeAvatarBox_ = nil
+local homePortrait_ = nil
+local homeNameLabel_ = nil
+local homeCharLabel_ = nil
+local homeCoinBadge_ = nil
+local homeCoinsLabel_ = nil
+local homeModeTag_ = nil
+local homeCenter_ = nil
+local homeControls_ = nil
 local secondaryButtons_ = {}
 local bpPanel_ = nil
 local bpCard_ = nil
@@ -341,6 +351,16 @@ function Menu.Shutdown()
     homeCard_ = nil
     homeLogo_ = nil
     homeSubtitle_ = nil
+    homeTopBar_ = nil
+    homeAvatarBox_ = nil
+    homePortrait_ = nil
+    homeNameLabel_ = nil
+    homeCharLabel_ = nil
+    homeCoinBadge_ = nil
+    homeCoinsLabel_ = nil
+    homeModeTag_ = nil
+    homeCenter_ = nil
+    homeControls_ = nil
     secondaryButtons_ = {}
     bpPanel_ = nil
     bpCard_ = nil
@@ -420,11 +440,14 @@ function Menu.RefreshShopButtons()
     end
 end
 
---- 刷新金币显示（商店按钮 / 商店面板 / 皮肤按钮状态）
+--- 刷新金币显示（商店按钮 / 商店面板 / 首页与 BP 金币徽章 / 皮肤按钮状态）
 function Menu.RefreshCoins()
     coins_ = Profile.GetCoins()
     if coinsLabel_ then
         coinsLabel_:SetText(tostring(coins_))
+    end
+    if homeCoinsLabel_ then
+        homeCoinsLabel_:SetText(tostring(coins_))
     end
     if shopButton_ then
         shopButton_:SetText(string.format(Text.shopButtonFormat, coins_))
@@ -576,6 +599,44 @@ local function PortraitBox(imagePath, size, bgColor)
             },
         },
     }, boxSize))
+end
+
+--- 金币徽章胶囊（主界面右上角与 BP 标题栏共用外观）：亮黄→橙金渐变 + 深金粗描边 + 3D 投影 + 顶部内高光
+---@param label table 显示金币数字的 Label（调用方保留引用以便 RefreshCoins 更新）
+---@return table
+local function CoinBadge(label)
+    return UI.Panel {
+        id = "coinBadge",
+        flexDirection = "row",
+        alignItems = "center",
+        justifyContent = "flex-start",
+        gap = 6,
+        paddingLeft = 10,
+        paddingRight = 10,
+        width = 126,
+        height = 40,
+        flexShrink = 0,
+        backgroundGradient = { direction = "to-bottom",
+            from = { 255, 244, 168, 255 }, to = { 255, 184, 38, 255 } },
+        borderRadius = 999,
+        borderWidth = 2.5,
+        borderColor = { 186, 96, 0, 255 },
+        boxShadow = {
+            { x = 0, y = 3, blur = 0, spread = 0, color = { 12, 40, 96, 140 } },
+            { x = 0, y = 5, blur = 10, spread = 0, color = { 4, 18, 64, 70 } },
+            { x = 0, y = 2, blur = 5, spread = 0, color = { 255, 255, 255, 170 }, inset = true },
+        },
+        children = {
+            UI.Panel {
+                width = 22,
+                height = 22,
+                backgroundImage = Settings.UI.CoinImage,
+                backgroundFit = "contain",
+                flexShrink = 0,
+            },
+            label,
+        },
+    }
 end
 
 --- 选角卡：上头像 + 角色名 + 定位 + 特性（选中金 / 未选蓝，点击即选择角色）
@@ -884,6 +945,26 @@ local function RefreshBP()
     end
 end
 
+--- 刷新主界面玩家信息：当前角色名 / 已装备皮肤头像 / 模式标签（人机 AI 难度或联机）
+local function RefreshHomeInfo()
+    local c = Settings.GetCharacter(selected_)
+    if homeCharLabel_ ~= nil and c ~= nil then
+        homeCharLabel_:SetText(string.format(Text.homeCharFormat, c.displayName))
+    end
+    if homePortrait_ ~= nil then
+        homePortrait_:SetProp("backgroundImage",
+            Settings.SkinPortraitPath(Profile.GetEquippedSkinId(selected_)))
+    end
+    if homeModeTag_ ~= nil then
+        if mode_ == "online" then
+            homeModeTag_:SetText(Text.homeModeOnline)
+        else
+            local d = Settings.Difficulties[difficulty_] or Settings.Difficulties[Settings.Difficulty.Normal]
+            homeModeTag_:SetText(string.format(Text.homeModeSoloFormat, d.name))
+        end
+    end
+end
+
 --- 切换 state==0 的子界面（"home" 主界面 / "bp" BP 选角）
 ---@param name string
 local function ApplyScreen(name)
@@ -1001,6 +1082,7 @@ function Menu.Build()
                 if difficultyButton_ then
                     difficultyButton_:SetText(Menu.DifficultyText())
                 end
+                RefreshHomeInfo()
                 if onDifficulty_ then onDifficulty_(difficulty_) end
             end,
         }))
@@ -1062,39 +1144,7 @@ function Menu.Build()
         fontColor = BTN_TONES.gold.text,
         textAlign = "left",
     }
-    local coinBadge = UI.Panel {
-        id = "coinBadge",
-        flexDirection = "row",
-        alignItems = "center",
-        justifyContent = "flex-start",
-        gap = 6,
-        paddingLeft = 10,
-        paddingRight = 10,
-        width = 126,
-        height = 40,
-        flexShrink = 0,
-        -- 糖果金气泡胶囊：亮黄→橙金渐变 + 深金粗描边 + 底边 3D 投影 + 顶部内高光
-        backgroundGradient = { direction = "to-bottom",
-            from = { 255, 244, 168, 255 }, to = { 255, 184, 38, 255 } },
-        borderRadius = 999,
-        borderWidth = 2.5,
-        borderColor = { 186, 96, 0, 255 },
-        boxShadow = {
-            { x = 0, y = 3, blur = 0, spread = 0, color = { 12, 40, 96, 140 } },
-            { x = 0, y = 5, blur = 10, spread = 0, color = { 4, 18, 64, 70 } },
-            { x = 0, y = 2, blur = 5, spread = 0, color = { 255, 255, 255, 170 }, inset = true },
-        },
-        children = {
-            UI.Panel {
-                width = 22,
-                height = 22,
-                backgroundImage = Settings.UI.CoinImage,
-                backgroundFit = "contain",
-                flexShrink = 0,
-            },
-            coinsLabel_,
-        },
-    }
+    local coinBadge = CoinBadge(coinsLabel_)
     bpTagLabel_ = UI.Label {
         text = Text.bpTag,
         fontSize = 11,
@@ -1158,45 +1208,181 @@ function Menu.Build()
         children = { bpCard_ },
     }
 
-    -- ===================== 精简主界面 =====================
+    -- ===================== 球球大作战风主界面（实时 AI 演示对局铺满背景，UI 悬浮其上） =====================
+    -- 左上角：玩家头像 + 昵称 + 当前角色（球球大作战主界面左上角的玩家信息）
+    homePortrait_ = UI.Panel {
+        width = 38,
+        height = 38,
+        borderRadius = 12,
+        backgroundImage = Settings.SkinPortraitPath(Profile.GetEquippedSkinId(selected_)),
+        backgroundFit = "contain",
+    }
+    homeAvatarBox_ = UI.Panel(ApplyAvatarBox({
+        width = 52,
+        height = 52,
+        alignItems = "center",
+        justifyContent = "center",
+        flexShrink = 0,
+        children = { homePortrait_ },
+    }, 52))
+    homeNameLabel_ = UI.Label {
+        id = "homeName",
+        text = Text.homeNickname,
+        fontSize = 20,
+        fontWeight = "bold",
+        fontColor = { 255, 255, 255, 255 },
+        textStroke = { width = 3, color = { 8, 26, 72, 235 } },
+        textAlign = "left",
+        whiteSpace = "nowrap",
+    }
+    homeCharLabel_ = UI.Label {
+        id = "homeChar",
+        text = "",
+        fontSize = 12,
+        fontWeight = "bold",
+        fontColor = { 255, 238, 150, 255 },
+        textStroke = { width = 2, color = { 8, 26, 72, 235 } },
+        textAlign = "left",
+        whiteSpace = "nowrap",
+    }
+    homeCoinsLabel_ = UI.Label {
+        text = tostring(Profile.GetCoins()),
+        fontSize = 16,
+        width = 60,
+        height = 26,
+        fontWeight = "bold",
+        fontColor = BTN_TONES.gold.text,
+        textAlign = "left",
+    }
+    homeCoinBadge_ = CoinBadge(homeCoinsLabel_)
+    homeTopBar_ = UI.Panel {
+        id = "homeTopBar",
+        flexDirection = "row",
+        alignItems = "center",
+        justifyContent = "space-between",
+        gap = 10,
+        width = "100%",
+        pointerEvents = "box-none",
+        children = {
+            UI.Panel {
+                id = "homeProfile",
+                flexDirection = "row",
+                alignItems = "center",
+                gap = 10,
+                flexShrink = 1,
+                minWidth = 0,
+                pointerEvents = "box-none",
+                children = {
+                    homeAvatarBox_,
+                    UI.Panel {
+                        justifyContent = "center",
+                        flexShrink = 1,
+                        minWidth = 0,
+                        pointerEvents = "none",
+                        children = { homeNameLabel_, homeCharLabel_ },
+                    },
+                },
+            },
+            homeCoinBadge_,
+        },
+    }
+
+    -- 中央：半透明冰晶果冻主卡（战斗演示透过卡片可见）——LOGO / 模式标签 / 大号开始按钮 / 副标题
     homeLogo_ = UI.Panel {
         id = "homeLogo",
-        width = 320,
-        height = 132,
+        width = 300,
+        height = 124,
         backgroundImage = Settings.UI.LogoTitle,
         backgroundFit = "contain",
         flexShrink = 0,
     }
-    homeSubtitle_ = UI.Label {
-        id = "homeSubtitle",
-        text = Text.subtitle,
+    homeModeTag_ = UI.Label {
+        id = "homeModeTag",
+        text = "",
         fontSize = 13,
         fontWeight = "bold",
-        fontColor = BROWN_TEXT,
+        fontColor = { 255, 255, 255, 255 },
         textAlign = "center",
         whiteSpace = "nowrap",
+        paddingHorizontal = 14,
+        paddingVertical = 4,
+        borderRadius = 999,
+        backgroundGradient = { direction = "to-bottom",
+            from = { 118, 214, 255, 250 }, to = { 44, 132, 250, 250 } },
+        borderWidth = 2,
+        borderColor = { 255, 255, 255, 235 },
+        boxShadow = {
+            { x = 0, y = 2, blur = 0, spread = 0, color = { 10, 52, 140, 170 } },
+        },
     }
     startButton_ = UI.Button(SmoothButton("gold", {
         id = "homeStartButton",
         text = Menu.StartText(),
         variant = "primary",
-        fontSize = 28,
-        height = 64,
+        fontSize = 30,
+        height = 72,
         width = "86%",
-        borderWidth = 3,
+        maxWidth = 360,
         onClick = function()
             Menu.ClickStart()
         end,
     }))
-    -- 次级入口：玩法说明 / 商店 / 设置 / 退出（矮胶囊小按钮，不抢主按钮焦点）
+    homeSubtitle_ = UI.Label {
+        id = "homeSubtitle",
+        text = Text.subtitle,
+        fontSize = 13,
+        fontWeight = "bold",
+        fontColor = BROWN_DARK,
+        textAlign = "center",
+        whiteSpace = "nowrap",
+    }
+    homeControls_ = UI.Label {
+        id = "homeControls",
+        text = Text.controlsShort,
+        fontSize = 11,
+        fontWeight = "bold",
+        fontColor = BROWN_TEXT,
+        textAlign = "center",
+        whiteSpace = "nowrap",
+    }
+    homeCard_ = UI.Panel {
+        id = "homeCard",
+        width = "86%",
+        maxWidth = 440,
+        paddingVertical = 20,
+        paddingHorizontal = 24,
+        gap = 12,
+        alignItems = "center",
+        -- 半透明白→冰蓝果冻卡：演示对局（角色/雪球/帽子）透出来，深海军蓝文字保持可读
+        backgroundGradient = { direction = "to-bottom",
+            from = { 248, 253, 255, 200 }, to = { 186, 224, 255, 156 } },
+        borderRadius = 36,
+        borderWidth = 3,
+        borderColor = { 255, 255, 255, 200 },
+        boxShadow = {
+            { x = 0, y = 10, blur = 0, spread = 0, color = { 6, 22, 64, 120 } },
+            { x = 0, y = 22, blur = 44, spread = 0, color = { 2, 10, 40, 110 } },
+            { x = 0, y = 4, blur = 10, spread = 0, color = { 255, 255, 255, 190 }, inset = true },
+        },
+        children = { homeLogo_, homeModeTag_, startButton_, homeSubtitle_, homeControls_ },
+    }
+    homeCenter_ = UI.Panel {
+        id = "homeCenter",
+        flex = 1,
+        width = "100%",
+        alignItems = "center",
+        justifyContent = "center",
+        pointerEvents = "box-none",
+        children = { homeCard_ },
+    }
+
+    -- 底部悬浮快捷坞：玩法说明 / 商店（魔法屋位）/ 设置 / 退出
     helpButton_ = UI.Button(SmoothButton("purple", {
         text = Text.helpButton,
         variant = "secondary",
-        fontSize = 12,
-        height = 38,
-        flex = 1,
-        minWidth = 0,
-        paddingHorizontal = 4,
+        fontSize = 13,
+        height = 40,
+        paddingHorizontal = 16,
         onClick = function()
             helpWasTutorial_ = false
             Menu.ShowHelp()
@@ -1205,11 +1391,9 @@ function Menu.Build()
     shopButton_ = UI.Button(SmoothButton("gold", {
         text = string.format(Text.shopButtonFormat, Profile.GetCoins()),
         variant = "secondary",
-        fontSize = 12,
-        height = 38,
-        flex = 1,
-        minWidth = 0,
-        paddingHorizontal = 4,
+        fontSize = 13,
+        height = 40,
+        paddingHorizontal = 16,
         onClick = function()
             Menu.ShowShop()
         end,
@@ -1217,11 +1401,9 @@ function Menu.Build()
     settingsButton_ = UI.Button(SmoothButton("blue", {
         text = SettingsButtonText(),
         variant = "secondary",
-        fontSize = 12,
-        height = 38,
-        flex = 1,
-        minWidth = 0,
-        paddingHorizontal = 4,
+        fontSize = 13,
+        height = 40,
+        paddingHorizontal = 16,
         onClick = function()
             Menu.ShowSettings()
         end,
@@ -1229,11 +1411,9 @@ function Menu.Build()
     exitButton_ = UI.Button(SmoothButton("red", {
         text = Text.menuExitButton,
         variant = "secondary",
-        fontSize = 12,
-        height = 38,
-        flex = 1,
-        minWidth = 0,
-        paddingHorizontal = 4,
+        fontSize = 13,
+        height = 40,
+        paddingHorizontal = 16,
         onClick = function()
             Menu.ShowExitConfirm()
         end,
@@ -1242,41 +1422,32 @@ function Menu.Build()
     actionRow_ = UI.Panel {
         id = "actionRow",
         flexDirection = "row",
-        gap = 6,
+        gap = 8,
         alignItems = "center",
         justifyContent = "center",
-        width = "100%",
+        padding = 7,
+        borderRadius = 999,
+        backgroundColor = { 8, 24, 64, 112 },
+        borderWidth = 2,
+        borderColor = { 255, 255, 255, 70 },
+        boxShadow = {
+            { x = 0, y = 6, blur = 18, spread = 0, color = { 2, 10, 36, 120 } },
+        },
         children = secondaryButtons_,
     }
-    homeCard_ = UI.Panel(CardPanel {
-        width = "92%",
-        maxWidth = 460,
-        padding = 26,
-        gap = 16,
-        alignItems = "center",
-        children = {
-            homeLogo_,
-            homeSubtitle_,
-            startButton_,
-            actionRow_,
-            UI.Label {
-                id = "homeControls",
-                text = Text.controlsShort,
-                fontSize = 11,
-                fontColor = BROWN_SOFT,
-                textAlign = "center",
-                whiteSpace = "nowrap",
-            },
-        },
-    })
     homePanel_ = UI.Panel {
         id = "homePanel",
         width = "100%",
         height = "100%",
-        justifyContent = "center",
+        flexDirection = "column",
+        justifyContent = "space-between",
         alignItems = "center",
+        paddingTop = 12,
+        paddingBottom = 14,
+        paddingLeft = 16,
+        paddingRight = 16,
         pointerEvents = "box-none",
-        children = { homeCard_ },
+        children = { homeTopBar_, homeCenter_, actionRow_ },
     }
 
     selectPanel_ = UI.Panel {
@@ -1285,10 +1456,10 @@ function Menu.Build()
         top = 0, left = 0, right = 0, bottom = 0,
         justifyContent = "center",
         alignItems = "center",
-        -- 球球大作战风明亮气泡主视觉：晴空蓝渐变 + 玻璃气泡 + 星光雪丘（矢量生成图）
-        backgroundImage = Settings.UI.MenuBackground,
-        backgroundFit = "cover",
-        backgroundColor = { 40, 146, 255, 255 },
+        -- 透明底：主界面 / BP 悬浮在实时 AI 演示对局（View 全屏绘制）之上；
+        -- 只叠一层极淡的深蓝渐变暗角压住高光，战斗画面完整可见
+        backgroundGradient = { direction = "to-bottom",
+            from = { 4, 12, 34, 72 }, to = { 4, 12, 34, 24 } },
         pointerEvents = "auto",
         children = { homePanel_, bpPanel_ },
     }
@@ -1970,6 +2141,7 @@ function Menu.RefreshSelection()
         end
     end
     RefreshBP()
+    RefreshHomeInfo()
 end
 
 --- 动态调整 Label 字号并同步收紧行高（Label:SetFontSize 不改构造时的 height，紧凑布局会溢出）
@@ -1995,28 +2167,54 @@ ApplyDensity = function()
     local ins = SafeArea.UIInsets()
     local availW = vw - (ins.left or 0) - (ins.right or 0) - 24
     if homeCard_.SetProp then
-        homeCard_:SetProp("maxWidth", math.min(460, math.max(300, availW)))
+        homeCard_:SetProp("maxWidth", math.min(440, math.max(300, availW)))
     end
     if bpCard_.SetProp then
         bpCard_:SetProp("maxWidth", math.min(880, math.max(320, availW)))
     end
+    -- 主界面顶部玩家栏 / 底部快捷坞让进刘海与手势条安全区
+    if homePanel_ ~= nil and homePanel_.SetProp then
+        homePanel_:SetProp("paddingTop", 12 + (ins.top or 0))
+        homePanel_:SetProp("paddingBottom", 14 + (ins.bottom or 0))
+        homePanel_:SetProp("paddingLeft", 16 + (ins.left or 0))
+        homePanel_:SetProp("paddingRight", 16 + (ins.right or 0))
+    end
     if compactApplied_ == compact then return end
     compactApplied_ = compact
 
-    -- 主界面
-    homeCard_:SetProp("padding", compact and 14 or 26)
-    homeCard_:SetProp("gap", compact and 10 or 16)
+    -- 主界面：顶部玩家信息 / 中央半透明主卡 / 底部悬浮快捷坞
+    homeCard_:SetProp("paddingVertical", compact and 10 or 20)
+    homeCard_:SetProp("paddingHorizontal", compact and 16 or 24)
+    homeCard_:SetProp("gap", compact and 7 or 12)
+    homeCard_:SetProp("borderRadius", compact and 26 or 36)
     if homeLogo_ then
-        homeLogo_:SetProp("width", compact and 230 or 320)
-        homeLogo_:SetProp("height", compact and 96 or 132)
+        homeLogo_:SetProp("width", compact and 200 or 300)
+        homeLogo_:SetProp("height", compact and 82 or 124)
     end
     if startButton_ then
-        startButton_:SetProp("height", compact and 52 or 64)
-        startButton_:SetProp("fontSize", compact and 22 or 28)
+        startButton_:SetProp("height", compact and 50 or 72)
+        startButton_:SetProp("fontSize", compact and 22 or 30)
+    end
+    if homeAvatarBox_ then
+        homeAvatarBox_:SetProp("width", compact and 42 or 52)
+        homeAvatarBox_:SetProp("height", compact and 42 or 52)
+        homeAvatarBox_:SetProp("borderRadius", compact and 14 or 18)
+    end
+    if homePortrait_ then
+        homePortrait_:SetProp("width", compact and 30 or 38)
+        homePortrait_:SetProp("height", compact and 30 or 38)
+        homePortrait_:SetProp("borderRadius", compact and 9 or 12)
+    end
+    if homeNameLabel_ then SetLabelFont(homeNameLabel_, compact and 16 or 20) end
+    if homeCharLabel_ then SetLabelFont(homeCharLabel_, compact and 10 or 12) end
+    if actionRow_ then
+        actionRow_:SetProp("padding", compact and 5 or 7)
+        actionRow_:SetProp("gap", compact and 5 or 8)
     end
     for _, b in ipairs(secondaryButtons_) do
-        b:SetProp("height", compact and 34 or 38)
-        b:SetProp("fontSize", compact and 10 or 12)
+        b:SetProp("height", compact and 32 or 40)
+        b:SetProp("paddingHorizontal", compact and 9 or 16)
+        b:SetProp("fontSize", compact and 11 or 13)
     end
 
     -- BP 选角：两侧席位卡
@@ -2225,6 +2423,7 @@ function Menu.SetMode(mode)
     if modeHintLabel_ then
         modeHintLabel_:SetVisible(mode_ == "online" and onModeChange_ ~= nil)
     end
+    RefreshHomeInfo()
 end
 
 --- 切换模式（联机客户端没有 onModeChange：点击只弹模式说明）
@@ -2374,6 +2573,29 @@ function Menu.GetBPState()
         confirmText = confirmButton_ ~= nil and confirmButton_.props and confirmButton_.props.text or nil,
         picks = Menu.GetBPPicks(),
         slots = slots,
+    }
+end
+
+---@return table 主界面状态快照（供验证脚本）：
+--- { screen, homeVisible, attractBackdrop, backdropImage, scrimAlpha, startText, modeTag, charText, coinsText, dockCount }
+--- attractBackdrop/backdropImage/scrimAlpha 用于断言主界面背景是实时演示对局而非不透明贴图
+function Menu.GetHomeState()
+    local sp = selectPanel_ and selectPanel_.props or {}
+    local grad = sp.backgroundGradient
+    local scrimAlpha = nil
+    if type(grad) == "table" and type(grad.from) == "table" then
+        scrimAlpha = grad.from[4]
+    end
+    return {
+        screen = screen_,
+        homeVisible = homePanel_ ~= nil and homePanel_:IsVisible(),
+        backdropImage = sp.backgroundImage,
+        scrimAlpha = scrimAlpha,
+        startText = startButton_ and startButton_.props and startButton_.props.text or nil,
+        modeTag = homeModeTag_ and homeModeTag_.props and homeModeTag_.props.text or nil,
+        charText = homeCharLabel_ and homeCharLabel_.props and homeCharLabel_.props.text or nil,
+        coinsText = homeCoinsLabel_ and homeCoinsLabel_.props and homeCoinsLabel_.props.text or nil,
+        dockCount = #secondaryButtons_,
     }
 end
 

@@ -1,5 +1,25 @@
 # 变更记录（CHANGELOG）
 
+## 2026-12-17 深夜续（主界面改为实时演示对局背景 + 球球大作战风悬浮 UI）
+
+### 改进
+- **主界面背景 = 实时 AI 演示对局（修复被不透明贴图盖住的问题）**：`Menu.lua` 的 `selectPanel_` 去掉 `backgroundImage = Settings.UI.MenuBackground` 与不透明 `backgroundColor`，改为全透明 + 一层极淡深蓝渐变暗角（`from {4,12,34,72}` → `to {4,12,34,24}`）。`Standalone.Render` 本就每帧先全屏绘制 `View`（选角态无 HUD 的 3v3 演示局），现在主界面 / BP 都能直接看到背后的 AI 演示战斗；BP 卡片四周与紧凑屏边缘同样露出战斗画面。
+- **球球大作战风主界面布局**（参考 bilibili wiki「球球大作战」入坑指南 / 主界面说明：主界面即实时对局球池背景，UI 悬浮其上——中央大号开始按钮、左上头像+昵称、右上活动/金币、底部魔法屋等入口、扁平糖果圆角按钮、界面清爽）：
+  - 左上角玩家信息：`homeAvatarBox_`（糖果蓝果冻头像框 + 当前角色已装备皮肤头像）+ 白字深蓝描边的昵称「雪帽小将」+ 金色「当前角色 · 辣椒」；头像/角色名随 `RefreshSelection`（选角、换皮肤）刷新。
+  - 右上角金币胶囊：复用新提取的 `CoinBadge(label)` 助手（与 BP 标题栏同款糖果金气泡），数字随 `Menu.RefreshCoins` 同步。
+  - 中央半透明冰晶果冻主卡 `homeCard_`（白→冰蓝渐变 alpha 200→156、白描边、深蓝厚底阴影）：LOGO + 蓝色果冻模式标签 `homeModeTag_`（人机显示「人机对战 · AI 普通/简单/困难」，联机显示「联机匹配 · 真人优先」）+ 大号金色「开始游戏」（30pt / 72 高 / 最大宽 360）+ 副标题 + 操作提示；对局演示从半透明卡片后透出。
+  - 底部悬浮快捷坞 `actionRow_`（半透明深蓝胶囊底）：玩法说明（紫）/ 商店·金币（金，魔法屋位）/ 设置（蓝，静音时带「· 静音」）/ 退出游戏（红），按钮改为按文字自适应宽度（`paddingHorizontal 16`），不再强行四等分。
+- **安全区**：`ApplyDensity` 把 `SafeArea.UIInsets()` 应用到 `homePanel_` 四边内边距（顶部玩家栏避开刘海、底部快捷坞避开手势条）；`homeCard_` 最大宽 440；紧凑屏（高 < 640）主卡内边距 10/16、间距 7、LOGO 200x82、开始按钮 50 高 / 22pt、头像 42、快捷按钮 32 高 / 11pt / 水平内边距 9。
+- **文案**：`scripts/config/Text.lua` 新增 `homeNickname`、`homeCharFormat`、`homeModeSoloFormat`、`homeModeOnline`。
+- **验证**：`Menu.GetHomeState()` 返回 `{ screen, homeVisible, backdropImage, scrimAlpha, startText, modeTag, charText, coinsText, dockCount }`；`validate_bp.lua` 新增 `home_live_attract_backdrop`（演示局 `attract=true`、`IsAttractActive()`、无背景贴图、暗角 alpha < 128）与 `home_ui_info`（开始按钮文案 / 模式标签 / 当前角色 / 金币 / 4 个快捷入口），共 29 项。
+
+### 验证（桌面 preview 运行时后台 `--nosound`，均 0 lua/resource/engine errors、0 Layout Warning）
+- `validate_bp.lua` 900/1000/60：COMPLETED/PASS，29/29 0 失败；截图核对 BP 卡片四周露出演示战斗（持帽角色、雪球、跳板）。
+- `validate_menu.lua` 900/1000/60：PASS；截图核对主界面：深蓝冬夜战场全屏铺底，雪球飞行、戴帽角色与跳板可见；左上头像+「雪帽小将 / 当前角色 · 辣椒」、右上金币胶囊、中央半透明卡（LOGO / 「人机对战 · AI 普通」/「开始游戏」/ 副标题 / 操作提示）、底部 4 个糖果快捷按钮清晰可读。
+- `validate_dpr_menu.lua` 900/1000/45：6/6 PASS，0 Layout Warning（首轮紧凑视口 `homeCenter` 溢出 8px：children 440x351 vs container 759x343；收紧紧凑主卡 LOGO 200x82、间距 7、内边距 10、按钮 50 高后复测通过）；截图核对约 905x509 BP 完整无溢出且边缘露出战斗背景。
+- `validate_mode_shot.lua` 900/1000/45：PASS；联机 BP 截图核对（难度隐藏、红字提示、确认按钮「确认选择 · 开始匹配」）。
+- 回归：`validate_attract` 38/38、`validate_ui_modes` 32/32、`validate_pause` 25/25、`validate_dpr` 19/19，均 0 Layout Warning。
+
 ## 2026-12-17 深夜（精简主界面 → BP 选角：只选不Ban / 双方席位 / 重复选角换色 / 自己席位带箭头）
 
 ### 改进

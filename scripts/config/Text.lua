@@ -12,6 +12,11 @@ Text.controlsShort = "移动 WASD/摇杆 · 跳跃 空格 · 蓄力投掷 J / �
 Text.helpTitle = "怎么玩《雪帽大作战》"
 Text.helpButton = "玩法说明"
 Text.startButton = "开始游戏"
+-- 主界面（球球大作战风：实时 AI 演示对局铺满背景，玩家信息/大按钮/快捷坞悬浮其上）
+Text.homeNickname = "雪帽小将"
+Text.homeCharFormat = "当前角色 · %s"
+Text.homeModeSoloFormat = "人机对战 · AI %s"
+Text.homeModeOnline = "联机匹配 · 真人优先"
 Text.gotIt = "知道了"
 Text.pauseButton = "暂停"
 Text.pausedTitle = "已暂停"
