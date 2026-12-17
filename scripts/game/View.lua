@@ -560,17 +560,39 @@ local function SnowBumps(ctx, x0, y0, w, count, seed, rMin, rMax, fillR, fillG, 
     end
 end
 
+--- 计算背景插画的绘制缩放：始终保持视口被完全覆盖（含左右视差最大位移），
+--- 16:9 / 16:10 下为 1（维持原构图），更宽屏（如 19.5:9、21:9）按需等比放大居中裁切。
+---@param w number 视口宽
+---@param h number 视口高
+---@param ppu number
+---@return number scale
+function View.BackdropCoverScale(w, h, ppu)
+    if w == nil or h == nil or ppu == nil or w <= 0 or h <= 0 or ppu <= 0 then return 1 end
+    local ws = SpriteCache.WorldSize[Settings.Textures.BackdropWinter]
+    if ws == nil then return 1 end
+    local b = Settings.Level.Backdrop
+    local halfW = (w * 0.5) / ppu
+    local cb = Settings.Level.CameraBounds
+    local maxCam = math.max(math.abs(cb.leftEdge + halfW), math.abs(cb.rightEdge - halfW))
+    local maxShift = maxCam * (b.parallax or 0)
+    local needW = (w / ppu) + 2 * maxShift
+    local s = 1
+    if needW > ws[1] then s = needW / ws[1] end
+    local vh = (h / ppu) / ws[2]
+    if vh > s then s = vh end
+    return s
+end
+
 function View.DrawBackground()
     local ctx = View.ctx
     local w, h = View.screenW, View.screenH
     local b = Settings.Level.Backdrop
-    local ws = SpriteCache.WorldSize[Settings.Textures.BackdropWinter]
+    local path = Settings.Textures.BackdropWinter
+    local ws = SpriteCache.WorldSize[path]
+    local ready = SpriteCache.IsReady(path) and ws ~= nil
 
-    -- 兜底冬夜天空渐变：只在背景贴图未就绪、或超宽屏（贴图横向盖不满）时绘制，
-    -- 16:9/16:10 下贴图完全遮住兜底层，省掉两次整屏渐变填充
-    local ready = SpriteCache.IsReady(Settings.Textures.BackdropWinter)
-    local covered = ready and ws ~= nil and w / h <= (ws[1] / ws[2]) + 0.001
-    if not covered then
+    -- 兜底冬夜天空渐变：只在背景贴图未就绪时绘制；贴图就绪时由 cover 缩放覆盖全视口（含超宽屏）
+    if not ready then
         nvgBeginPath(ctx)
         nvgRect(ctx, 0, 0, w, h)
         local g = nvgLinearGradient(ctx, 0, 0, 0, h,
@@ -588,8 +610,9 @@ function View.DrawBackground()
     -- 冬夜全景背景（高分辨率矢量风冬夜插画）：只移动 parallax 比例，形成远景视差
     local px = b.parallax or 0
     local wx = View.cameraX * (1 - px)
-    SpriteCache.Draw(Settings.Textures.BackdropWinter,
-        View.ToScreenX(wx), View.ToScreenY(b.y), View.ppu)
+    local scale = View.BackdropCoverScale(w, h, View.ppu)
+    SpriteCache.Draw(path, View.ToScreenX(wx), View.ToScreenY(b.y), View.ppu,
+        scale ~= 1 and { scale = scale } or nil)
 end
 
 function View.DrawLevel()

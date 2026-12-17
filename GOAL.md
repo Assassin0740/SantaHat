@@ -19,7 +19,7 @@
   - 表现：全分辨率平滑渲染（已移除像素相机）：矢量柔光/圆角雪堤/平台/冰棱/雪堆/圆形色环/柔光飘雪 + 1920x1080 平滑冬夜背景（线性过滤），角色/帽子 32~38px 手绘贴图保持最近邻清晰像素造型；矢量圆角渐变 UI（卡片/胶囊按钮/圆角头像/矢量金币）；程序化粒子/震屏/飘字/音效。
   - 联机：`network/Server.lua`、`Client.lua`、`Shared.lua`，测试服最小联机链路（1 真人 + 5 AI）曾打通。
 - 最新本地工作区状态（开工时需重新确认）：
-  - 最新状态（2026-12-17）：`6c923e7` 修复雪球友伤/开局滞空/相机跟随；其后工作区完成视觉平滑化（移除 `PixelCamera` 与 Kenney 像素 UI、平滑世界与矢量界面），验证通过后提交本地。
+  - 最新状态（2026-12-17）：`6c923e7` 修复雪球友伤/开局滞空/相机跟随；`e7d6132` 完成视觉平滑化（移除 `PixelCamera` 与 Kenney 像素 UI、平滑世界与矢量界面）；后续提交修复超宽屏背景覆盖、选角页层次与静音提示、Bot 节奏调优（`validate_balance` 11/11 PASS）。
   - 历史环境坑（已恢复）：shell/ripgrep/子进程 exit code 5 期间改动已恢复验证；`.maker-preview/source` 缓存路径可按 HANDOFF 清理。
 - 配置注意：`.project/settings.json` 中 `multiplayer.enabled = true`，validate 必须带 `--network`（不带会报 UNSUPPORTED）；不要擅自改 false 除非临时验证并改回。
 
@@ -192,7 +192,8 @@ taptap-maker preview validate --target-dir "D:/Unity Project/SnowHatMaker" --net
 - [x] 移除 `scripts/game/PixelCamera.lua`（+meta），`Standalone/Client` 全分辨率直接绘制世界/轨迹/HUD/输入；`View` 恢复平滑矢量柔光渲染并保留引导避让/皮肤/背帽胶囊/门洞光/蓄力修正/拾取飘字；`BackdropWinter.png` 恢复平滑插画并降采样 1920x1080，完全覆盖视口时跳过兜底渐变。
 - [x] `Menu.lua`/`Hud.lua` 改矢量渐变圆角界面与矢量金币；`gen_ui_pixel.py` 更名 `gen_ui.py`（coin 96x96 抗锯齿）；删除 Kenney 像素按钮/面板贴图；`PixelPpu` 更名 `BasePpu`。
 - [x] 验证：`validate_perf.lua` 7600 帧 `COMPLETED`/PASS 8/8（avg 5.212ms、p50 5ms、p95 6ms、p99 7ms、max 75ms、fps 191.9、内存 +210KB、节点 18→32）；`validate_resilience` 12/12；`validate_solo` 6800 帧 PASS；`validate_menu/validate_ui_modes(32/32)/validate_settings(11)/validate_help/validate_dpr_menu(4/4)/validate_pause/validate_pauseshot/validate_result_shot/validate_attract(37)/validate_economy(29/29)/validate_safearea(9/9)/validate_lifecycle(18/18)/validate_dpr(18/18)/validate_result(3/3)/validate_touch(33/33)/validate_input(14/14)/validate_friendly(4/4)/validate_facing(14/14)/validate_movement(6/6)/validate_difficulty(8/8)/validate_skin_shot` 均 PASS、0 lua/resource/engine errors、0 Layout Warning；截图人工核对平滑背景/渐变卡片/胶囊按钮/圆角头像/矢量金币可读无溢出。
-- [ ] 已知遗留：`validate_balance.lua` 的 `rhythm_back_and_forth`（lively=5/8，要求 ≥6）为上一提交遗留的阈值边缘项，未改阈值；本轮仅渲染/UI，未动物理/数值。
+- [x] 后续调优（2026-12-17）：`validate_balance.lua` 11/11 PASS。Bot 增加比分态势节奏（领先≥2 分逐顶入库、落后≥2 分攻击冷却×0.78、6 秒无进球逐步提速至 0.55×、停滞≥8 秒恢复 2 顶搬运；不改数值/物理）；8 局 6:8/7:9/5:6/10:9/8:9/9:8/7:9/6:8，最大分差 2、平均 1.50、lively=6/8、最长无得分 15.1s、角色最高比值 1.07；阈值未改。
+- [x] 后续界面/适配（2026-12-17）：`View.BackdropCoverScale` 修复 19.5:9/21:9 超宽屏背景露边（2340x1080 截图核对铺满）；选角遮罩加深至 172 压暗 AI 演示；静音时设置按钮显示「设置 · 静音」（`Text.menuSettingsButtonMuted`，切换实时刷新）；回归 `validate_ui_modes` 32/32、`validate_dpr_menu` 4/4、`validate_settings` 11/11、`validate_resilience` 12/12、`validate_difficulty` 8/8、`validate_solo` 6800 帧 PASS、`validate_perf` 8/8（avg 5.253ms、p95 6ms、p99 7ms、内存 +215KB、节点 18→30）。
 
 ## 6. 执行约束
 

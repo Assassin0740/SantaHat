@@ -394,6 +394,17 @@ end
 
 local TONE_ALIAS = { primary = "red", secondary = "blue", lime = "green", purple = "blue", pink = "red" }
 
+--- 设置入口文案：默认静音时带「静音」提示，提醒玩家可进设置打开音效/音乐
+local function SettingsButtonText()
+    return muted_ and Text.menuSettingsButtonMuted or Text.menuSettingsButton
+end
+
+local function RefreshSettingsButton()
+    if settingsButton_ ~= nil and settingsButton_.SetText ~= nil then
+        settingsButton_:SetText(SettingsButtonText())
+    end
+end
+
 --- 胶囊按钮：上下渐变 + 细描边 + 彩色投影/内高光，悬停提亮、按下压暗下沉
 ---@param tone string "red"|"blue"|"green"|"gold"|"primary"|"secondary"|"lime"|"purple"|"pink"
 ---@param props table?
@@ -605,7 +616,7 @@ function Menu.Build()
         end,
     }))
     settingsButton_ = UI.Button(SmoothButton("blue", {
-        text = Text.menuSettingsButton,
+        text = SettingsButtonText(),
         variant = "secondary",
         fontSize = 13,
         height = 44,
@@ -751,7 +762,8 @@ function Menu.Build()
         top = 0, left = 0, right = 0, bottom = 0,
         justifyContent = "center",
         alignItems = "center",
-        backgroundColor = { 8, 12, 24, 110 },
+        -- 柔和压暗选角页背后的 AI 演示，避免角色/光圈抢卡片主视觉（仍保留可见的演示动态）
+        backgroundColor = { 8, 12, 24, 172 },
         pointerEvents = "auto",
         children = { selectCard_ },
     }
@@ -844,6 +856,7 @@ function Menu.Build()
         onChange = function(_, value)
             muted_ = not (value == true)
             if volumeLabel_ then volumeLabel_:SetText(VolumeText()) end
+            RefreshSettingsButton()
             if onToggleMute_ then onToggleMute_(muted_) end
         end,
     }
@@ -1837,6 +1850,7 @@ end
 ---@param muted boolean
 function Menu.SetMuted(muted)
     muted_ = muted == true
+    RefreshSettingsButton()
     if muteToggle_ and muteToggle_.GetValue and muteToggle_:GetValue() ~= (not muted_) then
         muteToggle_:SetValue(not muted_)  -- 触发 onChange → 更新文案与回调
     else
@@ -1855,6 +1869,7 @@ function Menu.SyncAudioUI(volume, muted)
     if volumeSlider_ and volumeSlider_.SetValue then volumeSlider_:SetValue(volume_) end
     if muteToggle_ and muteToggle_.SetValue then muteToggle_:SetValue(not muted_) end
     if volumeLabel_ then volumeLabel_:SetText(VolumeText()) end
+    RefreshSettingsButton()
 end
 
 ---@return integer

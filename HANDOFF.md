@@ -9,13 +9,18 @@
 
 ## 2. 现场状态（2026-12-17 更新）
 
+- **2026-12-17 后续（超宽屏背景 / 选角页层次 / 节奏调优，本地提交）**：
+  - `View.BackdropCoverScale(w,h,ppu)` 按视口宽 + 最大视差位移算 cover 缩放（16:9/16:10 缩放=1），`DrawBackground` 背景就绪时始终铺满（修复 19.5:9/21:9 左右露兜底渐变）；`validate_menu --width 2340 --height 1080` 截图核对无接缝。
+  - 选角遮罩加深至 `{8,12,24,172}` 压暗背景 AI 演示；静音时设置按钮显示「设置 · 静音」（`Text.menuSettingsButtonMuted`，切换/SetMuted/SyncAudioUI 实时刷新），默认静音不变。
+  - `Bot.lua` 节奏：领先≥2 分逐顶入库、落后≥2 分攻击冷却×0.78、6 秒无进球逐步提速至 0.55×、停滞≥8 秒恢复 2 顶搬运（不改数值/物理）。`validate_balance` 52000 帧 11/11 PASS（lively=6/8、平均分差 1.50、最大 2、最长无得分 15.1s，`SCORES 6:8/7:9/5:6/10:9/8:9/9:8/7:9/6:8`）。
+  - 回归：`validate_ui_modes` 32/32、`validate_dpr_menu` 4/4（0 Layout Warning）、`validate_settings` 11/11、`validate_resilience` 12/12、`validate_difficulty` 8/8、`validate_solo` 6800 帧 PASS、`validate_perf` 8/8 PASS（avg=5.253ms、p95=6ms、p99=7ms、内存 +215KB、节点 18→30），均 0 lua/resource/engine errors。
 - **2026-12-17 上午视觉平滑化（用户反馈像素风丑）**：
   - 删除 `scripts/game/PixelCamera.lua`（+`.meta`）；`Standalone.Render`/`Client.Render` 去掉低分辨率世界纹理与 blit，直接 `View.Draw` + `View.DrawTrajectory` + `Hud.Draw` + `Input.Draw`，全分辨率 `nvgBeginFrame`。
   - `View.lua` 恢复平滑矢量绘制（Glow/SoftEllipse 柔光、圆角雪堤/平台渐变/冰棱/雪堆、圆形色环、柔光飘雪），保留 SafeArea 引导/开局提示避让、皮肤、背帽胶囊、门洞光、蓄力朝前修正、Pick +1 飘字；`DrawBackground` 背景就绪且盖满视口时跳过兜底全屏渐变。
   - `BackdropWinter.png` 恢复平滑冬夜插画并降采样为 1920x1080（线性过滤）；`Settings.BasePpu=45`（原 PixelPpu 更名），角色 32x32 图集仍最近邻保持清晰像素造型。
   - `Menu.lua`/`Hud.lua` 改矢量渐变圆角卡片/按钮/头像框/金币图标；`gen_ui_pixel.py` 更名 `gen_ui.py`（`coin.png` 96x96 抗锯齿），删除 Kenney 像素 UI 贴图 `ui_box_brown/ui_btn_*/ui_panel_*`（工程不再分发 Kenney 素材）。
   - 验证：`validate_perf` 7600 帧 `COMPLETED`/PASS 8/8（`avg=5.212ms`、p50=5ms、p95=6ms、p99=7ms、max=75ms、fps=191.9、内存 +210KB、节点 18→32）；`validate_resilience` 12/12；`validate_solo` 6800 帧 PASS；`validate_menu/validate_ui_modes(32/32)/validate_settings/validate_help/validate_dpr_menu/validate_pause/validate_pauseshot/validate_result_shot/validate_attract(37)/validate_economy(29/29)/validate_safearea(9/9)/validate_lifecycle(18/18)/validate_dpr(18/18)/validate_result(3/3)/validate_touch(33/33)/validate_input(14/14)/validate_friendly(4/4)/validate_facing(14/14)/validate_movement(6/6)/validate_difficulty(8/8)/validate_skin_shot` 均 PASS，0 lua/resource/engine errors、0 Layout Warning。
-  - 兼顾：`validate_balance.lua` 的 `rhythm_back_and_forth`（lively=5/8）仍为上一提交遗留阈值边缘项，未改阈值；本轮未动物理/数值。
+  - 兼顾：当时 `validate_balance.lua` 的 `rhythm_back_and_forth`（lively=5/8）仍为遗留阈值边缘项；已在下方「2026-12-17 后续」修复（现 11/11 PASS）。
 - **2026-12-17 凌晨修复（用户试玩反馈：雪球打队友 / 操作有延迟）**：
   - 雪球友伤：碰撞分组按阵营拆分（`Settings.Group.PlayerBlue/PlayerRed/SnowballBlue/SnowballRed` + `PlayerGroup/EnemyPlayerGroup/SnowballGroup/EnemySnowballGroup`），雪球引信后只与敌方玩家碰撞，`OnSnowballContact` 兜底早退；玩家彼此仍碰撞。新增 `scripts/validate_friendly.lua` 4/4 PASS。
   - 操作发慢：① `Sim:ClearEntitiesAndResetPlayers` 不再清零 `groundContacts/isGrounded`——传送后脚底传感器与地面接触持续不触发 `BeginContact`，曾导致开局直到首次起跳全员处于空中模式（`AirAccel=24`、无 `TurnBoost`，地面为 62/1.7），修复后开局即 `isGrounded=true`（`validate_input` 右移 `dx=3.76`、反向 `dx=-2.37`）；② `Settings.Level.Camera.followSpeed` 5→14 减少画面拖后。
@@ -124,9 +129,9 @@
 2. 多台实体机同时在线/掉线重连/服务器关闭未做真机联调；已有远端测试服 1 真人 + 5 AI 补齐（`validate_net.lua`）、协议不一致（`validate_net_mismatch.lua` 3/3）、联机生命周期埋点（`validate_net_lifecycle.lua` 6/6）、引擎弱网模拟 200ms 延迟 + 5% 丢包（`validate_net_jitter.lua` 6/6）与掉线转 AI/重连/超时面板逻辑覆盖。
 3. 对局节奏与四角色平衡已通过 8 局全 AI 校验（最大分差 4、平均 2.12、7/8 局领先易手≥2、红 6:2、角色人均比值 0.89–1.11）；8 局随机样本有限，真实玩家数据可继续微调。
 4. 历史小瑕疵：帽子视觉 3px 差已通过 38x38 最近邻放大贴图消除（1x 38px vs 碰撞直径 37.8px）；基地门光缩放偏移已修；角色图集 46 帧逐帧检查均非空。
-5. 性能基线已补桌面预览数据（`validate_perf.lua` 8/8 PASS：平均帧耗时 5.460ms、p50 5ms、p95 9ms、p99 11ms、Lua 内存增长 176KB、节点 18→31）；低端实体机帧率/包体未测（按用户决定不做实机测试）。
+5. 性能基线已补桌面预览数据（最新 `validate_perf.lua` 8/8 PASS：平均帧耗时 5.253ms、p50 5ms、p95 6ms、p99 7ms、Lua 内存增长 215KB、节点 18→30；早期像素相机基线 5.460ms/节点 18→31）；低端实体机帧率/包体未测（按用户决定不做实机测试）。
 6. 素材合规：背景已改为 `assets/generators/gen_backdrop.py` 程序化生成（无第三方素材），详见 `README.md`。
 7. 本轮改动已在本地提交并同步 `origin`（构建自动提交）；`github` 远端尚未推送，推送前需用户确认。
 8. 不提供局域网联机（平台仅支持在线匹配）；联机「联机匹配」需从平台联机入口进入，单机入口仅提示说明。金币/皮肤为纯本地存档（`snowhat_profile.json`），皮肤只改本地玩家外观、不改数值、不同步给其他玩家；换设备/清数据不保留。
 9. 匹配队列 30 秒超时为服务端按真实帧时间计时；桌面 preview 运行时 `onTick` 累积 dt 约快 3 倍，写等待类验证请用 `os.time` 墙钟而非 dt 累积。
-10. 2026-12-17：`validate_balance` 的 `rhythm_back_and_forth` 未过（lively=5/8，要求 ≥6/8；其余 11 项均过，平均分差 3.62、最大分差 7）；开局着地修复与雪球友伤修复后 AI 开局节奏更紧凑，结果可复现（连跑两次一致）。阈值未放宽；如需恢复可微调 AI 落后反击/防守位出击参数后再跑 8 局（约 250s）。
+10. 2026-12-17：`validate_balance` 的 `rhythm_back_and_forth` 曾为 lively=5/8；通过 Bot 分数态势节奏（领先逐顶入库/落后提速/停滞加速）调整后 52000 帧 11/11 PASS（lively=6/8、平均分差 1.50、最大 2、最长无得分 15.1s），阈值未放宽；后续若改 Bot 逻辑需重跑 8 局（约 180s）。

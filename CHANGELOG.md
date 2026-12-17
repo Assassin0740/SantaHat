@@ -1,5 +1,21 @@
 # 变更记录（CHANGELOG）
 
+## 2026-12-17 上午后续（超宽屏背景覆盖 / 选角页层次与静音提示 / AI 对局节奏调优）
+
+### 改进
+- **超宽屏背景露边修复**：`scripts/game/View.lua` 新增 `View.BackdropCoverScale(w, h, ppu)`，按「视口宽度 + 左右视差最大位移（`CameraBounds` × `Backdrop.parallax`）」和垂直高度计算等比 cover 缩放；16:9/16:10 下缩放为 1（原构图不变），19.5:9 / 21:9 等更宽屏按需放大居中裁切。`DrawBackground` 在背景就绪时始终由 cover 缩放铺满全视口，仅贴图未就绪/尺寸缺失时才绘制兜底天空渐变（原条件按 16:9 宽高比判定，超宽屏会左右露渐变条）。
+- **选角页层次隔离**：`scripts/ui/Menu.lua` 选角遮罩 `backgroundColor` 由 `{8,12,24,110}` 加深到 `{8,12,24,172}`，压暗背后 AI 演示的角色/光圈/飘字，卡片主视觉更干净（演示动态仍可见）。
+- **默认静音可发现性**：`scripts/config/Text.lua` 新增 `Text.menuSettingsButtonMuted = "设置 · 静音"`；`Menu` 设置按钮在静音时显示「设置 · 静音」（未静音恢复「设置」），并在静音开关 `onChange`、`Menu.SetMuted`、`Menu.SyncAudioUI` 时实时刷新；默认静音/音乐关闭的既有行为不变。
+- **AI 对局节奏（不改角色数值/物理，仅 Bot 输入节奏）**：`scripts/game/Bot.lua` 新增 `ScoreState`（领先/落后 ≥2 分判定）与全局比分停滞计时：
+  - 领先 ≥2 分时 `CarryGoal` 改为 1 顶（逐顶入库、回库更频繁，放慢滚雪球）；落后 ≥2 分时攻击冷却 ×0.78（追分更积极）；
+  - 若 `sim.elapsed` 连续 6 秒无进球，双方攻击冷却逐步缩短（最低 0.55×），停滞 ≥8 秒时领先方恢复 2 顶搬运，避免防守僵局拖满全场；
+  - 加时赛仍只背 1 顶（原金帽规则不变）。
+
+### 验证（桌面 preview 运行时后台 `--nosound`，0 lua/resource/engine errors）
+- `validate_balance.lua` 52000 帧 `COMPLETED`/PASS：11/11 断言全过（`.tmp/log_bal_new3.txt`）：比分 6:8、7:9、5:6、10:9、8:9、9:8、7:9、6:8（蓝 2 胜 / 红 6 胜），最大分差 2、平均 1.50（cap 5.0）、`rhythm_back_and_forth` lively=6/8（要求 ≥6，7 局领先易手≥2 次改为 6 局）、最长无得分 15.1s（cap 25s，避免僵局）、`no_single_char_dominance` 最高比值 1.07（cap 1.35）。上一提交遗留的 `rhythm_back_and_forth`（lively=5/8）已消除；未修改任何阈值。
+- 超宽屏/菜单截图人工核对：`validate_menu` 2340x1080（`--width 2340 --height 1080`，`.tmp/shot_menu_ultrawide.png`）背景插画左右铺满无渐变接缝；1920x1080（`.tmp/shot_menu_scrim3.png`）选角遮罩压暗演示、奶油卡片/渐变按钮/圆角头像/金币清晰、设置按钮显示「设置 · 静音」。
+- 回归：`validate_ui_modes` 32/32、`validate_dpr_menu` 4/4（0 Layout Warning）、`validate_settings` 11/11、`validate_resilience` 12/12、`validate_difficulty` 8/8、`validate_solo` 6800 帧 PASS（首局金帽 8:7、重开重置正常）、`validate_perf` 8/8 PASS（avg 5.253ms、p50 5ms、p95 6ms、p99 7ms、内存 +215KB、节点 18→30）。
+
 ## 2026-12-17 上午（视觉平滑化：移除像素相机与像素 UI / 高清冬夜世界 + 矢量圆角界面）
 
 ### 改进

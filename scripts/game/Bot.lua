@@ -42,6 +42,12 @@ local DEFEND_RETURN_HATS = 4
 -- 防守位顺手捡帽子的范围：离门岗多近的散帽值得去捡（不远离基地）
 local COLLECT_RADIUS = 9.0
 
+-- 比分停滞计时：双方长时间都未得分时逐步提高进攻频率，避免防守僵局拖满全场
+local STALE_RAMP = 6.0
+local staleT_ = 0
+local staleLastElapsed_ = -1
+local staleLastTotal_ = -1
+
 ---@param p table
 ---@param opts? table { role }
 ---@return table
@@ -222,13 +228,50 @@ end
 
 ---@param sim table
 ---@param bot table
+--- 比分态势（只用于 AI 节奏调节，不改角色数值/物理）
+---@param sim table
+---@param p table
+---@return string "lead"|"chase"|"even"
+local function ScoreState(sim, p)
+    local isBlue = p.camp == Settings.Camp.Blue
+    local myScore = isBlue and (sim.blueScore or 0) or (sim.redScore or 0)
+    local oppScore = isBlue and (sim.redScore or 0) or (sim.blueScore or 0)
+    if myScore - oppScore >= 2 then return "lead" end
+    if oppScore - myScore >= 2 then return "chase" end
+    return "even"
+end
+
+--- 进攻冷却倍率：落后 ≥2 分时更积极出手（追分节奏），不改变雪球/角色数值
+---@param sim table
+---@param p table
+---@return number
+local function AttackCooldownScale(sim, p)
+    local s = (diff_.cooldownScale or 1)
+    if staleT_ > STALE_RAMP then
+        s = s * math.max(0.55, 1 - (staleT_ - STALE_RAMP) * 0.045)
+    end
+    if ScoreState(sim, p) == "chase" then return s * 0.78 end
+    return s
+end
+
+local function CarryGoal(sim, p)
+    -- 加时赛只背 1 顶（抢到金帽就往回跑）；领先 ≥2 分时也改为逐顶入库：
+    -- 领先方回库更频繁、单趟收益降低，避免滚雪球，给落后方追平/反超的节奏窗口；
+    -- 若比分已停滞较久则恢复正常搬运，配合停滞加速打破僵局
+    if sim.suddenDeath then return 1 end
+    if ScoreState(sim, p) == "lead" and staleT_ < 8.0 then return 1 end
+    return 2
+end
+
+---@param sim table
+---@param bot table
 local function ChooseTarget(sim, bot)
     local p = bot.player
     local px, py = p.node.position2D.x, p.node.position2D.y
     local enemyCamp = p.camp == Settings.Camp.Blue and Settings.Camp.Red or Settings.Camp.Blue
 
     -- 1) 背够了就回家入库
-    local carryGoal = sim.suddenDeath and 1 or 2
+    local carryGoal = CarryGoal(sim, p)
     if #p.wornHats >= carryGoal then
         bot.state = "Return"
         bot.targetHatId = 0
@@ -534,13 +577,13 @@ local function TryAttack(sim, bot)
     local tx = tp.x + Util.Random(-err, err)
     local ty = tp.y + Util.Random(-err * 0.4, err * 0.4)
     if not ComputeBallistic(bot, tx, ty) then
-        bot.nextAttackTime = sim.time + 0.4 * (diff_.cooldownScale or 1)
+        bot.nextAttackTime = sim.time + 0.4 * AttackCooldownScale(sim, p)
         return
     end
 
     Entities.BeginCharge(sim, p)
     if not p.isCharging then
-        bot.nextAttackTime = sim.time + 0.5 * (diff_.cooldownScale or 1)
+        bot.nextAttackTime = sim.time + 0.5 * AttackCooldownScale(sim, p)
         return
     end
     -- 记住本次瞄准的落点：蓄力期间走位导致朝向/出手点变化时每帧重算弹道
@@ -559,6 +602,19 @@ end
 function Bot.Update(sim, bot, dt)
     local p = bot.player
 
+    -- 全局比分停滞计时（每帧只按 elapsed 推进一次；进球或重开清零）
+    local el = sim.elapsed or 0
+    local total = (sim.blueScore or 0) + (sim.redScore or 0)
+    if staleLastElapsed_ ~= el then
+        if staleLastElapsed_ < 0 or el < staleLastElapsed_ or total ~= staleLastTotal_ then
+            staleT_ = 0
+        else
+            staleT_ = staleT_ + math.max(0, el - staleLastElapsed_)
+        end
+        staleLastElapsed_ = el
+        staleLastTotal_ = total
+    end
+
     if not sim:CanControl() or p.isStunned then
         p.input.moveX = 0
         p.input.jumpHeld = false
@@ -571,8 +627,8 @@ function Bot.Update(sim, bot, dt)
         return
     end
 
-    -- 单趟搬运目标：加时赛只背 1 顶（抢到金帽就往回跑），平时 2 顶
-    p.carryCap = sim.suddenDeath and 1 or 2
+    -- 单趟搬运目标：加时赛 / 大比分领先时只背 1 顶，平时 2 顶（见 CarryGoal）
+    p.carryCap = CarryGoal(sim, p)
 
     bot.targetRefreshTimer = bot.targetRefreshTimer - dt
     if bot.targetRefreshTimer <= 0 then
@@ -589,7 +645,7 @@ function Bot.Update(sim, bot, dt)
             Entities.EndCharge(sim, p)
             bot.chargeAimX = nil
             bot.chargeAimY = nil
-            bot.nextAttackTime = sim.time + Util.Random(0.5, 1.2) * (diff_.cooldownScale or 1)
+            bot.nextAttackTime = sim.time + Util.Random(0.5, 1.2) * AttackCooldownScale(sim, p)
         end
     end
 
