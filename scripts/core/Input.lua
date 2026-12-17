@@ -21,6 +21,36 @@ local mouseAim_ = false
 local lastAimX_ = 1
 local lastAimY_ = 0.35
 
+-- 鼠标左键蓄力（PC 桌面端）：指针压在可见 UI 控件（暂停按钮 / 面板）上时不触发；
+-- 一旦本次按下落在 UI 上，松开之前都保持抑制，避免点完 UI 松手时误触发雪球炸开。
+local mouseBlocked_ = false
+local uiLib_ = nil
+local uiChecked_ = false
+
+---@return boolean
+local function IsDesktopPlatform()
+    if GetPlatform == nil then return true end
+    local ok, p = pcall(GetPlatform)
+    if not ok then return true end
+    return p ~= "Android" and p ~= "iOS" and p ~= "HarmonyOS"
+end
+
+---@return boolean
+local function PointerOverUI()
+    if not uiChecked_ then
+        uiChecked_ = true
+        local ok, mod = pcall(require, "urhox-libs/UI")
+        uiLib_ = ok and mod or false
+    end
+    if not uiLib_ or uiLib_.FindWidgetAt == nil then return false end
+    local mp = input.mousePosition
+    if mp == nil then return false end
+    local scale = tonumber(Viewport.scale) or 1
+    if scale <= 0 then scale = 1 end
+    local ok, w = pcall(uiLib_.FindWidgetAt, mp.x / scale, mp.y / scale)
+    return ok and w ~= nil
+end
+
 -- 自动化验证钩子：非 nil 时直接作为采集结果返回（结构与 Input.Read 返回值一致），
 -- 正式运行保持 nil，不影响真实键鼠/摇杆输入。
 Input.override = nil
@@ -53,6 +83,7 @@ end
 function Input.Init()
     Viewport.Refresh()
     vcGen_ = nil
+    mouseBlocked_ = false
     Input.SyncViewport()
 
     joystick_ = VirtualControls.CreateJoystick({
@@ -168,6 +199,19 @@ function Input.Read(view, px, py)
     local charging = false
     if chargeButton_ then
         charging = chargeButton_.isPressed or false
+    end
+
+    -- 鼠标左键蓄力（PC 桌面端）：按住左键 → 蓄力，松开 → 投掷 / 短按炸开
+    if IsDesktopPlatform() then
+        local held = input.mousePosition ~= nil and input:GetMouseButtonDown(MOUSEB_LEFT) == true
+        if held then
+            if PointerOverUI() then mouseBlocked_ = true end
+        else
+            mouseBlocked_ = false
+        end
+        if held and not mouseBlocked_ then
+            charging = true
+        end
     end
     out.chargeHeld = charging
 

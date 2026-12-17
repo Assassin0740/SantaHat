@@ -13,6 +13,9 @@ local Profile = require("core.Profile")
 
 local View = {}
 
+-- 节点中心到脚底的世界距离（与 DrawPlayers 的 footY 换算一致）
+local CHAR_FOOT_DROP = Settings.PlayerBody.Height * 0.5 - Settings.PlayerBody.OffsetY
+
 ---@type NVGContextWrapper|nil
 View.ctx = nil
 ---@type Scene|nil
@@ -37,6 +40,19 @@ View.rings = {}
 -- 雪球拖尾（按节点名缓存最近若干帧的位置）
 View.ballTrail = {}
 
+-- 冲击闪光（雪球炸开 / 命中 / 满蓄力）：世界坐标的柔光扩散 + 白芯
+View.shocks = {}
+
+-- 上一帧推进步长与帧号（View.Update 写入；绘制期程序化特效用它们估算速度/避免重复触发）
+View.dt = 0
+View.frameId = 0
+
+-- 每个玩家的运动/落地追踪（脚步雪尘、落地雪雾；只读节点位置，不参与规则）
+View.playerFx = {}
+
+-- 粒子总量上限：极端连点/全员奔跑时也把每帧绘制开销压在可控范围
+View.MAX_PARTICLES = 420
+
 -- 氛围雪花（屏幕空间，三层视差）
 View.flakes = nil
 
@@ -57,7 +73,10 @@ function View.Init(ctx, scene)
     View.floaters = {}
     View.particles = {}
     View.rings = {}
+    View.shocks = {}
     View.ballTrail = {}
+    View.playerFx = {}
+    View.dt = 0
     View.flakes = nil
     View.EnsureSize()
 end
@@ -117,10 +136,25 @@ end
 ---@param r1 number 结束半径（世界单位）
 ---@param life number 秒
 ---@param alpha? number
-function View.AddRing(x, y, color, r0, r1, life, alpha)
+---@param width? number 起始描边宽度（像素）
+function View.AddRing(x, y, color, r0, r1, life, alpha, width)
     table.insert(View.rings, {
         x = x, y = y, color = color, r0 = r0, r1 = r1,
-        life = life, t = 0, alpha = alpha or 200,
+        life = life, t = 0, alpha = alpha or 200, w = width or 4.5,
+    })
+end
+
+--- 记录一次柔光冲击（雪球炸开 / 命中 / 满蓄力）：扩散的径向柔光 + 中心白芯
+---@param x number
+---@param y number
+---@param radius number 最终世界半径
+---@param color table {r,g,b} 0-255
+---@param life number 秒
+---@param alpha? number 0-255
+function View.AddShock(x, y, radius, color, life, alpha)
+    table.insert(View.shocks, {
+        x = x, y = y, radius = radius, color = color,
+        life = life, t = 0, alpha = alpha or 170,
     })
 end
 
@@ -241,90 +275,211 @@ function View.OnEvent(ev)
     local name = ev.event
     if name == "HitPlayer" then
         local power = ev.power or 0.5
-        View.shake = Settings.Hit.ShakeAmplitude * (0.7 + 0.6 * power)
-        View.shakeTime = Settings.Hit.ShakeDuration
-        View.flash = 0.25 + 0.2 * power
-        -- 雪花爆散：蓄力越满炸得越开
-        View.Burst(ev.x, ev.y + 0.4, math.floor(14 + power * 16), {
-            speed = 4.5 + power * 4.5,
+        View.shake = math.max(View.shake, Settings.Hit.ShakeAmplitude * (0.7 + 0.6 * power))
+        View.shakeTime = math.max(View.shakeTime, Settings.Hit.ShakeDuration)
+        View.flash = math.max(View.flash, 0.25 + 0.2 * power)
+        local camp = Settings.CampColor[ev.camp or 0] or { 1, 1, 1 }
+        local ccol = {
+            math.floor(camp[1] * 255), math.floor(camp[2] * 255), math.floor(camp[3] * 255),
+        }
+        -- 命中冲击：中心白闪 + 阵营色光晕 + 双环（外环带阵营色）
+        View.AddShock(ev.x, ev.y + 0.4, 1.7 + power * 0.9, { 255, 255, 255 }, 0.24, 200)
+        View.AddShock(ev.x, ev.y + 0.4, 2.5 + power * 1.0, ccol, 0.38, 110)
+        -- 雪花爆散：蓄力越满炸得越开（雪块 + 六角雪晶 + 圆点混合）
+        View.Burst(ev.x, ev.y + 0.4, math.floor(16 + power * 20), {
+            speed = 4.6 + power * 4.6,
             up = 2.6 + power * 1.8,
             size = 0.11 + power * 0.06,
-            life = 0.62,
+            life = 0.62, drag = 0.5, floor = true,
+            shapes = { "chunk", "flake", "dot", "flake", "dot" },
         })
-        View.AddRing(ev.x, ev.y + 0.3, { 255, 255, 255 }, 0.25, 1.4 + power * 0.7, 0.32, 180)
+        -- 冰晶亮点
+        View.Burst(ev.x, ev.y + 0.4, math.floor(8 + power * 8), {
+            speed = 6.0 + power * 3.5,
+            up = 1.2,
+            size = 0.048, life = 0.36, gravity = 0.5, drag = 1.4,
+            shapes = { "star", "dot" },
+            color = { 255, 238, 180 },
+        })
+        View.AddRing(ev.x, ev.y + 0.3, { 255, 255, 255 }, 0.25, 1.5 + power * 0.8, 0.32, 230, 5.5)
+        View.AddRing(ev.x, ev.y + 0.3, ccol, 0.18, 2.2 + power * 0.9, 0.44, 150, 2.5)
         local text = ev.dropped and ev.dropped > 0
             and ("-" .. tostring(ev.dropped) .. " 顶帽子") or "命中!"
         View.AddFloater(ev.x, ev.y + 2.0, text,
             ev.dropped and ev.dropped > 0 and { 255, 199, 64 } or { 255, 242, 217 }, 44)
     elseif name == "HitGround" then
-        View.shake = 0.06
-        View.shakeTime = 0.08
-        View.Burst(ev.x, ev.y, 8, { speed = 2.4, up = 1.6, size = 0.09, life = 0.45 })
+        if ev.x ~= nil then
+            View.shake = math.max(View.shake, 0.06)
+            View.shakeTime = math.max(View.shakeTime, 0.08)
+            View.AddShock(ev.x, ev.y, 0.9, { 214, 238, 255 }, 0.2, 110)
+            View.AddRing(ev.x, ev.y, { 226, 244, 255 }, 0.10, 0.85, 0.28, 150, 2.5)
+            View.Burst(ev.x, ev.y, 11, {
+                speed = 2.6, up = 1.5, size = 0.085, life = 0.48,
+                floor = true, shapes = { "chunk", "flake", "dot" },
+            })
+        end
     elseif name == "Score" then
         local base = World.GetBase(ev.camp)
         if base then
             local c = Settings.CampColor[ev.camp]
             local col = { math.floor(c[1] * 255), math.floor(c[2] * 255), math.floor(c[3] * 255) }
             View.AddFloater(base.cx, base.cy + 2.0, "+" .. tostring(ev.delta) .. " 入库", col, 42)
-            View.Burst(base.cx, base.cy, 10 + ev.delta * 4, {
-                speed = 4.0, up = 4.2, size = 0.1, life = 0.7, color = col,
+            View.AddShock(base.cx, base.cy, 2.4, col, 0.42, 130)
+            View.Burst(base.cx, base.cy, 12 + ev.delta * 4, {
+                speed = 4.0, up = 4.2, size = 0.1, life = 0.72, color = col,
+                shapes = { "star", "flake", "dot" },
             })
-            View.AddRing(base.cx, base.cy, col, 0.5, 2.6, 0.55, 200)
+            View.Burst(base.cx, base.cy, 6 + ev.delta * 2, {
+                speed = 5.0, up = 2.4, size = 0.055, life = 0.45,
+                gravity = 0.6, drag = 1.0,
+                shapes = { "star", "dot" }, color = { 255, 246, 200 },
+            })
+            View.AddRing(base.cx, base.cy, col, 0.5, 2.6, 0.55, 200, 5)
+            View.AddRing(base.cx, base.cy, { 255, 255, 255 }, 0.3, 1.7, 0.38, 170, 3)
         end
     elseif name == "Boing" then
-        View.Burst(ev.x, ev.y + 0.4, 8, { speed = 2.6, up = 3.6, size = 0.08, life = 0.45 })
-        View.AddRing(ev.x, ev.y + 0.5, { 255, 204, 92 }, 0.35, 1.6, 0.36, 210)
+        View.AddShock(ev.x, ev.y + 0.5, 1.6, { 255, 200, 90 }, 0.28, 150)
+        View.Burst(ev.x, ev.y + 0.4, 10, {
+            speed = 2.8, up = 3.8, size = 0.085, life = 0.48,
+            shapes = { "flake", "dot" },
+        })
+        View.AddRing(ev.x, ev.y + 0.5, { 255, 204, 92 }, 0.35, 1.6, 0.36, 210, 4.5)
     elseif name == "Throw" then
-        -- 出手瞬间的小雪花
+        -- 出手瞬间的枪口雪雾：沿投掷方向喷一小股
         if ev.x ~= nil then
-            View.Burst(ev.x, ev.y, 5, { speed = 1.8, up = 1.0, size = 0.07, life = 0.3 })
+            local dx, dy = ev.dirX or 1, ev.dirY or 0.35
+            local len = math.sqrt(dx * dx + dy * dy)
+            if len < 1e-4 then dx, dy, len = 1, 0.35, 1.06 end
+            View.Burst(ev.x, ev.y, 7, {
+                speed = 2.4, up = 0, size = 0.062, life = 0.3,
+                angle = math.atan2(dy / len, dx / len), arc = 0.55,
+                gravity = 0.6, drag = 1.5,
+                shapes = { "flake", "dot", "flake" }, color = { 240, 249, 255 },
+            })
+            View.AddShock(ev.x, ev.y, 0.75 + 0.35 * (ev.power or 0), { 206, 236, 255 }, 0.18, 110)
         end
     elseif name == "Pick" then
         -- 捡起帽子：头顶冒一点亮晶晶；本地玩家再给个 +1 飘字
         if ev.x ~= nil then
-            View.Burst(ev.x, ev.y + 0.7, 5, {
-                speed = 1.6, up = 1.8, size = 0.06, life = 0.38, color = { 255, 236, 170 },
+            View.Burst(ev.x, ev.y + 0.7, 7, {
+                speed = 1.9, up = 2.0, size = 0.06, life = 0.42,
+                shapes = { "star", "dot", "dot" }, color = { 255, 236, 170 },
             })
+            View.AddRing(ev.x, ev.y + 0.6, { 255, 228, 150 }, 0.15, 0.75, 0.26, 140, 2.2)
             if View.localPlayerId ~= 0 and ev.playerId == View.localPlayerId then
                 View.AddFloater(ev.x, ev.y + 1.8, "+1 帽子", { 255, 236, 170 }, 28)
             end
         end
     elseif name == "Jump" then
-        -- 起跳：脚下踢起一小撮雪
+        -- 起跳：脚下踢起一小撮雪 + 小环
         if ev.x ~= nil then
-            View.Burst(ev.x, ev.y - 0.9, 4, {
-                speed = 1.4, up = 0.5, size = 0.07, life = 0.32, color = { 235, 245, 255 },
+            local fy = ev.y - 0.72
+            View.Burst(ev.x, fy, 7, {
+                speed = 1.9, up = 0.5, size = 0.07, life = 0.34,
+                gravity = 0.55, drag = 1.6,
+                shapes = { "flake", "dot", "dot" }, color = { 235, 245, 255 },
             })
+            View.AddRing(ev.x, fy, { 226, 244, 255 }, 0.12, 0.7, 0.24, 120, 2)
         end
     elseif name == "Deposit" then
         if ev.x ~= nil then
-            View.Burst(ev.x, ev.y + 0.3, 6, {
-                speed = 2.0, up = 2.0, size = 0.07, life = 0.4, color = { 255, 222, 130 },
+            View.AddShock(ev.x, ev.y + 0.5, 1.5, { 255, 226, 140 }, 0.3, 130)
+            View.Burst(ev.x, ev.y + 0.3, 9, {
+                speed = 2.4, up = 2.4, size = 0.07, life = 0.46,
+                shapes = { "star", "dot", "flake" }, color = { 255, 222, 130 },
+            })
+            View.AddRing(ev.x, ev.y + 0.2, { 255, 226, 140 }, 0.18, 0.95, 0.3, 150, 2.5)
+        end
+    elseif name == "ChargeStart" then
+        -- 按下瞬间：手里雪球出现的小冰晶
+        if ev.x ~= nil then
+            View.Burst(ev.x, ev.y, 4, {
+                speed = 1.5, up = 0.4, size = 0.045, life = 0.24,
+                gravity = 0.3, drag = 2.2,
+                shapes = { "dot", "dot", "star" }, color = { 214, 238, 255 },
+            })
+        end
+    elseif name == "ChargeFull" then
+        -- 蓄满：金色小爆点提示「可以扔了」
+        if ev.x ~= nil then
+            View.AddShock(ev.x, ev.y, 0.95, { 255, 220, 110 }, 0.26, 150)
+            View.AddRing(ev.x, ev.y, { 255, 224, 120 }, 0.20, 0.9, 0.3, 200, 3)
+            View.Burst(ev.x, ev.y, 8, {
+                speed = 2.6, up = 0.8, size = 0.05, life = 0.38,
+                gravity = 0.4, drag = 1.2,
+                shapes = { "star", "dot" }, color = { 255, 232, 140 },
+            })
+        end
+    elseif name == "SnowballBurst" then
+        -- 0.1 秒内松手：雪球在手里原地炸开（雪块 + 冰晶 + 三道冲击环 + 柔光爆闪）
+        if ev.x ~= nil then
+            local ratio = ev.ratio or 0
+            View.shake = math.max(View.shake, 0.10)
+            View.shakeTime = math.max(View.shakeTime, 0.12)
+            View.flash = math.max(View.flash, 0.09)
+            View.AddShock(ev.x, ev.y, 1.7 + 0.5 * ratio, { 200, 232, 255 }, 0.34, 170)
+            View.AddShock(ev.x, ev.y, 0.85 + 0.25 * ratio, { 255, 255, 255 }, 0.18, 220)
+            View.AddRing(ev.x, ev.y, { 255, 255, 255 }, 0.16, 1.15 + 0.55 * ratio, 0.30, 235, 5.5)
+            View.AddRing(ev.x, ev.y, { 170, 220, 255 }, 0.24, 1.85 + 0.7 * ratio, 0.44, 155, 3)
+            View.AddRing(ev.x, ev.y, { 255, 232, 160 }, 0.10, 0.8 + 0.3 * ratio, 0.24, 190, 2)
+            View.Burst(ev.x, ev.y, math.floor(18 + 10 * ratio), {
+                speed = 3.6 + 2.4 * ratio, up = 1.9 + 1.1 * ratio,
+                size = 0.105, life = 0.64, drag = 0.6, floor = true,
+                shapes = { "chunk", "flake", "dot", "flake", "chunk", "dot" },
+                color = { 248, 252, 255 },
+            })
+            View.Burst(ev.x, ev.y, math.floor(12 + 5 * ratio), {
+                speed = 5.4 + 2.6 * ratio, up = 0.8,
+                size = 0.048, life = 0.36, gravity = 0.55, drag = 1.3,
+                shapes = { "star", "dot" }, color = { 255, 240, 196 },
             })
         end
     end
 end
 
---- 雪花爆散
+--- 生成一簇雪粒（统一入口；总量超过 MAX_PARTICLES 时不再新增）
 ---@param wx number
 ---@param wy number
 ---@param count integer
----@param opts? table { speed, up, size, life, color }
+---@param opts? table { speed, up, size, life, color, gravity, drag, floor, angle, arc, shape, shapes }
 function View.Burst(wx, wy, count, opts)
     opts = opts or {}
     local speed = opts.speed or 5.0
+    local up = opts.up or 2.0
+    local size = opts.size or 0.12
+    local life = opts.life or 0.6
+    local color = opts.color or { 255, 255, 255 }
+    local shapes = opts.shapes
+    local shape = opts.shape or "dot"
+    local floor = opts.floor or false
+    local gravity = opts.gravity or 1.0
+    local drag = opts.drag or 0.0
+    local angle, arc = opts.angle, opts.arc or 0.6
+    local list = View.particles
+    local cap = View.MAX_PARTICLES
     for _ = 1, count do
-        local a = Util.Random(0, math.pi * 2)
+        if #list >= cap then break end
+        local a = angle and (angle + Util.Random(-arc, arc)) or Util.Random(0, math.pi * 2)
         local s = speed * (0.35 + 0.65 * Util.Random())
-        table.insert(View.particles, {
+        local sh = shape
+        if shapes ~= nil then sh = Util.Pick(shapes) end
+        list[#list + 1] = {
             x = wx, y = wy,
             vx = math.cos(a) * s,
-            vy = math.sin(a) * s + (opts.up or 2.0),
-            size = (opts.size or 0.12) * (0.6 + 0.8 * Util.Random()),
-            color = opts.color or { 255, 255, 255 },
+            vy = math.sin(a) * s + up,
+            size = size * (0.6 + 0.8 * Util.Random()),
+            color = color,
             t = 0,
-            life = (opts.life or 0.6) * (0.7 + 0.6 * Util.Random()),
-        })
+            life = life * (0.7 + 0.6 * Util.Random()),
+            shape = sh,
+            rot = Util.Random(0, math.pi * 2),
+            vr = Util.Random(-8.0, 8.0),
+            g = gravity,
+            drag = drag,
+            floor = floor,
+            glow = (sh == "star"),
+            kind = opts.kind,
+        }
     end
 end
 
@@ -346,6 +501,8 @@ end
 
 ---@param dt number
 function View.Update(dt)
+    View.dt = dt
+    View.frameId = View.frameId + 1
     View.time = View.time + dt
     if View.shakeTime > 0 then
         View.shakeTime = View.shakeTime - dt
@@ -383,11 +540,26 @@ function View.Update(dt)
         end
     end
 
-    -- 冲击环
-    for i = #View.rings, 1, -1 do
-        local ring = View.rings[i]
+    -- 冲击环（顺序无关，用尾部交换删除，避免大数组搬移）
+    local rings = View.rings
+    for i = #rings, 1, -1 do
+        local ring = rings[i]
         ring.t = ring.t + dt
-        if ring.t >= ring.life then table.remove(View.rings, i) end
+        if ring.t >= ring.life then
+            rings[i] = rings[#rings]
+            rings[#rings] = nil
+        end
+    end
+
+    -- 柔光冲击
+    local shocks = View.shocks
+    for i = #shocks, 1, -1 do
+        local s = shocks[i]
+        s.t = s.t + dt
+        if s.t >= s.life then
+            shocks[i] = shocks[#shocks]
+            shocks[#shocks] = nil
+        end
     end
 
     -- 清掉已经消失的雪球拖尾
@@ -397,21 +569,48 @@ function View.Update(dt)
         end
     end
 
-    for i = #View.floaters, 1, -1 do
-        local f = View.floaters[i]
+    local floaters = View.floaters
+    for i = #floaters, 1, -1 do
+        local f = floaters[i]
         f.t = f.t + dt
-        if f.t >= f.life then table.remove(View.floaters, i) end
+        if f.t >= f.life then
+            floaters[i] = floaters[#floaters]
+            floaters[#floaters] = nil
+        end
     end
 
-    for i = #View.particles, 1, -1 do
-        local pt = View.particles[i]
+    -- 粒子：重力可调 + 空气阻力 + 落到雪面弹一下 + 旋转
+    local list = View.particles
+    local groundTop = World.GroundTop()
+    for i = #list, 1, -1 do
+        local pt = list[i]
         pt.t = pt.t + dt
         if pt.t >= pt.life then
-            table.remove(View.particles, i)
+            list[i] = list[#list]
+            list[#list] = nil
         else
-            pt.vy = pt.vy - 14.0 * dt
+            pt.vy = pt.vy - 14.0 * (pt.g or 1.0) * dt
+            local drag = pt.drag or 0
+            if drag > 0 then
+                local d = math.max(0, 1 - drag * dt)
+                pt.vx = pt.vx * d
+                pt.vy = pt.vy * d
+            end
             pt.x = pt.x + pt.vx * dt
             pt.y = pt.y + pt.vy * dt
+            if pt.vr ~= nil then
+                pt.rot = (pt.rot or 0) + pt.vr * dt
+            end
+            if pt.floor and pt.y < groundTop and pt.vy < 0 then
+                pt.y = groundTop
+                pt.vy = -pt.vy * 0.30
+                pt.vx = pt.vx * 0.55
+                if pt.vr ~= nil then pt.vr = pt.vr * 0.5 end
+                if math.abs(pt.vy) < 0.55 then
+                    pt.vy = 0
+                    pt.vx = pt.vx * 0.82
+                end
+            end
         end
     end
 end
@@ -439,6 +638,7 @@ function View.Draw(ents)
     View.DrawPlayers(ents)
     View.DrawHats(ents)
     View.DrawSnowballs(ents)
+    View.DrawShocks()
     View.DrawRings()
     View.DrawParticles()
     View.DrawFloaters()
@@ -517,6 +717,27 @@ function View.DrawSnowfall()
     end
 end
 
+--- 柔光冲击：扩散的径向渐变（可叠在命中/炸开处当 bloom）
+function View.DrawShocks()
+    local ctx = View.ctx
+    for _, s in ipairs(View.shocks) do
+        local k = s.t / s.life
+        local ease = 1 - (1 - k) * (1 - k)
+        local cx, cy = View.ToScreenX(s.x), View.ToScreenY(s.y)
+        local r = (0.30 + 0.70 * ease) * s.radius * View.ppu
+        local alpha = math.floor(s.alpha * (1 - k) * (1 - k))
+        if alpha > 0 and r > 0 then
+            local c = s.color
+            Glow(ctx, cx, cy, r, c[1], c[2], c[3], alpha)
+            -- 中心白芯：快速收缩的一团亮光
+            local core = r * 0.42 * (1 - k)
+            if core > 1 then
+                Glow(ctx, cx, cy, core, 255, 255, 255, math.floor(alpha * 0.85))
+            end
+        end
+    end
+end
+
 --- 冲击环（世界坐标 → 屏幕）
 function View.DrawRings()
     local ctx = View.ctx
@@ -528,7 +749,7 @@ function View.DrawRings()
         if alpha > 0 then
             nvgBeginPath(ctx)
             nvgCircle(ctx, View.ToScreenX(ring.x), View.ToScreenY(ring.y), rr)
-            nvgStrokeWidth(ctx, math.max(1.5, 5 * (1 - k)))
+            nvgStrokeWidth(ctx, math.max(1.4, (ring.w or 4.5) * (1 - k * 0.65)))
             nvgStrokeColor(ctx, nvgRGBA(ring.color[1], ring.color[2], ring.color[3], alpha))
             nvgStroke(ctx)
         end
@@ -830,6 +1051,191 @@ function View.DrawHats(ents)
     end
 end
 
+--- 玩家运动表现追踪：落地雪雾 + 奔跑脚下雪尘（只读位置/着地状态，不改任何规则）
+---@param playerId integer
+---@param pos table Vector2-like
+---@param grounded boolean
+---@param stunned boolean
+---@param dt number
+local function UpdatePlayerFx(playerId, pos, grounded, stunned, dt)
+    local fx = View.playerFx[playerId]
+    if fx == nil then
+        fx = { x = pos.x, y = pos.y, grounded = grounded, dustT = 0, frame = View.frameId }
+        View.playerFx[playerId] = fx
+        return
+    end
+    if fx.frame == View.frameId then return end
+    fx.frame = View.frameId
+
+    local dx, dy = pos.x - fx.x, pos.y - fx.y
+    local prevGrounded = fx.grounded
+    fx.x, fx.y, fx.grounded = pos.x, pos.y, grounded
+    if dt <= 0 or dt > 0.1 then return end
+    -- 开局传送 / 重开回到出生点：直接更新位置，不喷粒子
+    if dx * dx + dy * dy > 9.0 then return end
+
+    local vx, vy = dx / dt, dy / dt
+    local footY = pos.y - CHAR_FOOT_DROP
+
+    -- 落地：从空中落到地面的一瞬间扬起一团雪雾 + 小环
+    if grounded and not prevGrounded and vy < -1.5 then
+        local strength = Util.Clamp01(-vy / 9.0)
+        View.Burst(pos.x, footY + 0.04, math.floor(6 + 9 * strength), {
+            speed = 1.7 + 1.9 * strength, up = 0.6 + 1.0 * strength,
+            size = 0.07, life = 0.42, gravity = 0.6, drag = 1.8,
+            shapes = { "flake", "dot", "dot" }, color = { 218, 236, 255 },
+            kind = "land",
+        })
+        View.AddRing(pos.x, footY, { 224, 242, 255 }, 0.14, 0.62 + 0.55 * strength, 0.26, 120, 2.2)
+    end
+
+    -- 奔跑：脚下持续踢起雪尘，向身后飘散（频率随速度上升）
+    if grounded and not stunned and math.abs(vx) > 1.1 then
+        local speedK = Util.Clamp01(math.abs(vx) / 5.0)
+        local dir = vx > 0 and -1 or 1
+        fx.dustT = fx.dustT - dt
+        local guard = 0
+        while fx.dustT <= 0 and guard < 2 do
+            guard = guard + 1
+            local list = View.particles
+            if #list < View.MAX_PARTICLES then
+                list[#list + 1] = {
+                    x = pos.x + dir * Util.Random(-0.22, 0.04),
+                    y = footY + Util.Random(0.01, 0.12),
+                    vx = dir * Util.Random(0.5, 1.9) * (0.6 + 0.5 * speedK) + vx * 0.10,
+                    vy = Util.Random(0.5, 1.7) * (0.55 + 0.5 * speedK),
+                    size = Util.Random(0.035, 0.07),
+                    color = { 214, 234, 255 },
+                    t = 0,
+                    life = Util.Random(0.26, 0.44),
+                    shape = Util.Random() < 0.32 and "flake" or "dot",
+                    rot = Util.Random(0, math.pi * 2),
+                    vr = Util.Random(-6.0, 6.0),
+                    g = 0.55,
+                    drag = 1.7,
+                    floor = false,
+                    glow = false,
+                    kind = "dust",
+                }
+            end
+            fx.dustT = fx.dustT + Util.Random(0.05, 0.085) * (1.15 - 0.5 * speedK)
+        end
+        if fx.dustT < 0 then fx.dustT = 0 end
+    else
+        fx.dustT = math.max(fx.dustT - dt, 0)
+        if fx.dustT > 0.12 then fx.dustT = 0.12 end
+    end
+end
+
+--- 蓄力光环（画在角色贴图之前）：脚底蓄力环随进度扩张，满蓄力转金色
+---@param ctx NVGContextWrapper
+---@param sx number
+---@param footY number
+---@param ratio number
+local function DrawChargeAura(ctx, sx, footY, ratio)
+    local t = View.time
+    local ppu = View.ppu
+    local pulse = 0.5 + 0.5 * math.sin(t * (7.0 + 5.0 * ratio))
+    local full = ratio >= 0.999
+    local cr, cg, cb = 176, 220, 255
+    if full then cr, cg, cb = 255, 224, 122 end
+
+    local ringR = (0.50 + 0.34 * ratio + 0.035 * pulse) * ppu
+    nvgBeginPath(ctx)
+    nvgCircle(ctx, sx, footY, ringR)
+    nvgStrokeWidth(ctx, full and 3.0 or 2.2)
+    nvgStrokeColor(ctx, nvgRGBA(cr, cg, cb, math.floor(70 + 120 * ratio + 35 * pulse)))
+    nvgStroke(ctx)
+    if full then
+        nvgBeginPath(ctx)
+        nvgCircle(ctx, sx, footY, ringR * 1.18)
+        nvgStrokeWidth(ctx, 1.4)
+        nvgStrokeColor(ctx, nvgRGBA(255, 232, 160, math.floor(90 + 90 * pulse)))
+        nvgStroke(ctx)
+    end
+end
+
+--- 蓄力雪球 + 环绕粒子（画在角色贴图之后）：按下瞬间就画球，蓄满转金
+---@param ctx NVGContextWrapper
+---@param ox number
+---@param oy number
+---@param ratio number
+local function DrawChargeBall(ctx, ox, oy, ratio)
+    local t = View.time
+    local ppu = View.ppu
+    local pulse = 0.5 + 0.5 * math.sin(t * (7.0 + 5.0 * ratio))
+    local full = ratio >= 0.999
+
+    -- 球体光晕（满蓄力再叠一层金色；控制在球体附近，避免糊住角色）
+    local aura = (0.34 + 0.36 * ratio) * ppu
+    Glow(ctx, ox, oy, aura * (1.10 + 0.12 * pulse), 186, 226, 255, math.floor(46 + 56 * ratio))
+    if full then
+        Glow(ctx, ox, oy, aura * 1.45, 255, 224, 128, math.floor(70 + 56 * pulse))
+    end
+
+    -- 雪球本体：贴图三档取帧 + 连续缩放（按下瞬间 ratio=0 就可见；手比飞行雪球略收 0.8 倍，
+    -- 免得满蓄力的大雪球把角色整个挡住）
+    local HAND_BALL_SCALE = 0.80
+    local frames = SpriteCache.SnowballFrames
+    local fi = ratio < 0.34 and 1 or (ratio < 0.67 and 2 or 3)
+    local world = Settings.SnowballBody.Radius * 2 * HAND_BALL_SCALE
+        * Util.Lerp(Settings.Snowball.MinScale, Settings.Snowball.MaxScale, ratio)
+    local bob = math.sin(t * (8.0 + 5.0 * ratio)) * (0.018 + 0.024 * ratio) * ppu
+    SpriteCache.DrawRect(Settings.Textures.SnowBall, frames[fi], ox, oy + bob, world, world, ppu, {
+        rot = -t * math.rad(Settings.Snowball.RotateSpeed) * (0.55 + 0.55 * ratio),
+    })
+
+    -- 环绕雪晶：4 颗沿椭圆轨道绕球旋转，蓄力越满转得越快、越亮
+    local orbBase = (0.24 + 0.30 * ratio) * ppu
+    for i = 1, 4 do
+        local dir = (i % 2 == 0) and 1 or -1
+        local ang = t * (3.6 + 5.6 * ratio) * dir + i * (math.pi * 2 / 4)
+        local orb = orbBase + 0.06 * ppu * math.sin(t * 5.4 + i * 1.7)
+        local px = ox + math.cos(ang) * orb
+        local py = oy + bob + math.sin(ang) * orb * 0.78
+        local tw = 0.5 + 0.5 * math.sin(t * 9.0 + i * 2.1)
+        local sz = (0.038 + 0.030 * ratio) * ppu * (0.7 + 0.5 * tw)
+        local sr, sg, sb, sa = 214, 238, 255, math.floor(90 + 110 * ratio)
+        if full then sr, sg, sb = 255, 234, 150 end
+        Glow(ctx, px, py, sz * 4.0, sr, sg, sb, math.floor(sa * 0.85))
+        if i % 2 == 0 then
+            -- 四角星芒
+            nvgBeginPath(ctx)
+            for k = 0, 7 do
+                local aa = k * (math.pi / 4) + t * 1.6 + i
+                local rr = (k % 2 == 0) and (sz * 2.1) or (sz * 0.55)
+                local qx, qy = px + math.cos(aa) * rr, py + math.sin(aa) * rr
+                if k == 0 then nvgMoveTo(ctx, qx, qy) else nvgLineTo(ctx, qx, qy) end
+            end
+            nvgClosePath(ctx)
+            nvgFillColor(ctx, nvgRGBA(sr, sg, sb, math.floor(150 + 100 * tw)))
+            nvgFill(ctx)
+        else
+            nvgBeginPath(ctx)
+            nvgCircle(ctx, px, py, sz)
+            nvgFillColor(ctx, nvgRGBA(244, 251, 255, math.floor(170 + 85 * tw)))
+            nvgFill(ctx)
+        end
+    end
+
+    -- 螺旋吸入的雪雾：由外向内收拢到球心
+    for i = 1, 3 do
+        local phase = (t * (1.25 + 0.9 * ratio) + i / 3) % 1
+        local inward = 1 - phase
+        local ang = t * 2.4 + i * 2.0 + phase * 1.6
+        local dist = (0.16 + 0.58 * inward) * ppu
+        local px = ox + math.cos(ang) * dist
+        local py = oy + bob + math.sin(ang) * dist * 0.8
+        local a = math.floor(math.sin(phase * math.pi) * (100 + 100 * ratio))
+        if a > 4 then
+            nvgBeginPath(ctx)
+            nvgCircle(ctx, px, py, (0.020 + 0.030 * inward) * ppu)
+            nvgFillColor(ctx, nvgRGBA(232, 246, 255, a))
+            nvgFill(ctx)
+        end
+    end
+end
+
 ---@param ents table
 function View.DrawPlayers(ents)
     local ctx = View.ctx
@@ -876,20 +1282,19 @@ function View.DrawPlayers(ents)
         local footY = sy + (Settings.PlayerBody.Height * 0.5 - Settings.PlayerBody.OffsetY) * View.ppu
         local grounded = GetBool(n, "Grounded", false)
         local charging = GetBool(n, Settings.VARS.Charging, false)
+        local chargeRatio = charging and GetNum(n, Settings.VARS.Charge, 0) or 0
+
+        -- 移动表现：落地雪雾 + 奔跑雪尘（在画角色前推进本帧位置追踪）
+        UpdatePlayerFx(playerId, pos, grounded, stunned, View.dt)
 
         -- 脚下软阴影：落地时更实，腾空时更淡
         SoftEllipse(ctx, sx, footY + 2,
             (grounded and 0.66 or 0.46) * View.ppu, 0.13 * View.ppu,
             10, 26, 58, grounded and 110 or 55)
 
-        -- 蓄力光晕：手里雪球越滚越大，光越亮
+        -- 蓄力光环（脚底）：手里雪球越滚越大，光环越亮
         if charging then
-            local ratio = GetNum(n, Settings.VARS.Charge, 0)
-            -- 角色贴图原生面朝左：向右走时水平镜像，手/雪球在朝向一侧的前方
-            local ox = sx - Settings.ThrowPoint.x * facing * View.ppu
-            local oy = sy - Settings.ThrowPoint.y * View.ppu
-            Glow(ctx, ox, oy, (0.55 + 0.45 * ratio) * View.ppu, 214, 238, 255,
-                math.floor(36 + 92 * ratio))
+            DrawChargeAura(ctx, sx, footY, chargeRatio)
         end
 
         if not blinkSkip then
@@ -898,6 +1303,14 @@ function View.DrawPlayers(ents)
                 tint = tint,
                 skinPath = skinPath,
             })
+        end
+
+        -- 蓄力时手里的雪球 + 环绕雪晶 + 吸入雪雾（按下即出现，随蓄力长大转金）
+        if charging then
+            -- 角色贴图原生面朝左：向右走时水平镜像，手/雪球在朝向一侧的前方
+            local ox = sx - Settings.ThrowPoint.x * facing * View.ppu
+            local oy = sy - Settings.ThrowPoint.y * View.ppu
+            DrawChargeBall(ctx, ox, oy, chargeRatio)
         end
 
         -- 阵营色环（脚下一圈），区分敌我
@@ -977,7 +1390,7 @@ function View.DrawPlayers(ents)
 
         -- 蓄力条
         if charging then
-            local ratio = GetNum(n, Settings.VARS.Charge, 0)
+            local ratio = chargeRatio
             local bw, bh = 46, 6
             local bx = sx - bw * 0.5
             local by = headY - 26
@@ -1043,27 +1456,64 @@ function View.DrawSnowballs(ents)
                 10, 26, 58, math.floor(20 + 70 * near))
         end
 
-        -- 拖尾：记录最近 0.2 秒的位置，越旧越小越淡
+        -- 拖尾：按 0.024s 采样最近 0.30 秒的位置，旧点越小越淡，并带冷白光晕
         local key = n.name or tostring(n)
         local tr = View.ballTrail[key]
         if tr == nil then tr = {}; View.ballTrail[key] = tr end
+        local TRAIL_LIFE = 0.30
         for i = #tr, 1, -1 do
-            if now - tr[i].t > 0.2 then table.remove(tr, i) end
+            if now - tr[i].t > TRAIL_LIFE then table.remove(tr, i) end
         end
-        table.insert(tr, { x = sx, y = sy, t = now, size = world * View.ppu })
-        for i = 1, #tr - 1 do
-            local k = 1 - (now - tr[i].t) / 0.2
+        local tail = tr[#tr]
+        if tail == nil or (now - tail.t) >= 0.024 then
+            tr[#tr + 1] = { x = sx, y = sy, t = now, size = world * View.ppu }
+        end
+        local ballPx = world * View.ppu
+        for i = 1, #tr do
+            local k = 1 - (now - tr[i].t) / TRAIL_LIFE
             if k > 0 then
-                local rr = tr[i].size * 0.5 * (0.35 + 0.55 * k)
+                local rr = tr[i].size * 0.46 * (0.30 + 0.58 * k)
+                if i % 2 == 0 then
+                    Glow(ctx, tr[i].x, tr[i].y, rr * 2.8, 196, 230, 255, math.floor(46 * k * k))
+                end
                 nvgBeginPath(ctx)
                 nvgCircle(ctx, tr[i].x, tr[i].y, rr)
-                nvgFillColor(ctx, nvgRGBA(235, 246, 255, math.floor(110 * k * k)))
+                nvgFillColor(ctx, nvgRGBA(236, 247, 255, math.floor(120 * k * k)))
                 nvgFill(ctx)
             end
         end
 
-        -- 雪球自带的冷白光晕（越大越亮）
-        Glow(ctx, sx, sy, world * View.ppu * 1.15, 220, 240, 255, math.floor(60 + 70 * ratio))
+        -- 飞行雪雾：每 0.035s 从球体脱落一颗细小冰晶（受总量上限约束）
+        if now - (tr.wake or -1) >= 0.035 then
+            tr.wake = now
+            local list = View.particles
+            if #list < View.MAX_PARTICLES then
+                local r = Util.Random()
+                list[#list + 1] = {
+                    x = pos.x + Util.Random(-0.10, 0.10),
+                    y = pos.y + Util.Random(-0.10, 0.10),
+                    vx = Util.Random(-0.35, 0.35),
+                    vy = Util.Random(-0.15, 0.55),
+                    size = Util.Random(0.028, 0.055),
+                    color = { 224, 242, 255 },
+                    t = 0,
+                    life = Util.Random(0.22, 0.38),
+                    shape = r < 0.10 and "star" or (r < 0.40 and "flake" or "dot"),
+                    rot = Util.Random(0, math.pi * 2),
+                    vr = Util.Random(-5.0, 5.0),
+                    g = 0.45,
+                    drag = 1.3,
+                    floor = false,
+                    glow = false,
+                }
+            end
+        end
+
+        -- 雪球自带的冷白光晕（越大越亮，蓄满偏金）
+        Glow(ctx, sx, sy, ballPx * 1.25, 220, 240, 255, math.floor(58 + 74 * ratio))
+        if ratio >= 0.999 then
+            Glow(ctx, sx, sy, ballPx * 1.6, 255, 226, 140, 90)
+        end
 
         SpriteCache.DrawRect(Settings.Textures.SnowBall, rect, sx, sy,
             world, world, View.ppu, {
@@ -1074,14 +1524,72 @@ end
 
 function View.DrawParticles()
     local ctx = View.ctx
+    local ppu = View.ppu
     for _, pt in ipairs(View.particles) do
         local k = pt.t / pt.life
         local alpha = math.floor(255 * (1 - k * k))
-        nvgBeginPath(ctx)
-        nvgCircle(ctx, View.ToScreenX(pt.x), View.ToScreenY(pt.y),
-            pt.size * View.ppu * (1 - k * 0.35))
-        nvgFillColor(ctx, nvgRGBA(pt.color[1], pt.color[2], pt.color[3], alpha))
-        nvgFill(ctx)
+        if alpha > 0 then
+            local sx = View.ToScreenX(pt.x)
+            local sy = View.ToScreenY(pt.y)
+            local sizePx = pt.size * ppu * (1 - k * 0.35)
+            if sizePx < 0.4 then sizePx = 0.4 end
+            local c = pt.color
+            local shape = pt.shape or "dot"
+            if pt.glow or shape == "star" then
+                Glow(ctx, sx, sy, sizePx * 3.4, c[1], c[2], c[3], math.floor(alpha * 0.55))
+            end
+            if shape == "flake" then
+                -- 六角雪晶：三条交叉细线
+                local rot = pt.rot or 0
+                nvgBeginPath(ctx)
+                for a = 0, 2 do
+                    local ang = rot + a * (math.pi / 3)
+                    local dx, dy = math.cos(ang) * sizePx * 1.35, math.sin(ang) * sizePx * 1.35
+                    nvgMoveTo(ctx, sx - dx, sy - dy)
+                    nvgLineTo(ctx, sx + dx, sy + dy)
+                end
+                nvgStrokeWidth(ctx, math.max(1.0, sizePx * 0.34))
+                nvgStrokeColor(ctx, nvgRGBA(c[1], c[2], c[3], alpha))
+                nvgStroke(ctx)
+            elseif shape == "chunk" then
+                -- 小雪块：旋转的圆角小方块
+                nvgSave(ctx)
+                nvgTranslate(ctx, sx, sy)
+                nvgRotate(ctx, pt.rot or 0)
+                nvgBeginPath(ctx)
+                nvgRoundedRect(ctx, -sizePx * 1.15, -sizePx * 0.78, sizePx * 2.3, sizePx * 1.56, sizePx * 0.55)
+                nvgFillColor(ctx, nvgRGBA(c[1], c[2], c[3], alpha))
+                nvgFill(ctx)
+                -- 高光面
+                nvgBeginPath(ctx)
+                nvgRoundedRect(ctx, -sizePx * 0.85, -sizePx * 0.58, sizePx * 1.1, sizePx * 0.55, sizePx * 0.25)
+                nvgFillColor(ctx, nvgRGBA(255, 255, 255, math.floor(alpha * 0.55)))
+                nvgFill(ctx)
+                nvgRestore(ctx)
+            elseif shape == "star" then
+                -- 四角星芒（闪亮冰晶）
+                nvgBeginPath(ctx)
+                for i = 0, 7 do
+                    local aa = (pt.rot or 0) + i * (math.pi / 4)
+                    local rr = (i % 2 == 0) and (sizePx * 2.1) or (sizePx * 0.55)
+                    local qx, qy = sx + math.cos(aa) * rr, sy + math.sin(aa) * rr
+                    if i == 0 then nvgMoveTo(ctx, qx, qy) else nvgLineTo(ctx, qx, qy) end
+                end
+                nvgClosePath(ctx)
+                nvgFillColor(ctx, nvgRGBA(c[1], c[2], c[3], alpha))
+                nvgFill(ctx)
+                nvgBeginPath(ctx)
+                nvgCircle(ctx, sx, sy, sizePx * 0.55)
+                nvgFillColor(ctx, nvgRGBA(255, 255, 255, alpha))
+                nvgFill(ctx)
+            else
+                -- 圆点雪粒：带一点柔光更蓬松
+                nvgBeginPath(ctx)
+                nvgCircle(ctx, sx, sy, sizePx)
+                nvgFillColor(ctx, nvgRGBA(c[1], c[2], c[3], alpha))
+                nvgFill(ctx)
+            end
+        end
     end
 end
 

@@ -9,6 +9,11 @@
 
 ## 2. 现场状态（2026-12-17 更新）
 
+- **2026-12-17 下午（左键蓄力 / 雪球按下即出现 / 0.1s 短按炸开 / 全套特效，本地提交）**：
+  - `Input.Read` 桌面端并入 `input:GetMouseButtonDown(MOUSEB_LEFT)` 蓄力（`UI.FindWidgetAt` 过滤压在 UI 控件上的点击并抑制到松开、Android/iOS/HarmonyOS 不启用模拟左键、`Input.override` 路径不变）；`Settings.Snowball.MinChargeTime=0`、`BeginCharge` 立即 `hasSnowball=true`；新增 `ShortReleaseTime=0.1`：`EndCharge` 短按发 `SnowballBurst` 原地炸开（无飞行雪球/不进入投掷冷却/纯表现），`>=0.1s` 松手正常投掷并进入 0.4s 冷却；新增 `ChargeFull` 事件，`Throw` 带 `dirX/dirY/power`；`Sfx.OnEvent` 映射新事件。
+  - `View.lua` 技术美术：粒子支持 chunk/flake/star/dot、重力系数/阻力/落地弹跳/旋转/锥形发射、420 上限、尾部交换回收；新增 `View.shocks` 柔光冲击；`DrawChargeAura`/`DrawChargeBall`（按下即画手里雪球 ×0.8 手部缩放、脚环、环绕雪晶、螺旋雪雾）；`UpdatePlayerFx` 奔跑雪尘 + 落地雪雾；雪球飞行冷白光晕/采样拖尾/脱落冰晶尾迹；`OnEvent` 覆盖 `SnowballBurst`/`ChargeStart`/`ChargeFull` 并强化 `Throw`/`Jump`/`HitPlayer`/`HitGround`/`Score`/`Boing`/`Pick`/`Deposit`。
+  - 文案：`Text.lua`（`controlsShort`/`pauseControls`/`helpLines`）与 `README.md` 操作/规则同步。
+  - 验证：新增 `validate_snowball_fx.lua` 29/29 PASS（含满蓄力截图 `.tmp/shot_snowball_fx.png` 人工核对）；回归 `validate_input` 14/14、`validate_touch` 33/33、`validate_facing` 14/14、`validate_friendly` 4/4、`validate_difficulty` 8/8、`validate_lifecycle` 18/18、`validate_solo` 6800 帧 PASS、`validate_attract` 37/0、`validate_balance` 11/11（lively 7/8、平均分差 1.88、最大 4、最长无得分 20.8s、最高比值 1.11）、`validate_perf` 8/8（avg 5.290ms、p50 5ms、p95 7ms、p99 8ms、max 85ms、内存 -44KB/峰值 +345KB、节点 18→27）、`validate_ui_modes` 32/32、`validate_pause` 25/25、`validate_help`/`validate_menu`/`validate_dpr_menu` 4/4（0 Layout Warning）、`validate_resilience` 12/12；均 0 lua/resource/engine errors。
 - **2026-12-17 后续（超宽屏背景 / 选角页层次 / 节奏调优，本地提交）**：
   - `View.BackdropCoverScale(w,h,ppu)` 按视口宽 + 最大视差位移算 cover 缩放（16:9/16:10 缩放=1），`DrawBackground` 背景就绪时始终铺满（修复 19.5:9/21:9 左右露兜底渐变）；`validate_menu --width 2340 --height 1080` 截图核对无接缝。
   - 选角遮罩加深至 `{8,12,24,172}` 压暗背景 AI 演示；静音时设置按钮显示「设置 · 静音」（`Text.menuSettingsButtonMuted`，切换/SetMuted/SyncAudioUI 实时刷新），默认静音不变。

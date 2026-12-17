@@ -296,6 +296,7 @@ function Sim:ClearEntitiesAndResetPlayers()
         p.isCharging = false
         p.chargeTime = 0
         p.hasSnowball = false
+        p.chargeFull = false
         p.isStunned = false
         p.stunTimer = 0
         p.invulnTimer = 0
@@ -531,11 +532,17 @@ function Sim:UpdatePlayer(p, dt)
 
     -- 蓄力推进
     if p.isCharging then
+        local S = Settings.Snowball
         p.chargeTime = math.min(
             p.chargeTime + dt * p.profile.chargeMultiplier,
-            Settings.Snowball.MaxChargeTime)
-        if p.chargeTime >= Settings.Snowball.MinChargeTime then
+            S.MaxChargeTime)
+        if p.chargeTime >= S.MinChargeTime then
             p.hasSnowball = true
+        end
+        if p.chargeTime >= S.MaxChargeTime and not p.chargeFull then
+            p.chargeFull = true
+            local tx, ty = Entities.ThrowPoint(p)
+            self:Emit("ChargeFull", { playerId = p.id, x = tx, y = ty })
         end
     end
 

@@ -1,5 +1,23 @@
 # 变更记录（CHANGELOG）
 
+## 2026-12-17 下午（鼠标左键蓄力 / 雪球按下即出 / 0.1 秒短按炸开 / 全套粒子与光效）
+
+### 新增与调整
+- **鼠标左键蓄力（PC）**：`scripts/core/Input.lua` 的 `Input.Read` 在桌面端把 `input:GetMouseButtonDown(MOUSEB_LEFT)` 并入 `chargeHeld`（Android/iOS/HarmonyOS 不把触摸模拟左键当蓄力）；指针压在可见 UI 控件（暂停按钮/面板等）上时通过 `UI.FindWidgetAt` 识别并抑制本次按下直到松开，避免点 UI 误触发雪球；`Input.override` 注入路径保持不变。
+- **雪球按下即出现（移除 0.25 秒门槛）**：`Settings.Snowball.MinChargeTime = 0`，新增 `ShortReleaseTime = 0.1`；`Entities.BeginCharge` 按下即设 `hasSnowball = true`，`ChargeStart` 带出手点坐标；`Sim.UpdatePlayer` 蓄满时发一次 `ChargeFull`（`chargeFull` 标记在 Begin/End/Cancel/重置清零）；`Throw` 事件补充出手方向 `dirX/dirY/power`（不新增协议字段，联机仍按既有字段广播）。
+- **0.1 秒内松手原地炸开**：`Entities.EndCharge` 在 `chargeTime < 0.1` 时不生成飞行雪球，发出 `SnowballBurst`（带 `x/y/ratio/playerId`），不进入 0.4 秒投掷冷却（可连点）；`>= 0.1` 秒松手正常投掷并进入 0.4 秒冷却；纯表现、不造成伤害/眩晕，不改 AI 与数值平衡。`Sfx.OnEvent` 为 `SnowballBurst`/`ChargeFull` 复用现有真实音效素材。
+- **View.lua 技术美术特效（纯 NanoVG 程序化，不参与规则）**：
+  - 粒子系统升级：粒子支持 `chunk`（旋转雪块）、`flake`（六角雪晶线框）、`star`（四角星芒 + 柔光）、`dot` 四种形状，可配重力系数、空气阻力、雪面落地弹跳、旋转、方向锥形发射与 `kind` 标记；总量上限 420；冲击环可配宽度；新增 `View.shocks` 柔光冲击（径向渐变 bloom + 白芯）；更新/回收改为尾部交换，避免频繁 `table.remove` 搬移。
+  - 蓄力表现：手里雪球按下即绘制（与飞行雪球同款三档帧 + 连续缩放，手部 ×0.8 适配，随蓄力长大、满蓄力转金），脚底蓄力光环随进度扩张、满蓄力金色双环；4 颗椭圆轨道环绕雪晶（星芒/圆点交替）+ 3 缕螺旋吸入雪雾；`ChargeStart` 冰晶小爆点、`ChargeFull` 金色爆点 + 柔光 + 冲击环。
+  - 短按炸开：`SnowballBurst` 生成 30+ 混合雪块/雪晶/星芒/圆点、三道白/冰蓝/金冲击环、两层柔光 bloom、短促震屏与白闪。
+  - 移动与全场反馈：角色奔跑脚下持续雪尘（频率随速度上升、向身后飘散）、起跳雪雾（`Jump`）、落地雪雾 + 小环（View 侧位置/着地追踪 `View.playerFx`，传送/重开不误触发）；投掷沿瞄准方向喷枪口雪雾；雪球飞行冷白光晕 + 采样渐淡拖尾 + 脱落冰晶尾迹；命中/落地/入库/捡帽/弹板/得分均升级为多形状粒子 + 双环 + 柔光冲击（命中外环取阵营色）。
+  - 配套数据：`Entities.CreatePlayer` 增加 `chargeFull` 字段；`Sfx` 新事件映射；`Text.lua` 的 `controlsShort` / `pauseControls` / `helpLines` 更新为「鼠标左键或 J 蓄力、按下立刻出现雪球、0.1 秒内松手原地炸开」；`README.md` 操作表与规则说明同步。
+
+### 验证（桌面 preview 运行时后台 `--nosound`，全部 0 lua/resource/engine errors）
+- 新增 `scripts/validate_snowball_fx.lua`（29 项 CHECK + RESULT，`COMPLETED`/PASS，`.tmp/log_snowball_fx.txt`、`.tmp/shot_snowball_fx.png`）：按下首帧即 `isCharging && hasSnowball && chargeTime==0`；0.02s 内松手只发 1 次 `SnowballBurst`、0 次 `Throw`、0 颗飞行雪球、不进入冷却且粒子/冲击环/柔光冲击增长；立刻连点第二次仍可炸开；按住 0.18s 松手正常投掷（`vx=10.59`）并进入冷却；奔跑产生 `dust` 粒子且玩家追踪位置一致；起跳落地产生 `land` 粒子；`SnowballBurst` 产生 42 粒子 + 3 环 + 2 柔光冲击且含 chunk/flake/star/dot 四种形状；狂轰 6000 粒子封顶 420；保持满蓄力姿态截图人工核对（手里雪球可见且角色可辨、环绕雪晶/脚环/轨迹预览正常）。
+- 回归：`validate_input` 14/14、`validate_touch` 33/33、`validate_facing` 14/14、`validate_friendly` 4/4、`validate_difficulty` 8/8、`validate_lifecycle` 18/18、`validate_attract` 37 行 0 失败、`validate_solo` 6800 帧 PASS、`validate_balance` 52000 帧 11/11 PASS（比分 7:10、8:9、9:10、11:7、8:9 加时、7:9、9:7、7:8 加时，平均分差 1.88、最大 4、lively 7/8、最长无得分 20.8s、角色最高比值 1.11）、`validate_perf` 8/8 PASS（avg 5.290ms、p50 5ms、p95 7ms、p99 8ms、max 85ms、内存增长 -44KB / 峰值 +345KB、节点 18→27，与上一基线 5.253ms 基本持平）。
+- UI/资源回归：`validate_ui_modes` 32/32、`validate_pause` 25/25、`validate_help`、`validate_menu`、`validate_dpr_menu` 4/4（0 Layout Warning）、`validate_resilience` 12/12（首次因远端预览鉴权瞬时失败重跑通过）。
+
 ## 2026-12-17 上午后续（超宽屏背景覆盖 / 选角页层次与静音提示 / AI 对局节奏调优）
 
 ### 改进

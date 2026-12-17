@@ -103,6 +103,7 @@ function Entities.CreatePlayer(sim, opts)
         isCharging = false,
         chargeTime = 0,
         hasSnowball = false,
+        chargeFull = false,
         nextThrowTime = 0,
         throwSpeedOverride = -1,
 
@@ -276,8 +277,11 @@ function Entities.BeginCharge(sim, p)
 
     p.isCharging = true
     p.chargeTime = 0
-    p.hasSnowball = false
-    sim:Emit("ChargeStart", { playerId = p.id })
+    -- 按下瞬间手里就出现雪球（不再等蓄力达到阈值）
+    p.hasSnowball = true
+    p.chargeFull = false
+    local tx, ty = Entities.ThrowPoint(p)
+    sim:Emit("ChargeStart", { playerId = p.id, x = tx, y = ty })
 end
 
 ---@param sim table
@@ -285,8 +289,16 @@ end
 function Entities.EndCharge(sim, p)
     if not p.isCharging then return end
     p.isCharging = false
+    local S = Settings.Snowball
 
-    if p.chargeTime >= Settings.Snowball.MinChargeTime and p.hasSnowball then
+    if p.hasSnowball and p.chargeTime < S.ShortReleaseTime then
+        -- 短按（0.1 秒内松手）：雪球在出手点原地炸开，只做表现；不产生飞行雪球、不进入投掷冷却
+        local tx, ty = Entities.ThrowPoint(p)
+        sim:Emit("SnowballBurst", {
+            playerId = p.id, x = tx, y = ty,
+            ratio = Entities.ChargeRatio(p),
+        })
+    elseif p.chargeTime >= S.MinChargeTime and p.hasSnowball then
         local ax, ay = Entities.AimDirection(p)
         local speed = Entities.ThrowSpeed(p)
         local tx, ty = Entities.ThrowPoint(p)
@@ -297,12 +309,18 @@ function Entities.EndCharge(sim, p)
             chargeTime = p.chargeTime,
             ratio = Entities.ChargeRatio(p),
         })
-        sim:Emit("Throw", { playerId = p.id, x = tx, y = ty })
+        sim:Emit("Throw", {
+            playerId = p.id, x = tx, y = ty,
+            dirX = ax, dirY = ay, power = Entities.ChargeRatio(p),
+        })
+        p.nextThrowTime = sim.time + S.ThrowCooldown
+    else
+        p.nextThrowTime = sim.time + S.ThrowCooldown
     end
 
-    p.nextThrowTime = sim.time + Settings.Snowball.ThrowCooldown
     p.chargeTime = 0
     p.hasSnowball = false
+    p.chargeFull = false
     p.throwSpeedOverride = -1
 end
 
@@ -313,6 +331,7 @@ function Entities.CancelCharge(sim, p)
     p.isCharging = false
     p.chargeTime = 0
     p.hasSnowball = false
+    p.chargeFull = false
     p.throwSpeedOverride = -1
 end
 

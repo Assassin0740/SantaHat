@@ -37,7 +37,8 @@ Settings.Carry = {
 -- 雪球（对应 GameBalance「雪球」段）
 -- ----------------------------------------------------------------------------
 Settings.Snowball = {
-    MinChargeTime = 0.25,
+    MinChargeTime = 0.0,        -- 按下即出雪球（不再需要蓄力 0.25s 才出现）
+    ShortReleaseTime = 0.1,     -- 蓄力不足该时长就松手：雪球原地炸开（纯表现，不消耗投掷冷却）
     MaxChargeTime = 1.5,
     ChargeMovePenalty = 0.45,   -- 蓄力时移速 -45%
     ThrowCooldown = 0.4,        -- 投掷硬直
