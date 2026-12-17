@@ -1,5 +1,20 @@
 # 变更记录（CHANGELOG）
 
+## 2026-12-17 深夜续 6（白桶 / 饭团手脚重画：小圆环手 + 短圆脚垫，与原有角色统一）
+
+### 改动
+- **`assets/generators/gen_new_chars.py` 手脚重画**：原白桶/黄金桶的矩形方块双臂 + 藏青大靴、饭团的方块臂 + 棕色粗靴，与原有角色（Lazi/Leizi/Qiezi/Taozi）的「小圆环手 + 短圆脚垫」造型不一致，本轮统一：
+  - 新增模板 `HAND_SHAPE`（4x4 小圆环手：黑描边 + 2x2 内芯，右上 1px 高光；`'B'` 主体/`'L'` 高光，在经典/黄金/三文鱼调色板中均有对应色）与 `PAD_SHAPE`（5x4 短圆脚垫：圆角黑描边，上排 `#MH#` 下排 `#MMM#`，底部 4px 描边）；`stamp/compose/hand_at/pad_at/make_hand/make_legs` 组合部件。
+  - **左手小圆环** `make_hand(bx, by)`：白桶贴左缘 `(9,19)`（避开回收徽记，跨 x9..12/y19..22），饭团贴左缘 `(6,19)`（避开海苔腰封）；姿态 `down` 贴身、`back/fwd` 随跑动上下微摆 1px、`up` 抬到左肩上方、`swing` 脱离飞至左侧空中 `(2,14)`（攻击/跑攻帧，与原有角色一致）。
+  - **移除右手方块臂**：`BIN_ARMS_R`/`FAN_ARMS_R` 置空并从 `bin_parts()/fan_parts()` 移除，`build_atlas` 的 `armR` 改为可选（`parts.get('armR', {}).get(...)`），与原有角色无右侧块状手臂一致。
+  - **双脚改短圆脚垫** `make_legs()`：`stand` 两脚垫垫在身体底部两角（x9..13 / x19..23，y28..31）；`strideA/B` 一脚前踏、一脚收拢抬起 1px；`tuck` 跳/落收脚（y26..29）；`wide` 落地/蓄力宽站（x8..12 / x20..24）。
+- **同步产物**：重生成 `Baitong.png`、`Baitong_Gold.png`、`Fantuan.png`、`Fantuan_Salmon.png`（均 1472x32/46 帧）；`gen_ui.py` 重生成 4 张新角色/皮肤头像（`skin_baitong_classic/gold`、`skin_fantuan_classic/salmon`）；`gen_team_outlines.py` 重生成对应 12 张 `_Blue/_Red/_Yellow` 描边图集（其余既有角色产物字节不变，`.meta` 均已存在）。
+
+### 验证（桌面 preview 运行时后台 `--nosound`）
+- `validate_team_outline.lua` 2400/3200/300：`COMPLETED` / PASS 9/9 CHECK（0 fails、0 Layout Warning；36/36 描边图集就绪），截图 `.tmp/shot_team_outline.png` 6 人同框：白桶/黄金桶/饭团/三文鱼饭团均为小圆环手 + 短圆脚垫，描边正确（本地 Lazi 金色、蓝队友蓝、红方红）。
+- `validate_skin_shot.lua` 1300/2000/300：`COMPLETED` / PASS（对局内三文鱼饭团等新角色手脚实绘正常）。
+- 放大对照 `.tmp/handfeet_final_compare.png`（Lazi/Taozi/白桶/黄金桶/饭团/三文鱼饭团 f0、f3 下半身 + f0 全身）与 `.tmp/handfeet_v2_compare.png`（8 个关键帧 × 6 角色）：手环大小/位置/留白与脚垫造型、配色、贴底方式一致，无裁切/缺描边。
+
 ## 2026-12-17 深夜续 5（本地玩家去掉脚下金环，改为金色像素描边）
 
 ### 改动

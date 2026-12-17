@@ -9,6 +9,10 @@
 
 ## 2. 现场状态（2026-12-17 更新）
 
+- **2026-12-17 深夜续 6（白桶/饭团手脚重画，本地提交）**：
+  - `assets/generators/gen_new_chars.py`：新增 `HAND_SHAPE`（4x4 小圆环手，2x2 内芯带右上高光，`B`/`L` 随调色板换色）与 `PAD_SHAPE`（5x4 短圆脚垫），`stamp/compose/hand_at/pad_at/make_hand/make_legs` 生成部件；白桶左手贴左缘 `(9,19)`、饭团 `(6,19)`，`down/back/fwd/up/swing` 五态（swing 脱离飞至左侧 `(2,14)`）；删除矩形方块手臂（`BIN_ARMS_R/FAN_ARMS_R` 空，`build_atlas` 的 `armR` 可选）；双脚改短圆脚垫 `stand/strideA/strideB/tuck/wide`。
+  - `gen_new_chars.py` 重生成 4 张图集；`gen_ui.py` 重生成 4 张头像（白桶经典/黄金、饭团经典/三文鱼）；`gen_team_outlines.py` 重生成 12 张 `_Blue/_Red/_Yellow` 描边。
+  - 验证：`validate_team_outline` PASS 9/9 CHECK（0 fails、0 Layout Warning、36/36 描边就绪）、`validate_skin_shot` PASS；截图 `.tmp/shot_team_outline.png`、`.tmp/shot_skin_shot.png`，对照 `.tmp/handfeet_final_compare.png`、`.tmp/handfeet_v2_compare.png`。
 - **2026-12-17 深夜续 5（本地玩家金环改金色像素描边，本地提交）**：
   - `gen_team_outlines.py` 增生成 12 张 `*_Yellow.png`（`#FFD020`，1656x36，+`.meta`）；`Settings.CharacterSheet.SelfOutlineSuffix="_Yellow"`；`SpriteCache.SelfSheetPath` + `Prewarm/Size` 纳入 `_Yellow` + `DrawCharacterFrame(opts.self)` 优先金色描边；`View.DrawPlayers` 删除本地玩家脚下金色呼吸环，改传 `self=isMe`（保留头顶「你」）。
   - 验证：`validate_team_outline` 10/10 PASS（本地 `_Yellow`、其余蓝 `_Blue`/红 `_Red`、36/36 图集就绪）、`validate_skin_shot` PASS；截图 `.tmp/shot_team_outline.png`。

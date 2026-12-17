@@ -2,14 +2,16 @@
 """gen_new_chars.py — 新增原创角色图集生成器（白桶 / 饭团，各含经典 + 手绘皮肤）。
 
 输出（assets/image/character/，均 1472x32，46 帧 32x32，帧区间与现有角色一致）：
-  Baitong.png          经典白桶（白色垃圾桶：蓝灰盖 + 回收徽记 + 藏青小靴）
+  Baitong.png          经典白桶（白色垃圾桶：蓝灰盖 + 回收徽记）
   Baitong_Gold.png     黄金桶（金身 + 红宝石徽记 + 盖顶金冠 + 闪光星点）
-  Fantuan.png          经典饭团（三角饭团：海苔腰封 + 腮红 + 酱油色小靴）
+  Fantuan.png          经典饭团（三角饭团：海苔腰封 + 腮红）
   Fantuan_Salmon.png   三文鱼饭团（三文鱼粉米身 + 三文鱼片/鱼籽/紫苏叶顶饰）
 
-做法：分层像素骨架（身体/眼腮徽记/桶盖/左右手/双脚）+ 46 帧姿态表（待机/跑/攻击/
-冲刺/蓄力/跑攻/跳/落/落地），逐帧合成后自动在透明外沿补 1px 黑描边；皮肤换调色板并叠加
-手绘顶饰。依赖 Pillow。用法：python assets/generators/gen_new_chars.py
+做法：分层像素骨架（身体/眼腮徽记/桶盖/左手小圆环/双脚短圆脚垫）+ 46 帧姿态表（待机/
+跑/攻击/冲刺/蓄力/跑攻/跳/落/落地），逐帧合成后自动在透明外沿补 1px 黑描边；皮肤换调色板
+并叠加手绘顶饰。手/脚造型沿用原有角色（Lazi/Leizi/Qiezi/Taozi）的小圆环手（4x4，2x2 内芯
+带右上高光，贴左身缘 / 攻击跑攻时脱离飞出）与短圆脚垫（5x4 圆角小脚垫垫在身体底部两角，
+跑动/跳落时踏步抬脚或收拢）。依赖 Pillow。用法：python assets/generators/gen_new_chars.py
 生成后需重跑：gen_ui.py（头像）、gen_team_outlines.py（蓝/红阵营描边）。
 """
 import os
@@ -123,6 +125,82 @@ def pose_table():
 
 
 # ============================================================================
+# 手/脚部件（沿用原有角色造型：小圆环手 + 短圆脚垫）
+#   HAND_SHAPE  4x4 小圆环手：黑描边 2x2 内芯（M 主色 + H 右上高光）
+#   PAD_SHAPE   5x4 短圆脚垫：圆角、黑描边、2 行内芯（上排 M/H，下排 MMM）
+#   颜色符号直接用 'B'（暗/主色）与 'L'（高光），在经典/黄金/三文鱼调色板里均有对应色，
+#   因此同一份模板可在各皮肤间复用。
+# ============================================================================
+HAND_SHAPE = [
+    '.##.',
+    '#MH#',
+    '#MM#',
+    '.##.',
+]
+PAD_SHAPE = [
+    '..##.',
+    '.#MH#',
+    '#MMM#',
+    '####.',
+]
+
+
+def stamp(shape, ox, oy, m='B', h='L'):
+    out = {}
+    for j, row in enumerate(shape):
+        for i, ch in enumerate(row):
+            if ch != '.':
+                out[(ox + i, oy + j)] = {'M': m, 'H': h}.get(ch, ch)
+    return out
+
+
+def compose(*pieces):
+    """把若干 {(x,y): ch} 合成一个 (ox, oy, ascii) 部件，供 build_atlas 贴图。"""
+    pix = {}
+    for p in pieces:
+        pix.update(p)
+    xs = [x for x, _ in pix]
+    ys = [y for _, y in pix]
+    x0, x1, y0, y1 = min(xs), max(xs), min(ys), max(ys)
+    lines = []
+    for y in range(y0, y1 + 1):
+        lines.append(''.join(pix.get((x, y), '.') for x in range(x0, x1 + 1)))
+    return (x0, y0, '\n'.join(lines))
+
+
+def hand_at(ox, oy, m='B', h='L'):
+    return stamp(HAND_SHAPE, ox, oy, m, h)
+
+
+def pad_at(ox, oy, m='B', h='L'):
+    return stamp(PAD_SHAPE, ox, oy, m, h)
+
+
+def make_hand(bx, by, m='B', h='L'):
+    """左手小圆环：贴在身体左侧约 (bx, by)。down 贴身；back/fwd 随跑步微摆；
+    up 抬到身侧上方；swing 脱离身体飞到左侧空中（攻击/跑攻挥击帧，与原有角色一致）。"""
+    return {
+        'down': compose(hand_at(bx, by, m, h)),
+        'back': compose(hand_at(bx - 1, by - 1, m, h)),
+        'fwd': compose(hand_at(bx + 1, by + 1, m, h)),
+        'up': compose(hand_at(bx, by - 4, m, h)),
+        'swing': compose(hand_at(2, 14, m, h)),
+    }
+
+
+def make_legs(m='B', h='L'):
+    """双脚短圆脚垫：stand 标准站姿（x9..13 / x19..23，y28..31）；
+    strideA/B 跑动交替（一脚落地前踏、一脚收拢抬起 1px）；tuck 跳落收脚；wide 落地/蓄力宽站。"""
+    return {
+        'stand': compose(pad_at(9, 28, m, h), pad_at(19, 28, m, h)),
+        'strideA': compose(pad_at(10, 28, m, h), pad_at(18, 27, m, h)),
+        'strideB': compose(pad_at(10, 27, m, h), pad_at(18, 28, m, h)),
+        'tuck': compose(pad_at(9, 26, m, h), pad_at(19, 26, m, h)),
+        'wide': compose(pad_at(8, 28, m, h), pad_at(20, 28, m, h)),
+    }
+
+
+# ============================================================================
 # 白桶（白色垃圾桶）
 # ============================================================================
 BIN_PAL = {
@@ -141,10 +219,10 @@ BIN_PAL = {
     'E': (82, 116, 162, 255),       # 桶盖深暗
     'X': (40, 52, 82, 255),         # 桶口内部深色
     'x': (74, 90, 128, 255),        # 桶口内部亮边
-    'N': (58, 82, 150, 255),        # 靴子藏青
-    'n': (112, 142, 206, 255),      # 靴子高光
-    'K': (32, 44, 88, 255),         # 靴子暗部
-    'k': (26, 36, 74, 255),         # 靴子最深暗部
+    'N': (58, 82, 150, 255),        # 旧靴色（保留占位）
+    'n': (112, 142, 206, 255),      # 旧靴高光（保留占位）
+    'K': (32, 44, 88, 255),         # 旧靴暗部（保留占位）
+    'k': (26, 36, 74, 255),         # 旧靴最深（保留占位）
 }
 
 BIN_BODY = [
@@ -234,101 +312,11 @@ xXXXXXXXXXXXXx
     ],
 }
 
-BIN_ARMS_L = {
-    'down': (6, 17, """
-.LLL.
-WLLL.
-WLSB.
-.LS..
-"""),
-    'back': (6, 15, """
-.LLL.
-WLLL.
-WLSB.
-.LS..
-"""),
-    'fwd': (6, 19, """
-.LLL.
-WLLL.
-WLSB.
-.LS..
-"""),
-    'up': (5, 14, """
-.LLL.
-WLLL.
-WLSB.
-.LS..
-"""),
-    'swing': (2, 15, """
-.WWL....
-WWLLLLLL
-WLLLSBBB
-.LLS....
-"""),
-}
-
-BIN_ARMS_R = {
-    'down': (22, 17, """
-LLL.
-LLLS
-BLLS
-.LS.
-"""),
-    'back': (22, 15, """
-LLL.
-LLLS
-BLLS
-.LS.
-"""),
-    'fwd': (22, 19, """
-LLL.
-LLLS
-BLLS
-.LS.
-"""),
-    'up': (22, 13, """
-LLL.
-LLLS
-BLLS
-.LS.
-"""),
-    'dash': (22, 14, """
-.....LLL
-LLLLLLLL
-BLLLLLLS
-.....LLS
-"""),
-}
-
-BIN_LEGS = {
-    'stand': (11, 28, """
-.nn....nn.
-nNNN..NNNn
-KNNk..kNNK
-"""),
-    'strideA': (9, 27, """
-.........nn.
-.nn.....NNNn
-nNNN....KNNk
-KNNk........
-"""),
-    'strideB': (11, 27, """
-.nn.........
-nNNN.....nn.
-KNNk....nNNN
-........KNNk
-"""),
-    'tuck': (11, 26, """
-.nn....nn.
-nNNN..NNNn
-KNNk..kNNK
-"""),
-    'wide': (9, 28, """
-.nn........nn.
-nNNN......NNNn
-KNNk......kNNK
-"""),
-}
+# 小圆环手贴在桶身左缘（身体左侧 x10..12 高光列，环跨 x9..12 / y19..22，避开回收徽记）
+BIN_ARMS_L = make_hand(9, 19)
+# 原有角色无右手块，仅保留空表（build_atlas 支持缺省 armR）
+BIN_ARMS_R = {}
+BIN_LEGS = make_legs()
 
 
 def build_atlas(parts, pal, pose_fn, extras_fn=None, save_path=None):
@@ -353,11 +341,12 @@ def build_atlas(parts, pal, pose_fn, extras_fn=None, save_path=None):
         # 2) 身体（仅随 dx/dy 平移；眼睛/腮红/徽记随身体）
         for (bo, boy, txt) in parts['body']:
             blit(parse(txt, bo, boy, pal), dx, dy)
-        # 3) 双手
+        # 3) 双手（左：小圆环手；右：可选，原有角色无右手，仅挥击/冲刺等姿态按需提供）
         al = parts['armL'][pose['armL']]
         blit(parse(al[2], al[0], al[1], pal), dx, dy)
-        ar = parts['armR'][pose['armR']]
-        blit(parse(ar[2], ar[0], ar[1], pal), dx, dy)
+        ar = parts.get('armR', {}).get(pose['armR'])
+        if ar:
+            blit(parse(ar[2], ar[0], ar[1], pal), dx, dy)
         # 4) 桶盖（自带内部偏移）
         lid_off = (0, 0)
         for (lo, loy, txt) in parts['lids'][pose['lid']]:
@@ -392,7 +381,6 @@ def bin_parts():
         'body': BIN_BODY,
         'lids': BIN_LIDS,
         'armL': BIN_ARMS_L,
-        'armR': BIN_ARMS_R,
         'legs': BIN_LEGS,
     }
 
@@ -489,7 +477,7 @@ def build_baitong_gold(save=True):
 
 
 # ============================================================================
-# 饭团（三角饭团：海苔腰封 + 酱油色小靴）
+# 饭团（三角饭团：海苔腰封）
 # ============================================================================
 FAN_PAL = {
     '#': (0, 0, 0, 255),
@@ -568,51 +556,10 @@ FAN_LIDS = {
     'tilt': [],
 }
 
-FAN_ARMS_L = {
-    'down':  (2, 17, ".LLL.\nWLLL.\nWLSB.\n.LS.."),
-    'back':  (2, 15, ".LLL.\nWLLL.\nWLSB.\n.LS.."),
-    'fwd':   (2, 19, ".LLL.\nWLLL.\nWLSB.\n.LS.."),
-    'up':    (1, 14, ".LLL.\nWLLL.\nWLSB.\n.LS.."),
-    'swing': (0, 16, ".WWL....\nWWLLLLLL\nWLLLSBBB\n.LLS...."),
-}
-
-FAN_ARMS_R = {
-    'down': (27, 17, "LLL.\nLLLS\nBLLS\n.LS."),
-    'back': (27, 15, "LLL.\nLLLS\nBLLS\n.LS."),
-    'fwd':  (27, 19, "LLL.\nLLLS\nBLLS\n.LS."),
-    'up':   (27, 13, "LLL.\nLLLS\nBLLS\n.LS."),
-    'dash': (24, 14, ".....LLL\nLLLLLLLL\nBLLLLLLS\n.....LLS"),
-}
-
-FAN_LEGS = {
-    'stand': (10, 27, """
-.ffff..ffff.
-fFFFF..FFFFf
-TTTTT..TTTTT
-"""),
-    'strideA': (9, 27, """
-.........ff.
-.ffff....FFF
-fFFFF....TTT
-TTTTT.......
-"""),
-    'strideB': (11, 27, """
-.ff.........
-FFF....ffff.
-TTT....FFFFf
-.......TTTTT
-"""),
-    'tuck': (11, 26, """
-.ffff.ffff.
-fFFFF.FFFFf
-TTTTT.TTTTT
-"""),
-    'wide': (9, 28, """
-.ffff.....ffff.
-fFFFF.....FFFFf
-TTTTT.....TTTTT
-"""),
-}
+# 小圆环手贴在饭团左缘（身体 x5 起，环跨 x6..9 / y19..22，避开海苔腰封）
+FAN_ARMS_L = make_hand(6, 19)
+FAN_ARMS_R = {}
+FAN_LEGS = make_legs()
 
 
 def fan_parts():
@@ -620,7 +567,6 @@ def fan_parts():
         'body': FAN_BODY,
         'lids': FAN_LIDS,
         'armL': FAN_ARMS_L,
-        'armR': FAN_ARMS_R,
         'legs': FAN_LEGS,
     }
 
