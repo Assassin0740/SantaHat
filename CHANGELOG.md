@@ -1,5 +1,22 @@
 # 变更记录（CHANGELOG）
 
+## 2026-12-17 深夜续 7（新增原创角色蘑菇/布丁 + 手绘皮肤，扩展为 8 角色 16 款皮肤）
+
+### 新增与改动
+- **两款原创角色（`assets/generators/gen_new_chars.py` 分层像素生成）**：
+  - **蘑菇 `Mogu.png`**（经典，免费）：红伞白点菌盖（开盖露菌褶）+ 奶油菌柄 + 胸前迷你蘑菇徽记 + 小圆环手/短圆脚垫；**星夜蘑菇 `Mogu_Starry.png`**（80 金币）：靛紫菌盖 + 星光黄斑点 + 月光蓝菌柄 + 星芒闪点。
+  - **布丁 `Buding.png`**（经典，免费）：蛋奶梯形布丁 + 焦糖滴落 + 樱桃 + 香草花徽记；**草莓布丁 `Buding_Berry.png`**（60 金币）：草莓粉布丁 + 草莓酱滴落 + 糖粒 + 糖霜星点。
+  - 均输出 1472x32 / 46 帧 32x32 RGBA，姿态区间与现有角色一致，自动补 1px 黑描边。
+- **配置/数值**：`Settings.Characters` 新增 `mogu`（角色「蘑菇」，定位「弹跳」，特性「三段跳·跑得慢」：移速 0.95 / 蓄力 0.90 / `extraJumps=2`）与 `buding`（角色「布丁」，定位「软弹」，特性「最抗晕·蓄力慢」：移速 1.00 / 蓄力 0.85 / `stunTakenMultiplier=0.70`）；`CharacterOrder` 扩为 8 角色；`Settings.Skins` 扩为 16 款（新增 `mogu_classic` 0 / `mogu_starry` 80 / `buding_classic` 0 / `buding_berry` 60）；`Text.helpLines` 角色行压缩为 8 角色版。
+- **UI 适配 8 角色**：`Menu.lua` 皮肤商店 8 列自适应换行（列宽 100、按钮 96x38、字号 9、列距 4、行距 8、卡片 maxWidth 880，`justifyContent="center"`），`PICK_TONES` 新增 `rose`/`orange` 使 8 角色基础选中色不重复；BP 选角卡按 `CharacterOrder` 自动 8 卡均分；紧凑屏玩法说明卡内边距 9 / 间距 3（修复 8 角色帮助文本在 905x509 基准视口下 `helpPanel` 512 高溢出 3px）。
+- **头像与描边同步**：`gen_ui.py` `SKINS` 扩到 16 并重生成 4 张新头像（`skin_mogu_classic/starry`、`skin_buding_classic/berry`，64x64）；`gen_team_outlines.py` `SHEETS` 扩到 16 张图集并生成 12 张新增描边（Mogu/Mogu_Starry/Buding/Buding_Berry × `_Blue/_Red/_Yellow`，1656x36）；新 PNG/脚本均补齐 `.meta`。
+
+### 验证（桌面 preview 运行时后台 `--nosound`，均 `result: COMPLETED` / `report: PASS`、0 lua/resource/engine errors）
+- `validate_ui_modes.lua` 1300/2200/300：32/32 PASS、0 Layout Warning（16/16 图集就绪；截图核对 8 列商店 16 皮肤按钮文字完整无裁切）。
+- `validate_bp.lua` 1300/2000/300：29/29 PASS、0 Layout Warning；`validate_dpr_menu.lua` 1300/2000/300：6/6 PASS、0 Layout Warning。
+- `validate_team_outline.lua` 2400/3200/300：10/10 PASS、0 Layout Warning（48/48 描边就绪）；`validate_economy.lua` 30/30 PASS；`validate_attract.lua` 38/38 PASS；`validate_help.lua` 3/3 PASS；`validate_skin_shot.lua` PASS。
+- 未重跑：`validate_balance.lua`（8 角色全 AI 对局统计耗时较长）。
+
 ## 2026-12-17 深夜续 6（白桶 / 饭团手脚重画：小圆环手 + 短圆脚垫，与原有角色统一）
 
 ### 改动

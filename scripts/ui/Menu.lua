@@ -45,7 +45,7 @@ for _, tone in pairs(BTN_TONES) do
 end
 
 -- BP 选角配色：同一角色被多人重复选中时按“第几次出现”顺延颜色，保证重复角色颜色不同。
--- 基础色按角色顺序错开（辣椒金 / 雷子蓝 / 茄子绿 / 桃子紫），每重复一次取下一个颜色。
+-- 基础色按角色顺序错开（辣椒金 / 雷子蓝 / 茄子绿 / 桃子紫 / 白桶红 / 饭团青 / 蘑菇莓粉 / 布丁橙），每重复一次取下一个颜色。
 local PICK_TONES = {
     { key = "gold",   from = { 255, 240, 112, 255 }, to = { 255, 166, 22, 255 },  rim = { 178, 92, 0, 255 },  text = { 96, 44, 0, 255 } },
     { key = "blue",   from = { 104, 224, 255, 255 }, to = { 40, 140, 255, 255 },  rim = { 12, 76, 190, 255 }, text = { 10, 52, 140, 255 } },
@@ -53,6 +53,8 @@ local PICK_TONES = {
     { key = "purple", from = { 198, 152, 255, 255 }, to = { 124, 84, 250, 255 },  rim = { 64, 30, 160, 255 }, text = { 48, 20, 126, 255 } },
     { key = "red",    from = { 255, 132, 150, 255 }, to = { 255, 58, 104, 255 },  rim = { 176, 20, 62, 255 }, text = { 124, 12, 44, 255 } },
     { key = "cyan",   from = { 120, 252, 238, 255 }, to = { 20, 190, 214, 255 },  rim = { 6, 104, 130, 255 }, text = { 4, 72, 92, 255 } },
+    { key = "rose",   from = { 255, 186, 238, 255 }, to = { 226, 78, 200, 255 },  rim = { 138, 28, 128, 255 },  text = { 84, 16, 80, 255 } },
+    { key = "orange", from = { 255, 208, 140, 255 }, to = { 246, 118, 36, 255 },  rim = { 154, 62, 8, 255 },    text = { 96, 38, 4, 255 } },
 }
 for _, tone in ipairs(PICK_TONES) do
     tone.grad = { direction = "to-bottom", from = tone.from, to = tone.to }
@@ -1918,7 +1920,7 @@ function Menu.Build()
         },
     }
 
-    -- 皮肤商店面板（每个角色一列 × 经典/皮肤两个按钮；6 角色列收窄为 134 宽以放进卡片）
+    -- 皮肤商店面板（每个角色一列 × 经典/皮肤两个按钮；8 角色列收窄为 100 宽、按钮 96 宽单排放进卡片，窄屏自动换行）
     shopCoinsLabel_ = UI.Label {
         text = string.format(Text.shopCoinsFormat, Profile.GetCoins()),
         fontSize = 16,
@@ -1957,10 +1959,10 @@ function Menu.Build()
             local btn = UI.Button(SmoothButton("blue", {
                 text = SkinButtonText(skin),
                 variant = "secondary",
-                fontSize = 10,
+                fontSize = 9,
                 height = 38,
-                width = 128,
-                paddingHorizontal = 2,
+                width = 96,
+                paddingHorizontal = 1,
                 onClick = function()
                     Menu.SkinAction(skin.id)
                 end,
@@ -1973,7 +1975,7 @@ function Menu.Build()
             }
         end
         shopCols[#shopCols + 1] = UI.Panel {
-            width = 134,
+            width = 100,
             gap = 5,
             alignItems = "stretch",
             children = colChildren,
@@ -1982,7 +1984,9 @@ function Menu.Build()
     shopColsRow_ = UI.Panel {
         id = "shopColsRow",
         flexDirection = "row",
-        gap = 5,
+        flexWrap = "wrap",
+        gap = 4,
+        rowGap = 8,
         alignItems = "flex-start",
         justifyContent = "center",
         children = shopCols,
@@ -2286,8 +2290,9 @@ ApplyDensity = function()
     end
 
     if helpCard_ then
-        helpCard_:SetProp("padding", compact and 12 or 20)
-        helpCard_:SetProp("gap", compact and 4 or 8)
+        -- 8 角色后说明行更长：紧凑屏进一步收紧内边距/行间距，保证 905x509 基准视口不纵向溢出
+        helpCard_:SetProp("padding", compact and 9 or 20)
+        helpCard_:SetProp("gap", compact and 3 or 8)
     end
     if modeHelpCard_ then
         modeHelpCard_:SetProp("padding", compact and 12 or 20)

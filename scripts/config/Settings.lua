@@ -189,9 +189,17 @@ Settings.Characters = {
       trait = "跑得快·蓄力慢",
       moveMultiplier = 1.08, chargeMultiplier = 0.90, stunTakenMultiplier = 1.00,
       carryResist = 0.0, extraJumps = 0, dropOnlyTopOnHit = false },
+    { id = "mogu",   displayName = "蘑菇", role = "弹跳",
+      trait = "三段跳·跑得慢",
+      moveMultiplier = 0.95, chargeMultiplier = 0.90, stunTakenMultiplier = 1.00,
+      carryResist = 0.0, extraJumps = 2, dropOnlyTopOnHit = false },
+    { id = "buding", displayName = "布丁", role = "软弹",
+      trait = "最抗晕·蓄力慢",
+      moveMultiplier = 1.00, chargeMultiplier = 0.85, stunTakenMultiplier = 0.70,
+      carryResist = 0.0, extraJumps = 0, dropOnlyTopOnHit = false },
 }
 
-Settings.CharacterOrder = { "lazi", "leizi", "qiezi", "taozi", "baitong", "fantuan" }
+Settings.CharacterOrder = { "lazi", "leizi", "qiezi", "taozi", "baitong", "fantuan", "mogu", "buding" }
 
 ---@param id string
 ---@return table
@@ -215,10 +223,10 @@ Settings.Economy = {
     MaxReward = 120,     -- 单局奖励上限（防止异常数值膨胀）
 }
 
--- 皮肤表：每个角色 1 个经典（免费）+ 1 个皮肤（金币购买），共 6 角色 12 款。
--- 6 款皮肤均为手绘像素造型（冰霜辣椒 / 紫电雷子 / 赤焰茄子 / 薄荷桃子 / 黄金桶 / 三文鱼饭团），非纯换色。
+-- 皮肤表：每个角色 1 个经典（免费）+ 1 个皮肤（金币购买），共 8 角色 16 款。
+-- 8 款皮肤均为手绘像素造型（冰霜辣椒 / 紫电雷子 / 赤焰茄子 / 薄荷桃子 / 黄金桶 / 三文鱼饭团 / 星夜蘑菇 / 草莓布丁），非纯换色。
 -- 只改贴图，不改碰撞、动画帧区间与角色数值；图集仍为 1472x32 46 帧。
--- 新增原创角色白桶 / 饭团由 assets/generators/gen_new_chars.py 分层像素骨架程序化手绘生成。
+-- 原创角色白桶 / 饭团 / 蘑菇 / 布丁由 assets/generators/gen_new_chars.py 分层像素骨架程序化手绘生成。
 Settings.Skins = {
     { id = "lazi_classic",   charId = "lazi",  name = "经典辣椒", price = 0,
       path = "image/character/Lazi.png" },
@@ -244,6 +252,14 @@ Settings.Skins = {
       path = "image/character/Fantuan.png" },
     { id = "fantuan_salmon", charId = "fantuan", name = "三文鱼饭团", price = 80,
       path = "image/character/Fantuan_Salmon.png" },
+    { id = "mogu_classic",   charId = "mogu",   name = "经典蘑菇", price = 0,
+      path = "image/character/Mogu.png" },
+    { id = "mogu_starry",    charId = "mogu",   name = "星夜蘑菇", price = 80,
+      path = "image/character/Mogu_Starry.png" },
+    { id = "buding_classic", charId = "buding", name = "经典布丁", price = 0,
+      path = "image/character/Buding.png" },
+    { id = "buding_berry",   charId = "buding", name = "草莓布丁", price = 60,
+      path = "image/character/Buding_Berry.png" },
 }
 
 ---@param charId string

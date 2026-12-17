@@ -1,11 +1,15 @@
 #!/usr/bin/env python3
-"""gen_new_chars.py — 新增原创角色图集生成器（白桶 / 饭团，各含经典 + 手绘皮肤）。
+"""gen_new_chars.py — 新增原创角色图集生成器（白桶 / 饭团 / 蘑菇 / 布丁，各含经典 + 手绘皮肤）。
 
 输出（assets/image/character/，均 1472x32，46 帧 32x32，帧区间与现有角色一致）：
   Baitong.png          经典白桶（白色垃圾桶：蓝灰盖 + 回收徽记）
   Baitong_Gold.png     黄金桶（金身 + 红宝石徽记 + 盖顶金冠 + 闪光星点）
   Fantuan.png          经典饭团（三角饭团：海苔腰封 + 腮红）
   Fantuan_Salmon.png   三文鱼饭团（三文鱼粉米身 + 三文鱼片/鱼籽/紫苏叶顶饰）
+  Mogu.png             经典蘑菇（红伞白点菌盖 + 奶油菌柄 + 胸前迷你蘑菇徽记，开盖露菌褶）
+  Mogu_Starry.png      星夜蘑菇（靛紫菌盖 + 星光黄斑点 + 月光蓝菌柄 + 星芒闪点）
+  Buding.png           经典布丁（蛋奶梯形布丁 + 焦糖滴落 + 樱桃 + 香草花徽记）
+  Buding_Berry.png     草莓布丁（草莓粉布丁 + 草莓酱滴落 + 糖粒 + 糖霜星点）
 
 做法：分层像素骨架（身体/眼腮徽记/桶盖/左手小圆环/双脚短圆脚垫）+ 46 帧姿态表（待机/
 跑/攻击/冲刺/蓄力/跑攻/跳/落/落地），逐帧合成后自动在透明外沿补 1px 黑描边；皮肤换调色板
@@ -166,6 +170,16 @@ def compose(*pieces):
     for y in range(y0, y1 + 1):
         lines.append(''.join(pix.get((x, y), '.') for x in range(x0, x1 + 1)))
     return (x0, y0, '\n'.join(lines))
+
+
+def raw_stamp(shape, ox, oy):
+    """原样字符贴片（不重映射 M/H），用于带自有配色符号的手绘层。"""
+    out = {}
+    for j, row in enumerate(shape):
+        for i, ch in enumerate(row):
+            if ch not in '. ':
+                out[(ox + i, oy + j)] = ch
+    return out
 
 
 def hand_at(ox, oy, m='B', h='L'):
@@ -648,10 +662,312 @@ def build_fantuan_salmon(save=True):
     return build_atlas(fan_parts(), SALMON_PAL, pose_table, salmon_extras, path)
 
 
+# ============================================================================
+# 蘑菇（红伞白点蘑菇 + 奶油菌柄，星夜蘑菇皮肤）
+# ============================================================================
+MOG_PAL = {
+    '#': (0, 0, 0, 255),
+    'W': (255, 252, 242, 255),      # 菌柄奶油高光
+    'L': (250, 238, 214, 255),      # 菌柄奶油亮面 / 手脚高光
+    'B': (232, 208, 168, 255),      # 菌柄奶油暗面 / 手脚主色
+    'S': (196, 162, 118, 255),      # 菌柄深暗
+    'D': (142, 106, 72, 255),       # 菌柄最深
+    'P': (255, 168, 166, 255),      # 腮红
+    'R': (224, 68, 64, 255),        # 菌盖红
+    'r': (172, 40, 52, 255),        # 菌盖暗红
+    'H': (255, 132, 118, 255),      # 菌盖高光
+    'C': (255, 246, 238, 255),      # 菌盖白点 / 徽记白点
+    'E': (104, 28, 40, 255),        # 菌盖底暗
+    'T': (248, 214, 178, 255),      # 开盖菌褶亮
+    't': (198, 152, 112, 255),      # 开盖菌褶暗
+    'Y': (255, 214, 84, 255),       # 备用黄
+    'G': (102, 184, 84, 255),       # 叶绿
+    'g': (52, 128, 56, 255),        # 叶暗绿
+}
+
+# 菌柄（奶油渐变圆柱，x10..21；y22..26 鼓一圈 14 宽）
+MOG_STEM_TXT = '\n'.join(['WLLLLLLLLBBS'] * 11)          # y11..21, 12 宽
+MOG_BELLY_TXT = '\n'.join(['WLLLLLLLLLLBBS'] * 4)        # y22..25, 14 宽
+MOG_BODY = [
+    (10, 11, MOG_STEM_TXT),
+    (9, 22, MOG_BELLY_TXT),
+    (9, 26, 'WLLLLLLLLLLBBS'),
+    (10, 27, 'WLLLLLLLLBBS'),
+    # 大眼（6x6 圆角黑块）
+    (13, 14, """
+.####.
+######
+######
+######
+######
+.####.
+"""),
+    (11, 19, "PP"),
+    (19, 19, "PP"),
+    # 胸前迷你蘑菇徽记（红伞白点 + 奶油柄）
+    (12, 21, """
+..RRRR..
+.RCRRCR.
+RRRRRRRR
+rrrrrrrr
+..WLLB..
+..BBBB..
+"""),
+]
+
+# 菌盖（24 宽穹顶，x4..27；白色斑点叠加）
+MOG_DOME = [
+    '..........RRRR..........',
+    '........RRRRRRRR........',
+    '......RRHHRRRRRRrr......',
+    '.....RRHHHRRRRRRRrr.....',
+    '....RRHHHRRRRRRRRRrr....',
+    '...RRHHHRRRRRRRRRRRrr...',
+    '..RRHHHRRRRRRRRRRRRRrr..',
+    '.RRHHHRRRRRRRRRRRRRRRrr.',
+    'RRHHHRRRRRRRRRRRRRRRRRrr',
+    'rrrrrrrrrrrrrrrrrrrrrrrr',
+]
+MOG_SPOT_A = ['.CC.', 'CCCC', 'CCCC', '.CC.']
+MOG_SPOT_B = ['.CC.', 'CCCC', '.CC.']
+MOG_SPOT_C = ['CC', 'CC']
+
+
+def _mog_cap(ox, oy, gills=False):
+    pieces = [
+        raw_stamp(MOG_DOME, ox, oy),
+        raw_stamp(MOG_SPOT_A, ox + 7, oy + 3),
+        raw_stamp(MOG_SPOT_B, ox + 13, oy + 4),
+        raw_stamp(MOG_SPOT_C, ox + 9, oy + 7),
+    ]
+    if gills:
+        pieces.append(raw_stamp([
+            'TTTTTTTTTTTTTTTT',
+            'tttttttttttttttt',
+        ], ox + 4, oy + 10))
+    return compose(*pieces)
+
+
+MOG_LIDS = {
+    'closed': [_mog_cap(4, 2)],
+    'open': [_mog_cap(4, 0, gills=True)],
+    'tilt': [_mog_cap(6, 4)],
+}
+
+MOG_STARRY_PAL = dict(MOG_PAL)
+MOG_STARRY_PAL.update({
+    'W': (236, 240, 255, 255),      # 星夜菌柄月光高光
+    'L': (208, 220, 255, 255),      # 淡蓝紫亮面
+    'B': (158, 174, 240, 255),      # 蓝紫中调 / 手脚主色
+    'S': (110, 126, 206, 255),      # 蓝紫暗部
+    'D': (68, 78, 152, 255),        # 蓝紫深暗
+    'P': (255, 170, 214, 255),      # 腮红
+    'R': (64, 56, 148, 255),        # 靛紫菌盖
+    'r': (36, 30, 92, 255),         # 菌盖暗紫
+    'H': (122, 118, 236, 255),      # 菌盖亮紫
+    'C': (255, 240, 164, 255),      # 星光斑点（暖黄）
+    'E': (32, 26, 84, 255),         # 菌盖底暗
+    'T': (176, 180, 255, 255),      # 开盖菌褶亮
+    't': (108, 108, 204, 255),      # 开盖菌褶暗
+    'Y': (255, 244, 190, 255),      # 徽记亮黄
+    'G': (128, 226, 196, 255),      # 荧光叶绿
+    'g': (64, 152, 148, 255),       # 荧光暗绿
+})
+
+MOG_STARRY_EX = {
+    'y': (255, 238, 150, 255),      # 星芒淡金
+    'w': (255, 255, 255, 255),      # 星芯白
+    'b': (150, 224, 255, 255),      # 星芒冰蓝
+}
+MOG_SPARK_PLUS = ['.y.', 'ywy', '.y.']
+MOG_SPARK_COOL = ['.b.', 'bwb', '.b.']
+MOG_SPARK_X = ['y.y', '.w.', 'y.y']
+MOG_SPARK_A = [(2, 5, MOG_SPARK_PLUS), (28, 9, MOG_SPARK_COOL), (27, 23, MOG_SPARK_PLUS)]
+MOG_SPARK_B = [(1, 11, MOG_SPARK_COOL), (28, 4, MOG_SPARK_PLUS), (3, 24, MOG_SPARK_X)]
+
+
+def mog_starry_extras(pose, lid_pieces, d):
+    out = []
+    sparks = MOG_SPARK_A if (pose['dx'] + pose['dy']) % 2 == 0 else MOG_SPARK_B
+    for ox, oy, shape in sparks:
+        out.append((ox, oy, '\n'.join(shape), d[0], d[1], MOG_STARRY_EX))
+    return out
+
+
+def mog_parts():
+    return {
+        'body': MOG_BODY,
+        'lids': MOG_LIDS,
+        'armL': make_hand(9, 20),
+        'legs': make_legs(),
+    }
+
+
+def build_mogu(save=True):
+    path = os.path.join(CHAR_DIR, 'Mogu.png') if save else None
+    return build_atlas(mog_parts(), MOG_PAL, pose_table, None, path)
+
+
+def build_mogu_starry(save=True):
+    path = os.path.join(CHAR_DIR, 'Mogu_Starry.png') if save else None
+    return build_atlas(mog_parts(), MOG_STARRY_PAL, pose_table, mog_starry_extras, path)
+
+
+# ============================================================================
+# 布丁（焦糖布丁 + 樱桃，草莓布丁皮肤）
+# ============================================================================
+PUD_PAL = {
+    '#': (0, 0, 0, 255),
+    'W': (255, 252, 236, 255),      # 蛋奶高光
+    'L': (255, 238, 178, 255),      # 蛋奶亮面 / 手脚高光
+    'B': (250, 212, 124, 255),      # 蛋奶暗面 / 手脚主色
+    'S': (224, 172, 82, 255),       # 蛋奶深暗
+    'D': (168, 116, 48, 255),       # 蛋奶最深
+    'P': (255, 160, 156, 255),      # 腮红
+    'C': (196, 112, 44, 255),       # 焦糖主色
+    'c': (140, 74, 26, 255),        # 焦糖暗色
+    'H': (244, 176, 86, 255),       # 焦糖高光
+    'E': (92, 46, 16, 255),         # 焦糖最深
+    'R': (224, 48, 62, 255),        # 樱桃红
+    'r': (156, 26, 46, 255),        # 樱桃暗
+    'h': (255, 150, 156, 255),      # 樱桃高光
+    'Y': (255, 214, 84, 255),       # 花蕊黄
+    'G': (96, 178, 86, 255),        # 叶绿
+    'g': (48, 120, 56, 255),        # 叶暗
+}
+
+# 布丁蛋奶体（梯形圆底：14→16→18 宽，底收 16→12）
+PUD_BODY = [
+    (9, 10, '\n'.join(['WLLLLLLLLLLBBS'] * 3)),          # y10..12, 14 宽
+    (8, 13, '\n'.join(['WLLLLLLLLLLLLBBS'] * 3)),        # y13..15, 16 宽
+    (7, 16, '\n'.join(['WLLLLLLLLLLLLLLBBS'] * 10)),     # y16..25, 18 宽
+    (8, 26, 'WLLLLLLLLLLLLBBS'),                         # y26, 16 宽
+    (10, 27, 'WLLLLLLLLBBS'),                            # y27, 12 宽
+    # 大眼（6x6 圆角黑块）
+    (13, 15, """
+.####.
+######
+######
+######
+######
+.####.
+"""),
+    (11, 20, "PP"),
+    (19, 20, "PP"),
+    # 胸前香草花徽记
+    (14, 23, """
+.W.W.
+WWWWW
+.WYW.
+"""),
+]
+
+PUD_CAP_DOME = [
+    '......CCCCCC......',        # y5
+    '....CCHHCCCCcc....',        # y6
+    '..CCHHCCCCCCCCcc..',        # y7
+    '.CCHHCCCCCCCCCCcc.',        # y8
+    'CCHHCCCCCCCCCCCCcc',        # y9
+    'CHHCCCCCCCCCCCCCcc',        # y10
+    'CCCCCCCCCCCCCCCCCC',        # y11
+]
+PUD_CHERRY = [
+    '.hRR.',
+    'hRRRr',
+    'hRRrr',
+    '.rrr.',
+]
+
+
+def _pud_lid(dx, dy):
+    pieces = [
+        raw_stamp(PUD_CAP_DOME, 7 + dx, 5 + dy),
+        raw_stamp(PUD_CHERRY, 14 + dx, 2 + dy),
+        raw_stamp(['gG'], 16 + dx, 1 + dy),              # 樱桃梗/小叶
+        raw_stamp(['CC', 'CC', 'cc'], 10 + dx, 12 + dy),  # 左滴落
+        raw_stamp(['CCC', 'CCc'], 15 + dx, 12 + dy),      # 中滴落
+        raw_stamp(['CC', 'CC', 'CC', 'cc'], 21 + dx, 12 + dy),  # 右长滴落
+    ]
+    return compose(*pieces)
+
+
+PUD_LIDS = {
+    'closed': [_pud_lid(0, 0)],
+    'open': [_pud_lid(0, -1)],
+    'tilt': [_pud_lid(2, 0)],
+}
+
+PUD_BERRY_PAL = dict(PUD_PAL)
+PUD_BERRY_PAL.update({
+    'W': (255, 250, 246, 255),      # 草莓牛奶高光
+    'L': (255, 224, 228, 255),      # 草莓粉亮面 / 手脚高光
+    'B': (250, 182, 192, 255),      # 草莓粉暗面 / 手脚主色
+    'S': (226, 132, 150, 255),      # 草莓粉深暗
+    'D': (170, 84, 106, 255),       # 草莓粉最深
+    'P': (255, 120, 140, 255),      # 腮红
+    'C': (232, 64, 86, 255),        # 草莓酱主色
+    'c': (166, 28, 52, 255),        # 草莓酱暗色
+    'H': (255, 150, 160, 255),      # 草莓酱高光
+    'E': (110, 16, 36, 255),        # 草莓酱最深
+    'R': (232, 44, 66, 255),        # 草莓红
+    'r': (160, 20, 44, 255),        # 草莓暗
+    'h': (255, 168, 176, 255),      # 草莓高光
+    'Y': (255, 228, 120, 255),      # 花蕊黄
+    'G': (108, 196, 104, 255),      # 叶绿
+    'g': (52, 132, 64, 255),        # 叶暗
+})
+
+PUD_BERRY_EX = {
+    'w': (255, 244, 246, 255),      # 糖霜白
+    'y': (255, 226, 136, 255),      # 奶油黄
+    'p': (255, 170, 196, 255),      # 糖珠粉
+}
+PUD_BERRY_SPARK = ['.w.', 'wyw', '.w.']
+
+
+def pud_berry_extras(pose, lid_pieces, d):
+    out = []
+    odd = (pose['dx'] + pose['dy']) % 2
+    if odd == 0:
+        sprink = [(12, 24, 'y'), (13, 25, 'w'), (20, 24, 'p'), (21, 23, 'y')]
+        sparks = [(2, 5), (28, 10)]
+    else:
+        sprink = [(12, 25, 'p'), (13, 24, 'y'), (20, 23, 'w'), (21, 24, 'p')]
+        sparks = [(1, 11), (28, 4)]
+    for ox, oy, ch in sprink:
+        out.append((ox, oy, ch, d[0], d[1], PUD_BERRY_EX))
+    for ox, oy in sparks:
+        out.append((ox, oy, '\n'.join(PUD_BERRY_SPARK), d[0], d[1], PUD_BERRY_EX))
+    return out
+
+
+def pud_parts():
+    return {
+        'body': PUD_BODY,
+        'lids': PUD_LIDS,
+        'armL': make_hand(7, 19),
+        'legs': make_legs(),
+    }
+
+
+def build_buding(save=True):
+    path = os.path.join(CHAR_DIR, 'Buding.png') if save else None
+    return build_atlas(pud_parts(), PUD_PAL, pose_table, None, path)
+
+
+def build_buding_berry(save=True):
+    path = os.path.join(CHAR_DIR, 'Buding_Berry.png') if save else None
+    return build_atlas(pud_parts(), PUD_BERRY_PAL, pose_table, pud_berry_extras, path)
+
+
 if __name__ == '__main__':
     for name, fn in (('Baitong', build_baitong),
                      ('Baitong_Gold', build_baitong_gold),
                      ('Fantuan', build_fantuan),
-                     ('Fantuan_Salmon', build_fantuan_salmon)):
+                     ('Fantuan_Salmon', build_fantuan_salmon),
+                     ('Mogu', build_mogu),
+                     ('Mogu_Starry', build_mogu_starry),
+                     ('Buding', build_buding),
+                     ('Buding_Berry', build_buding_berry)):
         img = fn()
         print('saved', name, img.size)

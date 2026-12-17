@@ -19,7 +19,7 @@ from PIL import Image
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 CHAR_DIR = os.path.join(ROOT, 'assets', 'image', 'character')
 
-# 12 张角色/皮肤图集（经典 6 角色 + 6 款皮肤）
+# 16 张角色/皮肤图集（经典 8 角色 + 8 款皮肤）
 SHEETS = [
     'Lazi.png', 'Lazi_Ice.png',
     'Leizi.png', 'Leizi_Thunder.png',
@@ -27,6 +27,8 @@ SHEETS = [
     'Taozi.png', 'Taozi_Mint.png',
     'Baitong.png', 'Baitong_Gold.png',
     'Fantuan.png', 'Fantuan_Salmon.png',
+    'Mogu.png', 'Mogu_Starry.png',
+    'Buding.png', 'Buding_Berry.png',
 ]
 
 SRC_FRAME = 32

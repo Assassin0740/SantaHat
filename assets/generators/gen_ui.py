@@ -29,6 +29,10 @@ SKINS = [
     ('baitong_gold', 'Baitong_Gold.png'),
     ('fantuan_classic', 'Fantuan.png'),
     ('fantuan_salmon', 'Fantuan_Salmon.png'),
+    ('mogu_classic', 'Mogu.png'),
+    ('mogu_starry', 'Mogu_Starry.png'),
+    ('buding_classic', 'Buding.png'),
+    ('buding_berry', 'Buding_Berry.png'),
 ]
 
 

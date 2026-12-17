@@ -9,6 +9,10 @@
 
 ## 2. 现场状态（2026-12-17 更新）
 
+- **2026-12-17 深夜续 7（新增原创角色蘑菇/布丁 + 手绘皮肤，8 角色 16 款皮肤，本地提交）**：
+  - `assets/generators/gen_new_chars.py` 新增 `Mogu.png`（红伞白点蘑菇）/`Mogu_Starry.png`（星夜蘑菇 80）/`Buding.png`（蛋奶焦糖布丁）/`Buding_Berry.png`（草莓布丁 60），均 1472x32 / 46 帧 + 自动黑描边；`Settings.lua` 新增角色 `mogu`（弹跳：三段跳 `extraJumps=2`，移速 0.95 / 蓄力 0.90）与 `buding`（软弹：`stunTakenMultiplier=0.70`，移速 1.00 / 蓄力 0.85），`CharacterOrder` 8 项，`Skins` 16 项（+`.meta`）；`Text.helpLines` 角色行更新为 8 角色压缩版。
+  - `Menu.lua` 皮肤商店改 8 列（列宽 100 / 按钮 96 / 字号 9 / 列距 4 / 行距 8 / 卡片 880，`flexWrap`），`PICK_TONES` 增 `rose`/`orange`；紧凑屏玩法说明卡 padding 9 / gap 3 修复 `helpPanel` 512>509 溢出；`gen_ui.py` 16 头像、`gen_team_outlines.py` 16 图集 ×3 = 48 描边全部重生成补齐。
+  - 验证：`validate_ui_modes` 32/32（16/16 图集、8 列截图按钮无裁切）、`validate_bp` 29/29、`validate_dpr_menu` 6/6，均 0 Layout Warning；`validate_team_outline` 10/10（48/48 描边）、`validate_economy` 30/30、`validate_attract` 38/38、`validate_help` 3/3、`validate_skin_shot` PASS，均 `COMPLETED`/PASS、0 lua/resource/engine errors。`validate_balance` 未重跑。
 - **2026-12-17 深夜续 6（白桶/饭团手脚重画，本地提交）**：
   - `assets/generators/gen_new_chars.py`：新增 `HAND_SHAPE`（4x4 小圆环手，2x2 内芯带右上高光，`B`/`L` 随调色板换色）与 `PAD_SHAPE`（5x4 短圆脚垫），`stamp/compose/hand_at/pad_at/make_hand/make_legs` 生成部件；白桶左手贴左缘 `(9,19)`、饭团 `(6,19)`，`down/back/fwd/up/swing` 五态（swing 脱离飞至左侧 `(2,14)`）；删除矩形方块手臂（`BIN_ARMS_R/FAN_ARMS_R` 空，`build_atlas` 的 `armR` 可选）；双脚改短圆脚垫 `stand/strideA/strideB/tuck/wide`。
   - `gen_new_chars.py` 重生成 4 张图集；`gen_ui.py` 重生成 4 张头像（白桶经典/黄金、饭团经典/三文鱼）；`gen_team_outlines.py` 重生成 12 张 `_Blue/_Red/_Yellow` 描边。
