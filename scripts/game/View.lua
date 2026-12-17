@@ -1132,6 +1132,33 @@ function View.DrawBases(ents)
     end
 end
 
+--- 某顶帽子当前应绘制的帽皮路径：只影响绘制贴图，不改归属/物理/命中/背包逻辑。
+--- 本地玩家背着的帽子跟随其当前角色已装备皮肤（付费皮肤带专属主题帽皮）；
+--- 其余玩家/AI 背的帽子、地上散帽与中立帽一律用经典红帽（与角色皮肤仅本地可见的约定一致）。
+---@param ents table
+---@param n SceneNode
+---@return string
+function View.HatPathFor(ents, n)
+    local defaultPath = Settings.Textures.Hat
+    if View.localPlayerId == 0 or not GetBool(n, Settings.VARS.Carried, false) then
+        return defaultPath
+    end
+    if GetNum(n, Settings.VARS.Owner, 0) ~= View.localPlayerId then
+        return defaultPath
+    end
+    local charId = nil
+    for _, pn in ipairs(ents.players or {}) do
+        if GetNum(pn, "PlayerId", 0) == View.localPlayerId then
+            charId = GetStr(pn, Settings.VARS.CharId, "lazi")
+            break
+        end
+    end
+    if charId == nil then return defaultPath end
+    local skin = Settings.GetSkin(charId, Profile.GetEquippedSkinId(charId))
+    if skin ~= nil and skin.hatPath ~= nil then return skin.hatPath end
+    return defaultPath
+end
+
 ---@param ents table
 function View.DrawHats(ents)
     local ctx = View.ctx
@@ -1142,6 +1169,7 @@ function View.DrawHats(ents)
         local camp = GetNum(n, Settings.VARS.HatCamp, Settings.Camp.Middle)
         local golden = GetBool(n, Settings.VARS.Golden, false)
         local carried = GetBool(n, Settings.VARS.Carried, false)
+        local hatPath = View.HatPathFor(ents, n)
         -- 背帽保持原始大小（不再缩小），紧贴角色身侧堆叠
         local drawScale = 1.0
         -- 背帽随角色移动轻微上下浮动 + 左右小摆，贴合角色踏步节奏（纯绘制偏移，不改物理位置）
@@ -1171,10 +1199,10 @@ function View.DrawHats(ents)
             end
         end
 
-        -- 原工程帽子不染色（保持红色圣诞帽原样），只有加时赛的金帽染金色便于辨识
+        -- 原工程帽子不染色（保持各自帽皮原色），只有加时赛的金帽统一染金色便于辨识
         local tint = golden and { 255, 215, 64, 255 } or nil
 
-        SpriteCache.Draw(Settings.Textures.Hat, sx, drawY, View.ppu, {
+        SpriteCache.Draw(hatPath, sx, drawY, View.ppu, {
             tint = tint,
             alpha = carried and 0.98 or 1.0,
             scale = drawScale,

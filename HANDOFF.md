@@ -9,6 +9,10 @@
 
 ## 2. 现场状态（2026-12-17 更新）
 
+- **2026-12-17 深夜续 8（圣诞帽重画 + 付费皮肤专属帽皮，本地提交）**：
+  - 新增 `assets/generators/gen_hats.py`（+`.meta`）：程序化分层生成 38x38 像素圣诞帽（圆顶贝塞尔垂尾帽身/5 瓣云朵白绒帽檐/蓬松毛球/5 阶明暗/投影折痕/1px 黑描边/ASCII 徽记带深色描边）。重画 `assets/image/game/Hat.png` 经典红帽（冬青叶红果），新增 8 张付费皮肤帽皮 `Hat_Ice/Thunder/Flame/Mint/Gold/Salmon/Starry/Berry.png`（+`.meta`，均 38x38，世界尺寸 38/45 不变）。
+  - `Settings.Skins` 16 项各加 `hatPath`（经典共用 `Hat.png`，付费各专属）；新增 `Settings.HatPathForSkin(skinId)`；`SpriteCache.WorldSize/Prewarm` 纳入全部帽皮；`View.HatPathFor(ents, n)` 只读解析本地玩家背帽按当前皮肤换贴图（其他玩家/AI/地上/中立帽用经典红帽，换装即时生效，不改归属/物理/命中/背包/网络）；`Text.shopDesc` 增付费皮肤附专属帽外观提示。
+  - 验证：新增 `validate_hat_skins` 15/15 PASS（0 Layout Warning，截图 `.tmp/shot_hat_skins.png` 冰霜辣椒背 3 顶冰霜帽+散帽经典）；回归 `validate_ui_modes` 32/32、`validate_dpr_menu` 6/6、`validate_charge_hats` 14/14、`validate_resilience` 12/12，均 `COMPLETED`/PASS、0 errors、0 Layout Warning；对照图 `.tmp/hat_compare.png`、`.tmp/hat_compare_1x.png`。
 - **2026-12-17 深夜续 7（新增原创角色蘑菇/布丁 + 手绘皮肤，8 角色 16 款皮肤，本地提交）**：
   - `assets/generators/gen_new_chars.py` 新增 `Mogu.png`（红伞白点蘑菇）/`Mogu_Starry.png`（星夜蘑菇 80）/`Buding.png`（蛋奶焦糖布丁）/`Buding_Berry.png`（草莓布丁 60），均 1472x32 / 46 帧 + 自动黑描边；`Settings.lua` 新增角色 `mogu`（弹跳：三段跳 `extraJumps=2`，移速 0.95 / 蓄力 0.90）与 `buding`（软弹：`stunTakenMultiplier=0.70`，移速 1.00 / 蓄力 0.85），`CharacterOrder` 8 项，`Skins` 16 项（+`.meta`）；`Text.helpLines` 角色行更新为 8 角色压缩版。
   - `Menu.lua` 皮肤商店改 8 列（列宽 100 / 按钮 96 / 字号 9 / 列距 4 / 行距 8 / 卡片 880，`flexWrap`），`PICK_TONES` 增 `rose`/`orange`；紧凑屏玩法说明卡 padding 9 / gap 3 修复 `helpPanel` 512>509 溢出；`gen_ui.py` 16 头像、`gen_team_outlines.py` 16 图集 ×3 = 48 描边全部重生成补齐。

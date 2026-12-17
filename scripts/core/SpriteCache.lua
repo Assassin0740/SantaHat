@@ -37,6 +37,14 @@ SpriteCache.WorldSize = {
     ["image/game/Down.png"]          = { 514 / 12, 8 / 12 },
 }
 
+-- 皮肤专属圣诞帽贴图（Hat_Ice/Hat_Thunder/... 均 38x38 源像素）与经典帽同世界尺寸 38/45，
+-- 保证背帽叠放间距、贴地位置与经典帽完全一致（换帽皮不改变任何碰撞/站位）。
+for _, skin in ipairs(Settings.Skins) do
+    if skin.hatPath ~= nil then
+        SpriteCache.WorldSize[skin.hatPath] = { 38 / Settings.BasePpu, 38 / Settings.BasePpu }
+    end
+end
+
 -- 雪球贴图三帧切片（原 meta：x/y/w/h，y 轴自下而上）
 SpriteCache.SnowballFrames = {
     { x = 27,  y = 27, w = 10, h = 10 },
@@ -168,6 +176,12 @@ function SpriteCache.Prewarm()
         if skin.path then
             SpriteCache.Load(skin.path)
             loadTeam(skin.path)
+        end
+    end
+    -- 皮肤专属圣诞帽贴图（经典红帽 Hat 已随 Settings.Textures 载入）
+    for _, skin in ipairs(Settings.Skins) do
+        if skin.hatPath then
+            SpriteCache.Load(skin.hatPath)
         end
     end
 end

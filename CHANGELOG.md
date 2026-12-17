@@ -1,5 +1,23 @@
 # 变更记录（CHANGELOG）
 
+## 2026-12-17 深夜续 8（圣诞帽重画 + 付费皮肤专属帽皮，本地提交）
+
+### 改动
+- **新增 `assets/generators/gen_hats.py`（+`.meta`）**：38x38 像素圣诞帽程序化分层绘制——圆顶 + 贝塞尔垂尾帽身、5 瓣云朵状白绒帽檐、蓬松毛球；左上光源 5 阶明暗、帽檐上方帽身投影、帽檐瓣间接缝折痕、毛球分离暗边、8 邻域统一 1px 黑描边，徽记 ASCII 点阵自动带深色描边；不使用抗锯齿，外圈全为描边黑。
+- **重画默认帽并新增 8 张主题帽皮**（`assets/image/game/`，均 38x38 单帧 RGBA + `.meta`，世界尺寸 38/45 不变）：
+  - `Hat.png` 经典红帽（红色帽身/白绒帽檐/白毛球 + 冬青叶红果徽记）；8 款付费皮肤专属帽皮：`Hat_Ice.png` 冰霜（雪花徽记/冰晶毛球）、`Hat_Thunder.png` 紫电（金色闪电/电光金毛球）、`Hat_Flame.png` 赤焰（火苗徽记/焰心毛球）、`Hat_Mint.png` 薄荷（桃子徽记/粉桃毛球）、`Hat_Gold.png` 黄金（皇冠徽记/亮金毛球/闪光）、`Hat_Salmon.png` 三文鱼（白脂纹帽身/鱼片徽记/紫苏叶）、`Hat_Starry.png` 星夜（四芒星徽记/散落星点/金毛球）、`Hat_Berry.png` 草莓（草莓徽记/糖籽/奶油毛球）。
+- **配置 `Settings.lua`**：`Settings.Skins` 每项新增 `hatPath`（8 个经典皮肤共用 `image/game/Hat.png`，8 个付费皮肤各指专属帽皮）；新增 `Settings.HatPathForSkin(skinId)`（未知/经典回退经典红帽）。
+- **缓存 `SpriteCache.lua`**：`WorldSize` 为全部 `hatPath` 注册 38/45（与碰撞圆/背帽堆叠/贴地位置完全一致）；`Prewarm` 预载全部帽皮。
+- **渲染 `View.lua`**：新增只读 `View.HatPathFor(ents, n)`——本地玩家背着的帽子按 `localPlayerId → 节点 CharId → Profile.GetEquippedSkinId → skin.hatPath` 解析贴图；其余玩家/AI 背的帽子、地上散帽、中立帽一律经典红帽；`DrawHats` 用解析路径绘制，加时金帽 tint、背帽浮动/摆动/软阴影逻辑不变。换装立即生效，不改帽子归属、物理、命中、背包、经济或网络同步。
+- **商店提示 `Text.lua`**：`shopDesc` 增「付费皮肤附带专属圣诞帽外观（背上帽子自动换造型）」。
+- **新增验证脚本 `scripts/validate_hat_skins.lua`（+`.meta`）**：16 皮肤帽皮映射/8 付费帽皮唯一/9 张贴图 38x38 与 38/45 世界尺寸/未知回退；对局内本地玩家背 3 顶帽子返回 `Hat_Ice.png`、切经典立即回退 `Hat.png`、再装备冰霜恢复；地上散帽与其他玩家（即使其角色装备付费皮肤）均返回经典 `Hat.png`；结束时停留冰霜辣椒背 3 顶冰霜圣诞帽姿态供截图。
+
+### 验证（桌面 preview 运行时后台 `--nosound`，均 `result: COMPLETED` / `report: PASS`、0 lua/resource/engine errors）
+- `validate_hat_skins.lua` 1300/2000/300：15/15 PASS、0 Layout Warning；截图 `.tmp/shot_hat_skins.png` 目视本地玩家（冰霜辣椒金描边）身侧叠背 3 顶冰蓝冰霜圣诞帽、左侧平台散帽为经典红帽。
+- `validate_ui_modes.lua` 1300/2200/300：32/32 PASS、0 Layout Warning（商店说明含帽皮提示 2 行完整、8 列 16 皮肤按钮无裁切）；`validate_dpr_menu.lua` 6/6 PASS、0 Layout Warning。
+- `validate_charge_hats.lua` 2400/3200/300：14/14 PASS（背帽位置/镜像/间距不受帽皮影响）；`validate_resilience.lua`：12/12 PASS（新 `Hat.png` 资源就绪）。
+- 对照图 `.tmp/hat_compare.png`（旧帽 + 新经典 + 8 主题帽皮 6 倍放大，深浅底）、`.tmp/hat_compare_1x.png`（38px 实际尺寸）：造型/配色/徽记均清晰可辨。
+
 ## 2026-12-17 深夜续 7（新增原创角色蘑菇/布丁 + 手绘皮肤，扩展为 8 角色 16 款皮肤）
 
 ### 新增与改动

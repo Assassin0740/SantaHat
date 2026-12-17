@@ -224,43 +224,71 @@ Settings.Economy = {
 }
 
 -- 皮肤表：每个角色 1 个经典（免费）+ 1 个皮肤（金币购买），共 8 角色 16 款。
--- 8 款皮肤均为手绘像素造型（冰霜辣椒 / 紫电雷子 / 赤焰茄子 / 薄荷桃子 / 黄金桶 / 三文鱼饭团 / 星夜蘑菇 / 草莓布丁），非纯换色。
+-- 8 款付费皮肤均为手绘像素造型（冰霜辣椒 / 紫电雷子 / 赤焰茄子 / 薄荷桃子 / 黄金桶 / 三文鱼饭团 / 星夜蘑菇 / 草莓布丁），非纯换色。
 -- 只改贴图，不改碰撞、动画帧区间与角色数值；图集仍为 1472x32 46 帧。
+-- hatPath：该皮肤对应的圣诞帽外观（经典皮肤共用经典红帽 Hat.png；付费皮肤附带专属主题帽皮，
+-- 由 assets/generators/gen_hats.py 生成，38x38 与默认帽同尺寸）。本地玩家背着帽子时按当前角色已装备皮肤选帽皮，
+-- 只改绘制贴图，不改帽子归属/物理/命中/背包逻辑。
 -- 原创角色白桶 / 饭团 / 蘑菇 / 布丁由 assets/generators/gen_new_chars.py 分层像素骨架程序化手绘生成。
 Settings.Skins = {
     { id = "lazi_classic",   charId = "lazi",  name = "经典辣椒", price = 0,
-      path = "image/character/Lazi.png" },
+      path = "image/character/Lazi.png",
+      hatPath = "image/game/Hat.png" },
     { id = "lazi_ice",       charId = "lazi",  name = "冰霜辣椒", price = 60,
-      path = "image/character/Lazi_Ice.png" },
+      path = "image/character/Lazi_Ice.png",
+      hatPath = "image/game/Hat_Ice.png" },
     { id = "leizi_classic",  charId = "leizi", name = "经典雷子", price = 0,
-      path = "image/character/Leizi.png" },
+      path = "image/character/Leizi.png",
+      hatPath = "image/game/Hat.png" },
     { id = "leizi_thunder",  charId = "leizi", name = "紫电雷子", price = 80,
-      path = "image/character/Leizi_Thunder.png" },
+      path = "image/character/Leizi_Thunder.png",
+      hatPath = "image/game/Hat_Thunder.png" },
     { id = "qiezi_classic",  charId = "qiezi", name = "经典茄子", price = 0,
-      path = "image/character/Qiezi.png" },
+      path = "image/character/Qiezi.png",
+      hatPath = "image/game/Hat.png" },
     { id = "qiezi_flame",    charId = "qiezi", name = "赤焰茄子", price = 80,
-      path = "image/character/Qiezi_Flame.png" },
+      path = "image/character/Qiezi_Flame.png",
+      hatPath = "image/game/Hat_Flame.png" },
     { id = "taozi_classic",  charId = "taozi", name = "经典桃子", price = 0,
-      path = "image/character/Taozi.png" },
+      path = "image/character/Taozi.png",
+      hatPath = "image/game/Hat.png" },
     { id = "taozi_mint",     charId = "taozi", name = "薄荷桃子", price = 60,
-      path = "image/character/Taozi_Mint.png" },
+      path = "image/character/Taozi_Mint.png",
+      hatPath = "image/game/Hat_Mint.png" },
     { id = "baitong_classic", charId = "baitong", name = "经典白桶", price = 0,
-      path = "image/character/Baitong.png" },
+      path = "image/character/Baitong.png",
+      hatPath = "image/game/Hat.png" },
     { id = "baitong_gold",   charId = "baitong", name = "黄金桶", price = 60,
-      path = "image/character/Baitong_Gold.png" },
+      path = "image/character/Baitong_Gold.png",
+      hatPath = "image/game/Hat_Gold.png" },
     { id = "fantuan_classic", charId = "fantuan", name = "经典饭团", price = 0,
-      path = "image/character/Fantuan.png" },
+      path = "image/character/Fantuan.png",
+      hatPath = "image/game/Hat.png" },
     { id = "fantuan_salmon", charId = "fantuan", name = "三文鱼饭团", price = 80,
-      path = "image/character/Fantuan_Salmon.png" },
+      path = "image/character/Fantuan_Salmon.png",
+      hatPath = "image/game/Hat_Salmon.png" },
     { id = "mogu_classic",   charId = "mogu",   name = "经典蘑菇", price = 0,
-      path = "image/character/Mogu.png" },
+      path = "image/character/Mogu.png",
+      hatPath = "image/game/Hat.png" },
     { id = "mogu_starry",    charId = "mogu",   name = "星夜蘑菇", price = 80,
-      path = "image/character/Mogu_Starry.png" },
+      path = "image/character/Mogu_Starry.png",
+      hatPath = "image/game/Hat_Starry.png" },
     { id = "buding_classic", charId = "buding", name = "经典布丁", price = 0,
-      path = "image/character/Buding.png" },
+      path = "image/character/Buding.png",
+      hatPath = "image/game/Hat.png" },
     { id = "buding_berry",   charId = "buding", name = "草莓布丁", price = 60,
-      path = "image/character/Buding_Berry.png" },
+      path = "image/character/Buding_Berry.png",
+      hatPath = "image/game/Hat_Berry.png" },
 }
+
+--- 皮肤 id 对应的圣诞帽贴图路径（未知/经典皮肤回退经典红帽）
+---@param skinId string|nil
+---@return string
+function Settings.HatPathForSkin(skinId)
+    local skin = Settings.FindSkin(skinId)
+    if skin ~= nil and skin.hatPath ~= nil then return skin.hatPath end
+    return Settings.Textures.Hat
+end
 
 ---@param charId string
 ---@return table
