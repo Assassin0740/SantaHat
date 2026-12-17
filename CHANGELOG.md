@@ -12,6 +12,7 @@
 - **安全区**：`ApplyDensity` 把 `SafeArea.UIInsets()` 应用到 `homePanel_` 四边内边距（顶部玩家栏避开刘海、底部快捷坞避开手势条）；`homeCard_` 最大宽 440；紧凑屏（高 < 640）主卡内边距 10/16、间距 7、LOGO 200x82、开始按钮 50 高 / 22pt、头像 42、快捷按钮 32 高 / 11pt / 水平内边距 9。
 - **文案**：`scripts/config/Text.lua` 新增 `homeNickname`、`homeCharFormat`、`homeModeSoloFormat`、`homeModeOnline`。
 - **验证**：`Menu.GetHomeState()` 返回 `{ screen, homeVisible, backdropImage, scrimAlpha, startText, modeTag, charText, coinsText, dockCount }`；`validate_bp.lua` 新增 `home_live_attract_backdrop`（演示局 `attract=true`、`IsAttractActive()`、无背景贴图、暗角 alpha < 128）与 `home_ui_info`（开始按钮文案 / 模式标签 / 当前角色 / 金币 / 4 个快捷入口），共 29 项。
+- **联机客户端主界面隐藏对局 HUD 顶栏**：`Hud.Draw` 在 `state == 0`（选角 / 主界面）不再绘制顶栏计分/计时胶囊（单机在 `Standalone.Render` 整体跳过 `Hud.Draw`；联机客户端始终调用 `Hud.Draw`，透明背景后顶栏会压在球球风主界面上）；横幅/断线提示仍照常绘制。复测 `validate_menu` PASS、`validate_ui_modes` 32/32，均 0 Layout Warning。
 
 ### 验证（桌面 preview 运行时后台 `--nosound`，均 0 lua/resource/engine errors、0 Layout Warning）
 - `validate_bp.lua` 900/1000/60：COMPLETED/PASS，29/29 0 失败；截图核对 BP 卡片四周露出演示战斗（持帽角色、雪球、跳板）。

@@ -321,7 +321,11 @@ function Hud.Draw(ctx, w, h)
     -- w/h 为基准像素；安全区按同一套换算（高 DPR 时物理刘海边距 ÷ scale）
     Hud.insets = SafeArea.Logical(w, h, Viewport.scale)
 
-    Hud.DrawTopBar(ctx, w, st)
+    -- 选角/主界面（state 0）不画对局顶栏：主界面背景为全屏演示对局 + 悬浮 UI，顶栏会与主界面元素重叠
+    -- （单机在 Standalone.Render 里整体跳过 Hud.Draw；联机客户端始终调用 Hud.Draw，这里按状态隐藏顶栏）
+    if st.state ~= 0 then
+        Hud.DrawTopBar(ctx, w, st)
+    end
 
     if st.state == 1 then
         Hud.DrawCountdown(ctx, w, h, st.countdown)
