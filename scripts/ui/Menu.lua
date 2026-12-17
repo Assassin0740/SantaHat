@@ -2158,6 +2158,14 @@ local function SetLabelFont(lbl, fontSize, lineHeight)
     end
 end
 
+--- 主界面大号开始按钮字号：联机文案「开始匹配（真人优先）」比单机「开始游戏」长，
+--- 固定宽度（最大 360）下 30pt 会超出按钮被裁切，联机与紧凑视口统一降到 22pt
+---@return number
+local function HomeStartFontSize()
+    if compactApplied_ == true or mode_ == "online" then return 22 end
+    return 30
+end
+
 --- 矮屏（高 DPR 手机基准视口高约 480–530）收紧主界面 / BP 选角 / 说明面板的间距与内边距，
 --- 避免面板纵向溢出；BP 席位与选角卡同步收紧尺寸以保证一屏可见。
 ApplyDensity = function()
@@ -2193,7 +2201,7 @@ ApplyDensity = function()
     end
     if startButton_ then
         startButton_:SetProp("height", compact and 50 or 72)
-        startButton_:SetProp("fontSize", compact and 22 or 30)
+        startButton_:SetProp("fontSize", HomeStartFontSize())
     end
     if homeAvatarBox_ then
         homeAvatarBox_:SetProp("width", compact and 42 or 52)
@@ -2418,7 +2426,10 @@ function Menu.SetMode(mode)
     mode_ = (mode == "online") and "online" or "solo"
     if modeButton_ then modeButton_:SetText(Menu.ModeText()) end
     if difficultyButton_ then difficultyButton_:SetVisible(mode_ == "solo") end
-    if startButton_ then startButton_:SetText(Menu.StartText()) end
+    if startButton_ then
+        startButton_:SetText(Menu.StartText())
+        startButton_:SetProp("fontSize", HomeStartFontSize())
+    end
     if confirmButton_ then confirmButton_:SetText(Menu.ConfirmText()) end
     if modeHintLabel_ then
         modeHintLabel_:SetVisible(mode_ == "online" and onModeChange_ ~= nil)
