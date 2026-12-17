@@ -1,5 +1,21 @@
 # 变更记录（CHANGELOG）
 
+## 2026-12-17 深夜续 2（恢复像素雪屋 / 背帽原尺寸贴身 / 去掉阵营脚环 / 自绘像素特效）
+
+### 修复与改进
+- **恢复手绘像素雪屋基地**：`View.DrawBases` 重新用 `SpriteCache.Draw(BlueBase/RedBase)` 绘制原画的 60x31 像素雪屋贴图（最近邻放大保持黑描边像素砖块），保留脚下冷色投影与门洞炉火暖光/门前光斑；删除 `f6e9d80` 引入的矢量 `DrawIgloo`（约 200 行）。红/蓝双方基地恢复为原像素画。
+- **背帽恢复原始大小并贴近角色**：`View.DrawHats` 去掉背帽 0.68 缩小（`drawScale = 1.0`，保留随身浮动/小摆）；`Settings.Carry` 调为 `SideOffsetX = 0.78`、`HeadBaseY = -0.34`、`StackOffsetY = 0.28`，帽子原始大小紧贴角色身侧偏下、逐顶露出帽檐向上叠放（`Entities.LockHats` 逻辑不变，纯视觉不改物理/归属/AI）。`validate_charge_hats.lua` 头部注释同步新常量。
+- **移除角色脚下阵营色圆环**：`View.DrawPlayers` 删除蓝/红阵营色脚下圆环（敌我由角色蓝/红像素描边与头顶「你」/AI/箭头标记区分）；本地玩家自己的金色呼吸光环保留并改为像素环。
+- **自绘像素特效图集**：新增 `assets/generators/gen_pixel_fx.py` → `assets/image/fx/PixelFx.png`（128x256 最近邻图集；`Settings.PixelFx` 帧表、`SpriteCache.DrawFx` 帧绘制；`Textures.PixelFx` 随预加载就绪）。包含手绘 ASCII 像素图：雪粒 `dot`、雪块 `chunk`、六角雪晶 `flake`、四角星芒 `star`、菱形亮点 `spark`、雪雾团 `puff`、飘雪 `snow`、远景细雪 `grain`；程序化像素圆环 `ring0..5`（7~53px）与像素爆炸星芒 `burst0..4`（9~65px，亮白内核 + 长短交替尖刺 + 外缘棋盘抖动）。精灵以白色高光 + 灰蓝阴影 + 深色描边绘制，运行时用 `nvgImagePatternTinted` 乘法染色上色。
+- **全套战斗表现改用像素精灵**：`View.DrawParticles` 雪粒/雪块/雪晶/星芒/雪雾全部绘制像素精灵（旋转按 90° 量化保持像素格，四角星芒高频闪烁）；`DrawRings` 冲击环、`DrawShocks` 爆炸星芒 + 白芯、`DrawChargeAura`/`DrawChargeBall` 蓄力光环/能量环/环绕星芒/吸入亮点、`DrawSnowballs` 拖尾、`DrawHats` 金帽环绕星点、`DrawPlayers` 满蓄力提示与眩晕星、`DrawSnowfall` 飘雪（无描边像素雪片）全部换成像素精灵。`View.OnEvent` 命中/落地/弹板/0.1s 炸开与 `UpdatePlayerFx` 落地雪雾新增 `SpawnPuffs` 像素雪雾团（`shape="puff"`）。保留基地门洞暖光、软阴影、雪球光晕等少量柔光作为可读性衬底。
+- **联机主界面开始按钮字号**：`Menu.lua` 新增 `HomeStartFontSize()`（紧凑屏或联机模式 22pt，否则 30pt），`ApplyDensity` 与 `Menu.SetMode` 同步设置开始按钮 `fontSize`，修复联机文案「开始匹配（真人优先）」在 30pt 下被按钮裁切。
+
+### 验证（桌面 preview 运行时后台 `--nosound`，均 0 lua/resource/engine errors、0 Layout Warning）
+- `validate_charge_hats.lua` 1000/1100/180：COMPLETED/PASS 14/14（新常量下背帽偏移/镜像/层间距断言全过）；截图核对 3 顶原始大小背帽紧贴角色身侧、脚下无蓝圈、蓄力环为像素环。
+- `validate_snowball_fx.lua` 1000/1100/180：COMPLETED/PASS 30/30；截图核对像素雪屋完整显示、像素金环/星芒与像素飘雪。
+- 临时截图入口（验证后已删）：蓝方像素雪屋旁背 3 顶帽 + 周期触发像素炸开，截图核对像素雪屋/门洞暖光/背帽/像素雪雾团/像素冲击环/雪晶。
+- 回归：`validate_team_outline` 9/9、`validate_friendly` 5/5、`validate_menu` PASS（0 Layout Warning）、`validate_dpr_menu` 6/6、`validate_bp` 29/29、`validate_attract` 38/38、`validate_ui_modes` 32/32、`validate_pause` 25/25、`validate_perf` 8/8 PASS（avg 5.371ms、p95 7ms、p99 9ms、内存 +191KB、节点 18→23）。
+
 ## 2026-12-17 深夜续（主界面改为实时演示对局背景 + 球球大作战风悬浮 UI）
 
 ### 改进

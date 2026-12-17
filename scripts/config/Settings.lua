@@ -27,9 +27,9 @@ Settings.Carry = {
     SpeedReducePerHat = 0.6,    -- 每顶 -0.6 → -12%
     MinMoveSpeed = 2.0,         -- 40% 上限
     CarrySoftLimit = 5,         -- 单趟软上限
-    StackOffsetY = 0.19,        -- 背在身侧的帽子逐顶堆叠间距（压低，不再叠成高塔）
-    HeadBaseY = -0.40,          -- 第一顶帽子中心相对玩家节点的高度（身侧偏下，和角色像素并排）
-    SideOffsetX = 0.60,         -- 背在身后一侧（-facing 方向）的水平偏移
+    StackOffsetY = 0.28,        -- 背在身侧的帽子逐顶堆叠间距（帽子按原始大小绘制，间距保证每顶露出帽檐）
+    HeadBaseY = -0.34,          -- 第一顶帽子中心相对玩家节点的高度（身侧偏下，贴近角色身体）
+    SideOffsetX = 0.78,         -- 背在身后一侧（-facing 方向）的水平偏移（原始大小帽子紧贴角色身侧）
     PickUpRadius = 1.5,         -- 范围拾取半径
     PickUpInterval = 0.1,       -- 拾取检测间隔
 }
@@ -391,6 +391,31 @@ Settings.Textures = {
     Snow = "image/game/Snow.png",
     Left = "image/game/Left.png",
     Down = "image/game/Down.png",
+    PixelFx = "image/fx/PixelFx.png",
+}
+
+-- ----------------------------------------------------------------------------
+-- 像素特效图集（assets/generators/gen_pixel_fx.py 程序化绘制，手绘像素风硬边精灵）
+-- 所有精灵以白色高光 + 灰蓝阴影 + 深色描边绘制，运行时用乘法染色上色；
+-- 帧坐标采用图片坐标（y 自顶向下），由 SpriteCache.DrawFx 换算成源矩形后按最近邻绘制。
+-- ----------------------------------------------------------------------------
+Settings.PixelFx = {
+    path = "image/fx/PixelFx.png",
+    sheetW = 128, sheetH = 256,
+    px = 2 / Settings.BasePpu,   -- 一个特效像素的世界尺寸（与角色像素同格）
+    particleBase = 0.105,        -- 粒子 size 基准（Burst 默认尺寸）
+    frames = {
+        burst0 = { x = 73, y = 109, w = 9, h = 9 }, burst1 = { x = 45, y = 109, w = 15, h = 15 },
+        burst2 = { x = 81, y = 67, w = 25, h = 25 }, burst3 = { x = 1, y = 67, w = 41, h = 41 },
+        burst4 = { x = 1, y = 1, w = 65, h = 65 }, chunk = { x = 115, y = 109, w = 7, h = 7 },
+        dot = { x = 9, y = 135, w = 6, h = 6 }, flake = { x = 83, y = 109, w = 9, h = 9 },
+        grain = { x = 29, y = 135, w = 3, h = 3 }, puff = { x = 103, y = 109, w = 11, h = 8 },
+        ring0 = { x = 1, y = 135, w = 7, h = 7 }, ring1 = { x = 61, y = 109, w = 11, h = 11 },
+        ring2 = { x = 27, y = 109, w = 17, h = 17 }, ring3 = { x = 1, y = 109, w = 25, h = 25 },
+        ring4 = { x = 43, y = 67, w = 37, h = 37 }, ring5 = { x = 67, y = 1, w = 53, h = 53 },
+        snow = { x = 16, y = 135, w = 6, h = 6 }, spark = { x = 23, y = 135, w = 5, h = 5 },
+        star = { x = 93, y = 109, w = 9, h = 9 },
+    },
 }
 
 -- 角色图集：1472x32，46 帧，每帧 32x32，横排。

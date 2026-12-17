@@ -284,6 +284,23 @@ function SpriteCache.DrawRect(path, rect, sx, sy, worldW, worldH, ppu, opts)
     nvgRestore(ctx_)
 end
 
+--- 画像素特效图集（Settings.PixelFx）里的一帧
+---@param name string 帧名（Settings.PixelFx.frames 的键）
+---@param sx number 屏幕中心 x
+---@param sy number 屏幕中心 y
+---@param pxWorld number 单个精灵像素对应的世界尺寸
+---@param ppu number 每世界单位的屏幕像素
+---@param opts? table { alpha, flipX, rot, tint = {r,g,b,a} }
+function SpriteCache.DrawFx(name, sx, sy, pxWorld, ppu, opts)
+    local fx = Settings.PixelFx
+    if fx == nil then return end
+    local fr = fx.frames[name]
+    if fr == nil then return end
+    -- Settings.PixelFx 帧坐标 y 自顶向下；DrawRect 源矩形 y 自底向上（Unity meta 约定），这里换算
+    local rect = { x = fr.x, y = fx.sheetH - fr.y - fr.h, w = fr.w, h = fr.h }
+    SpriteCache.DrawRect(fx.path, rect, sx, sy, fr.w * pxWorld, fr.h * pxWorld, ppu, opts)
+end
+
 --- 画角色图集的一帧
 ---@param charId string
 ---@param frameIndex integer 0..45

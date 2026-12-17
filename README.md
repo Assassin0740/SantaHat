@@ -72,7 +72,7 @@ taptap-maker preview validate --target-dir "D:/Unity Project/SnowHatMaker" \
 | `validate_pause.lua` | 24 项：玩法说明、音量/静音回调、存档重读持久化、暂停冻结时间/物理/输入、恢复、返回选角清零、结算记录、重开 |
 | `validate_help.lua` | 首局自动弹出玩法说明（截图） |
 | `validate_team_outline.lua` | 角色阵营像素描边：16 张描边图集就绪、路径助手、对局实绘蓝方 `_Blue`/红方 `_Red`、36x36 帧格与世界尺寸 1.6、皮肤描边、两队同框截图（9 项） |
-| `validate_charge_hats.lua` | 蓄力踏步像素帧（Set 动画 3 帧 + `AnimFps.Set≥12`）、蓄力脚侧雪屑粒子、背帽移到身侧并压低（偏移/镜像/层间距/缩放）14 项（含满蓄力姿态截图） |
+| `validate_charge_hats.lua` | 蓄力踏步像素帧（Set 动画 3 帧 + `AnimFps.Set≥12`）、蓄力脚侧雪屑粒子、背帽原始大小贴身侧并压低（偏移/镜像/层间距）14 项（含满蓄力姿态截图） |
 | `validate_snowball_fx.lua` | 30 项雪球即时出现 / 0.1 秒短按炸开 / 连点不冷却 / 0.18 秒正常投掷 / 奔跑雪尘 / 落地雪雾 / 炸开粒子与形状 / 冲击环与柔光冲击 / 粒子总量上限（含满蓄力姿态截图） |
 | `validate_pauseshot.lua` | 暂停/设置面板常驻（截图） |
 | `validate_result.lua` | 结算面板、排行榜四项统计与生涯记录 3/3（截图） |
@@ -106,7 +106,7 @@ taptap-maker preview validate --target-dir "D:/Unity Project/SnowHatMaker" \
 ## 合规与素材说明
 
 - **素材来源与许可**：
-  - 冬夜背景 `assets/image/game/BackdropWinter.png`（1920x1080 平滑矢量风插画，由早期 3840x2160 原图降采样）为工程内资源，无外部许可与署名义务；金币图标（96x96 抗锯齿矢量风）与 8 张角色/皮肤头像由 `assets/generators/gen_ui.py` 程序化生成。
+  - 冬夜背景 `assets/image/game/BackdropWinter.png`（1920x1080 平滑矢量风插画，由早期 3840x2160 原图降采样）为工程内资源，无外部许可与署名义务；金币图标（96x96 抗锯齿矢量风）与 8 张角色/皮肤头像由 `assets/generators/gen_ui.py` 程序化生成；像素特效图集 `assets/image/fx/PixelFx.png`（128x256，手绘像素雪粒/雪块/雪晶/星芒/雪雾团/飘雪 + 像素冲击环/爆炸星芒）由 `assets/generators/gen_pixel_fx.py` 绘制生成。
   - 界面按钮/卡片/边框均为 `Menu.lua`/`Hud.lua` 用 NanoVG 运行时绘制的矢量渐变与阴影（不再使用九宫格贴图；原 Kenney Pixel Adventure 像素按钮/面板贴图已删除，Kenney 素材不再随工程分发）；粗体标题字体 `assets/Fonts/Bold.ttf` 为 **Noto Sans SC Black（SIL Open Font License 1.1）**。
   - 角色/帽子/基地贴图与皮肤图集来自自有 Unity 原工程《雪帽大作战》（`D:/Unity Project/My project (2)`）及工程内派生（`gen_skin_lazi_ice.py` 手绘像素 / 调色板重映射）；音效与 BGM（`assets/audio/` 下 pop/slash/charge/cheer 与 menu/battle/over）取自自有 Unity 工程《戳你泡泡一 KickBubble》《戳你泡泡二 Split Mask》，无外部版权素材。
 - **隐私说明**：游戏不收集、不上传个人信息，无账号与定位/通讯录等权限；仅在本机沙箱存档 `snowhat_profile.json` 保存设置与战绩，可由玩家清除应用数据一并删除。

@@ -5,10 +5,17 @@
 
 ## 1. 目标
 
-单机 **3v3 人机对战**（本地玩家 + 5 个 AI），全分辨率平滑渲染（矢量世界 + 高清冬夜背景 + 清晰手绘像素角色）+ 矢量圆角界面；每次改动后用 `taptap-maker preview validate` 实测回归。
+单机 **3v3 人机对战**（本地玩家 + 5 个 AI），全分辨率平滑渲染（矢量世界 + 高清冬夜背景 + 清晰手绘像素角色/基地/帽子/像素特效）+ 矢量圆角界面；每次改动后用 `taptap-maker preview validate` 实测回归。
 
 ## 2. 现场状态（2026-12-17 更新）
 
+- **2026-12-17 深夜续 2（恢复像素雪屋 / 背帽原尺寸贴身 / 去阵营脚环 / 自绘像素特效，本地提交）**：
+  - 基地：`View.DrawBases` 恢复 `SpriteCache.Draw(BlueBase/RedBase)` 手绘像素雪屋（60x31 贴图 + 冷色投影 + 门洞炉火暖光/门前光斑），删除矢量 `DrawIgloo`。
+  - 背帽：`View.DrawHats` 去掉 0.68 缩小（`drawScale=1.0`）；`Settings.Carry` = `SideOffsetX 0.78`、`HeadBaseY -0.34`、`StackOffsetY 0.28`，原尺寸帽子紧贴角色身侧偏下向上叠放。
+  - 去掉脚下阵营色圆环（`View.DrawPlayers`）；本地玩家金色呼吸环保留并改为像素环（`DrawFxRing`）。
+  - 像素特效：`assets/generators/gen_pixel_fx.py` → `assets/image/fx/PixelFx.png`（128x256；手绘像素 `dot/chunk/flake/star/spark/puff/snow/grain` + 程序化像素环 `ring0..5`、爆炸星芒 `burst0..4`）；`Settings.PixelFx` 帧表、`SpriteCache.DrawFx(name, sx, sy, pxWorld, ppu, opts)`；`View.DrawParticles/DrawRings/DrawShocks/DrawChargeAura/DrawChargeBall/DrawSnowballs/DrawSnowfall` 与金帽/眩晕/满蓄力提示全部改用像素精灵，`View.OnEvent`/`UpdatePlayerFx` 新增 `SpawnPuffs` 像素雪雾团（`shape="puff"`）。
+  - `Menu.lua`：`HomeStartFontSize()`（紧凑或联机 22pt / 否则 30pt），`ApplyDensity` 与 `Menu.SetMode` 同步设置开始按钮字号，修复联机文案裁切。
+  - 验证：`validate_charge_hats` 14/14、`validate_snowball_fx` 30/30、`validate_team_outline` 9/9、`validate_friendly` 5/5、`validate_menu` PASS、`validate_dpr_menu` 6/6、`validate_bp` 29/29、`validate_attract` 38/38、`validate_ui_modes` 32/32、`validate_pause` 25/25、`validate_perf` PASS（avg 5.371ms、p95 7ms、p99 9ms、内存 +191KB、节点 18→23），全部 0 Layout Warning / 0 lua/resource/engine errors；截图核对像素雪屋、背帽原尺寸贴身、无蓝圈、像素特效与像素飘雪。
 - **2026-12-17 深夜续（主界面实时战斗背景 + 球球大作战风悬浮 UI）**：
   - `selectPanel_` 去掉不透明 `MenuBackground` 贴图与纯色底，改为透明 + 极淡深蓝渐变暗角（alpha 72→24）；`Standalone.Render` 每帧全屏绘制的 3v3 AI 演示局直接作为主界面 / BP 背景（`sim.attract=true`、`IsAttractActive()`）。
   - 主界面改为球球大作战式悬浮布局：左上 `homeTopBar_`（`homeAvatarBox_` 果冻头像 + 描边昵称「雪帽小将」+「当前角色 · X」）、右上 `CoinBadge(homeCoinsLabel_)` 金币胶囊（与 BP 共用 `CoinBadge` 助手）、中央半透明冰晶卡 `homeCard_`（LOGO + 蓝色模式标签 `homeModeTag_` + 30pt/72 高「开始游戏」+ 副标题 + 操作提示）、底部半透明胶囊快捷坞 `actionRow_`（玩法说明 / 商店·金币 / 设置 / 退出，按钮按文字自适应宽）。`RefreshHomeInfo()` 在 `RefreshSelection` / `SetMode` / 难度切换时刷新角色名、皮肤头像与模式标签（`Text.homeNickname/homeCharFormat/homeModeSoloFormat/homeModeOnline`）。
@@ -22,7 +29,7 @@
   - 验证：新增 `validate_bp.lua` 26/26（0 Layout Warning，含 BP 截图）；`validate_menu` 主界面截图 0 警告；`validate_dpr_menu` 5/5 紧凑 BP 截图 0 警告；`validate_mode_shot` 联机 BP 截图；`validate_attract` 37/37（改为两次 `ClickStart`）；回归 `validate_ui_modes` 31/31、`validate_pause` 24/24、`validate_team_outline` 8/8、`validate_charge_hats` 13/13、`validate_friendly` 4/4、`validate_resilience` 11/11、`validate_settings` 10/10、`validate_safearea` 9/9、`validate_help` 3/3、`validate_pauseshot` 3/3、`validate_result_shot` 4/4、`validate_dpr` 18/18，均 0 Layout Warning。
 - **2026-12-17 晚续（角色蓝/红像素描边 / 矢量平滑冰屋 / 细节打磨，本地提交）**：
   - 阵营描边：`assets/generators/gen_team_outlines.py` 为 8 张角色/皮肤图集生成 16 张描边版 `*_Blue.png`/`*_Red.png`（1656x36，每帧 36x36 = 32x32 居中 + 2px 描边留白；蓝 `#1E60FA`、红 `#F03040`）；`Settings.CharacterSheet.OutlineSuffix/OutlinedFrameSize/OutlinedWorldSize`；`SpriteCache.TeamSheetPath/Prewarm/Size/DrawCharacterFrame(opts.camp)` 按阵营选路，`View.DrawPlayers` 传 `camp`；皮肤描边同样生效；原图集不变。
-  - 矢量冰屋：`View.DrawBases` 改调 `View.DrawIgloo`（椭圆穹顶阵营色底衬 + 6 行圆角雪砖 + 雪帽 + 阵营小旗 + 阵营色糖果拱门/门洞炉火暖光/门楣积雪/雪门槛），不再绘制 12 倍放大的像素 `BlueBase/RedBase.png`（贴图保留）。
+  - 矢量冰屋（**已于「深夜续 2」恢复为像素雪屋**）：`View.DrawBases` 改调 `View.DrawIgloo`（椭圆穹顶阵营色底衬 + 6 行圆角雪砖 + 雪帽 + 阵营小旗 + 阵营色糖果拱门/门洞炉火暖光/门楣积雪/雪门槛），不再绘制 12 倍放大的像素 `BlueBase/RedBase.png`（贴图保留）。
   - 打磨：`View.DrawTrajectory` 胶囊虚线（深蓝描边 + 橙金渐变 + 白高光芯）；`View.DrawChargeBall` 手里雪球 0.72 缩放 + 呼吸 + 冰蓝→金能量环；背帽绘制加浮动/小摆；HUD 难度胶囊 15px/34 高；菜单次级文字加深。
   - 验证：新增 `validate_team_outline.lua` 9/9；`validate_friendly` 5/5、`validate_charge_hats` 14/14、`validate_snowball_fx` 30/30、`validate_pause` 25/25、`validate_menu` 0 警告、`validate_resilience` 12/12、`validate_perf` PASS（avg 5.595ms、p95 8ms、p99 10ms、内存 +317KB、节点 18→21）。
 - **2026-12-17 晚（蓄力踏步帧 / 身侧背帽 / 高对比瞄准线 / 球球风糖果 UI，本地提交）**：

@@ -128,6 +128,92 @@ local function SoftEllipse(ctx, sx, sy, rx, ry, r, g, b, a)
     nvgRestore(ctx)
 end
 
+-- ----------------------------------------------------------------------------
+-- 像素特效精灵（手绘图集 assets/image/fx/PixelFx.png，最近邻放大保持硬边像素颗粒）
+-- ----------------------------------------------------------------------------
+
+--- 按屏幕直径选最合适的像素环 / 爆炸星芒帧（帧越大，单个精灵像素占屏幕尺寸越稳定）
+local FX_RING_STAGES = {
+    { maxD = 64, name = "ring0" },      -- 7px
+    { maxD = 104, name = "ring1" },     -- 11px
+    { maxD = 156, name = "ring2" },     -- 17px
+    { maxD = 236, name = "ring3" },     -- 25px
+    { maxD = 344, name = "ring4" },     -- 37px
+    { maxD = math.huge, name = "ring5" }, -- 53px
+}
+local FX_BURST_STAGES = {
+    { maxD = 44, name = "burst0" },     -- 9px
+    { maxD = 76, name = "burst1" },     -- 15px
+    { maxD = 128, name = "burst2" },    -- 25px
+    { maxD = 208, name = "burst3" },    -- 41px
+    { maxD = math.huge, name = "burst4" }, -- 65px
+}
+
+---@param stages table
+---@param screenD number
+---@return string
+local function PickFxFrame(stages, screenD)
+    for i = 1, #stages do
+        if screenD < stages[i].maxD then return stages[i].name end
+    end
+    return stages[#stages].name
+end
+
+--- 以「屏幕像素宽度」画一个像素特效精灵（内部换算世界尺寸交给 SpriteCache.DrawFx）
+---@param name string
+---@param sx number 屏幕中心 x
+---@param sy number 屏幕中心 y
+---@param screenSize number 目标屏幕宽度（像素，高度按精灵宽高比）
+---@param opts? table { tint = {r,g,b,a}, rot, flipX }
+local function DrawFxScreen(name, sx, sy, screenSize, opts)
+    local fr = Settings.PixelFx.frames[name]
+    if fr == nil or screenSize <= 0 then return end
+    SpriteCache.DrawFx(name, sx, sy, (screenSize / View.ppu) / fr.w, View.ppu, opts)
+end
+
+--- 像素冲击环 / 蓄力环：按屏幕直径自动选帧，纯白像素环乘法染色
+---@param sx number
+---@param sy number
+---@param screenD number 目标屏幕直径
+---@param color table {r,g,b} 0-255
+---@param alpha number 0-255
+local function DrawFxRing(sx, sy, screenD, color, alpha)
+    if alpha <= 0 or screenD <= 0 then return end
+    local name = PickFxFrame(FX_RING_STAGES, screenD)
+    DrawFxScreen(name, sx, sy, screenD, {
+        tint = { color[1], color[2], color[3], alpha },
+    })
+end
+
+--- 像素爆炸星芒：按屏幕直径自动选帧，白芯 + 尖刺乘法染色
+---@param sx number
+---@param sy number
+---@param screenD number 目标屏幕直径
+---@param color table {r,g,b} 0-255
+---@param alpha number 0-255
+local function DrawFxBurst(sx, sy, screenD, color, alpha)
+    if alpha <= 0 or screenD <= 0 then return end
+    local name = PickFxFrame(FX_BURST_STAGES, screenD)
+    DrawFxScreen(name, sx, sy, screenD, {
+        tint = { color[1], color[2], color[3], alpha },
+    })
+end
+
+--- 像素四角星芒（雪晶亮点 / 金帽闪光 / 眩晕星 / 满蓄力提示）
+---@param sx number
+---@param sy number
+---@param screenSize number 屏幕宽度（像素）
+---@param color table {r,g,b} 0-255
+---@param alpha number 0-255
+---@param rot? number 旋转（弧度；默认按 90° 对齐保持像素格）
+local function DrawFxStar(sx, sy, screenSize, color, alpha, rot)
+    if alpha <= 0 or screenSize <= 0 then return end
+    DrawFxScreen("star", sx, sy, screenSize, {
+        tint = { color[1], color[2], color[3], alpha },
+        rot = rot,
+    })
+end
+
 --- 记录一个向外扩散的冲击环（世界坐标）
 ---@param x number
 ---@param y number
@@ -270,6 +356,40 @@ end
 -- 表现事件
 -- ----------------------------------------------------------------------------
 
+--- 一簇像素雪雾团（落地/炸开/命中时的大颗粒像素雪云）
+---@param wx number
+---@param wy number
+---@param count integer
+---@param opts? table { speed, up, size, life, color, drag, kind }
+local function SpawnPuffs(wx, wy, count, opts)
+    opts = opts or {}
+    local speed = opts.speed or 1.6
+    local up = opts.up or 0.6
+    local size = opts.size or 0.13
+    local life = opts.life or 0.42
+    local color = opts.color or { 240, 248, 255 }
+    local drag = opts.drag or 1.8
+    local list = View.particles
+    local cap = View.MAX_PARTICLES
+    for i = 1, count do
+        if #list >= cap then break end
+        local a = (i - 1) / count * math.pi * 2 + Util.Random(-0.4, 0.4)
+        local s = speed * (0.45 + 0.55 * Util.Random())
+        list[#list + 1] = {
+            x = wx + math.cos(a) * 0.06, y = wy + math.sin(a) * 0.04,
+            vx = math.cos(a) * s,
+            vy = math.abs(math.sin(a)) * s * 0.5 + up * Util.Random(0.5, 1.0),
+            size = size * Util.Random(0.8, 1.2),
+            color = color,
+            t = 0, life = life * Util.Random(0.75, 1.15),
+            shape = "puff",
+            rot = Util.Random(0, math.pi * 2), vr = 0,
+            g = 0.25, drag = drag, floor = false, glow = false,
+            kind = opts.kind,
+        }
+    end
+end
+
 ---@param ev table
 function View.OnEvent(ev)
     local name = ev.event
@@ -282,9 +402,13 @@ function View.OnEvent(ev)
         local ccol = {
             math.floor(camp[1] * 255), math.floor(camp[2] * 255), math.floor(camp[3] * 255),
         }
-        -- 命中冲击：中心白闪 + 阵营色光晕 + 双环（外环带阵营色）
+        -- 命中冲击：像素星芒爆闪 + 双像素环（外环带阵营色）+ 像素雪雾团
         View.AddShock(ev.x, ev.y + 0.4, 1.7 + power * 0.9, { 255, 255, 255 }, 0.24, 200)
         View.AddShock(ev.x, ev.y + 0.4, 2.5 + power * 1.0, ccol, 0.38, 110)
+        SpawnPuffs(ev.x, ev.y + 0.4, 3, {
+            speed = 2.0, up = 0.9, size = 0.13, life = 0.44, kind = "hit",
+            color = { 238, 246, 255 },
+        })
         -- 雪花爆散：蓄力越满炸得越开（雪块 + 六角雪晶 + 圆点混合）
         View.Burst(ev.x, ev.y + 0.4, math.floor(16 + power * 20), {
             speed = 4.6 + power * 4.6,
@@ -313,6 +437,7 @@ function View.OnEvent(ev)
             View.shakeTime = math.max(View.shakeTime, 0.08)
             View.AddShock(ev.x, ev.y, 0.9, { 214, 238, 255 }, 0.2, 110)
             View.AddRing(ev.x, ev.y, { 226, 244, 255 }, 0.10, 0.85, 0.28, 150, 2.5)
+            SpawnPuffs(ev.x, ev.y, 2, { speed = 1.3, up = 0.5, size = 0.105, life = 0.36, kind = "hit" })
             View.Burst(ev.x, ev.y, 11, {
                 speed = 2.6, up = 1.5, size = 0.085, life = 0.48,
                 floor = true, shapes = { "chunk", "flake", "dot" },
@@ -339,6 +464,9 @@ function View.OnEvent(ev)
         end
     elseif name == "Boing" then
         View.AddShock(ev.x, ev.y + 0.5, 1.6, { 255, 200, 90 }, 0.28, 150)
+        SpawnPuffs(ev.x, ev.y + 0.5, 2, {
+            speed = 1.4, up = 0.8, size = 0.11, life = 0.36, color = { 255, 236, 190 }, kind = "boing",
+        })
         View.Burst(ev.x, ev.y + 0.4, 10, {
             speed = 2.8, up = 3.8, size = 0.085, life = 0.48,
             shapes = { "flake", "dot" },
@@ -422,6 +550,10 @@ function View.OnEvent(ev)
             View.AddRing(ev.x, ev.y, { 255, 255, 255 }, 0.16, 1.15 + 0.55 * ratio, 0.30, 235, 5.5)
             View.AddRing(ev.x, ev.y, { 170, 220, 255 }, 0.24, 1.85 + 0.7 * ratio, 0.44, 155, 3)
             View.AddRing(ev.x, ev.y, { 255, 232, 160 }, 0.10, 0.8 + 0.3 * ratio, 0.24, 190, 2)
+            -- 大颗粒像素雪雾团：炸开中心先喷几团蓬松雪云
+            SpawnPuffs(ev.x, ev.y, 4, {
+                speed = 1.7 + 0.6 * ratio, up = 0.7, size = 0.135, life = 0.42, kind = "burst",
+            })
             View.Burst(ev.x, ev.y, math.floor(18 + 10 * ratio), {
                 speed = 3.6 + 2.4 * ratio, up = 1.9 + 1.1 * ratio,
                 size = 0.105, life = 0.64, drag = 0.6, floor = true,
@@ -678,14 +810,14 @@ function View.DrawVignette()
     nvgRestore(ctx)
 end
 
---- 氛围飘雪：远景小雪粒 + 近景柔光圆点，带轻微视差与横向摇摆
+--- 氛围飘雪：像素雪片（近景大颗粒 / 中景小颗粒 / 远景 3x3 细雪），带轻微视差与横向摇摆
 function View.DrawSnowfall()
     local ctx = View.ctx
     local w, h = View.screenW, View.screenH
     if ctx == nil or w == nil or View.flakes == nil then return end
     local span = w + 120
     local camShift = View.cameraX * View.ppu
-    for _, f in ipairs(View.flakes) do
+    for i, f in ipairs(View.flakes) do
         local x = (f.u * span + math.sin(View.time * f.freq + f.phase) * f.sway * w
             - camShift * 0.14 * f.depth) % span
         if x < 0 then x = x + span end
@@ -695,31 +827,24 @@ function View.DrawSnowfall()
         local tw = 0.80 + 0.20 * math.sin(View.time * f.freq * 1.7 + f.phase)
         local a = math.floor(f.alpha * tw)
         if f.depth >= 0.99 then
-            -- 近景大雪片：柔光边缘 + 亮芯
-            Glow(ctx, x, y, f.size * 2.8, 214, 232, 255, math.floor(a * 0.32))
-            nvgBeginPath(ctx)
-            nvgCircle(ctx, x, y, f.size * 0.5)
-            nvgFillColor(ctx, nvgRGBA(252, 254, 255, a))
-            nvgFill(ctx)
+            -- 近景：极淡冷白光晕打底 + 硬边像素雪片（每 4 片混一朵六角雪晶，均无黑描边）
+            Glow(ctx, x, y, f.size * 2.6, 214, 232, 255, math.floor(a * 0.22))
+            if i % 4 == 0 then
+                DrawFxScreen("flake", x, y, f.size * 4.2, { tint = { 246, 251, 255, a } })
+            else
+                DrawFxScreen("snow", x, y, f.size * 2.6, { tint = { 252, 254, 255, a } })
+            end
         elseif f.depth >= 0.7 then
-            Glow(ctx, x, y, f.size * 2.0, 214, 232, 255, math.floor(a * 0.20))
-            nvgBeginPath(ctx)
-            nvgCircle(ctx, x, y, f.size * 0.5)
-            nvgFillColor(ctx, nvgRGBA(240, 247, 255, a))
-            nvgFill(ctx)
+            DrawFxScreen("spark", x, y, f.size * 2.0, { tint = { 240, 247, 255, a } })
         else
-            -- 远景小雪粒：圆点，不再用方块
-            nvgBeginPath(ctx)
-            nvgCircle(ctx, x, y, f.size * 0.5)
-            nvgFillColor(ctx, nvgRGBA(226, 238, 254, math.floor(a * 0.85)))
-            nvgFill(ctx)
+            -- 远景小雪粒：3x3 像素十字细雪
+            DrawFxScreen("grain", x, y, f.size * 1.8, { tint = { 226, 238, 254, math.floor(a * 0.85) } })
         end
     end
 end
 
---- 柔光冲击：扩散的径向渐变（可叠在命中/炸开处当 bloom）
+--- 像素爆炸闪光：扩散的像素星芒 + 迅速收缩的像素四角星白芯
 function View.DrawShocks()
-    local ctx = View.ctx
     for _, s in ipairs(View.shocks) do
         local k = s.t / s.life
         local ease = 1 - (1 - k) * (1 - k)
@@ -728,30 +853,25 @@ function View.DrawShocks()
         local alpha = math.floor(s.alpha * (1 - k) * (1 - k))
         if alpha > 0 and r > 0 then
             local c = s.color
-            Glow(ctx, cx, cy, r, c[1], c[2], c[3], alpha)
-            -- 中心白芯：快速收缩的一团亮光
+            DrawFxBurst(cx, cy, r * 2, c, math.min(255, math.floor(alpha * 1.15)))
+            -- 中心白芯：快速收缩的一团四角星亮光
             local core = r * 0.42 * (1 - k)
             if core > 1 then
-                Glow(ctx, cx, cy, core, 255, 255, 255, math.floor(alpha * 0.85))
+                DrawFxStar(cx, cy, core * 2.4, { 255, 255, 255 }, math.floor(alpha * 0.9))
             end
         end
     end
 end
 
---- 冲击环（世界坐标 → 屏幕）
+--- 像素冲击环（世界坐标 → 屏幕）：按屏幕直径自动选帧的硬边像素圆环
 function View.DrawRings()
-    local ctx = View.ctx
     for _, ring in ipairs(View.rings) do
         local k = ring.t / ring.life
         local ease = 1 - (1 - k) * (1 - k)
         local rr = (ring.r0 + (ring.r1 - ring.r0) * ease) * View.ppu
         local alpha = math.floor(ring.alpha * (1 - k) * (1 - k))
-        if alpha > 0 then
-            nvgBeginPath(ctx)
-            nvgCircle(ctx, View.ToScreenX(ring.x), View.ToScreenY(ring.y), rr)
-            nvgStrokeWidth(ctx, math.max(1.4, (ring.w or 4.5) * (1 - k * 0.65)))
-            nvgStrokeColor(ctx, nvgRGBA(ring.color[1], ring.color[2], ring.color[3], alpha))
-            nvgStroke(ctx)
+        if alpha > 0 and rr > 0 then
+            DrawFxRing(View.ToScreenX(ring.x), View.ToScreenY(ring.y), rr * 2, ring.color, alpha)
         end
     end
 end
@@ -981,214 +1101,6 @@ function View.DrawJumpPads()
 end
 
 ---@param ents table
---- 矢量平滑冰屋（取代 60x31 像素基地贴图 12 倍最近邻放大，避免靠近基地时满屏粗像素块）：
---- 椭圆拱顶轮廓内逐行排布圆角雪砖（上白下彩渐变 + 柔色描边，无黑边；砖缝间露出阵营色底衬形成层次），
---- 顶部小雪帽 + 阵营小旗，正面阵营色糖果拱门 + 门洞炉火暖光 + 门楣积雪 + 雪门槛。
----@param ctx NVGContextWrapper
----@param sx number 基地中心屏幕 x
----@param sy number 基地中心屏幕 y
----@param ppu number
----@param camp integer
----@param dir integer 门朝向（蓝方 +1 朝右，红方 -1 朝左）
-local function DrawIgloo(ctx, sx, sy, ppu, camp, dir)
-    local W = (240 / Settings.BasePpu) * ppu
-    local H = (124 / Settings.BasePpu) * ppu
-    local cx = sx
-    local bottomY = sy + H * 0.5 - 0.02 * ppu
-    local blue = (camp == Settings.Camp.Blue)
-    local a = W * 0.485
-    local Hd = H * 0.90
-
-    -- 配色：雪砖（上白下彩蓝/彩粉）、砖边、穹顶底衬（砖缝阴影色）、阵营强调色
-    local brickBot = blue and { 200, 224, 252 } or { 252, 208, 218 }
-    local brickEdge = blue and { 92, 146, 226 } or { 224, 116, 138 }
-    local backTop = blue and { 136, 180, 238 } or { 236, 150, 168 }
-    local backBot = blue and { 78, 124, 206 } or { 188, 92, 118 }
-    local accent = blue and { 44, 128, 250 } or { 252, 76, 104 }
-    local accentDark = blue and { 18, 74, 190 } or { 176, 28, 64 }
-    local accentLight = blue and { 150, 220, 255 } or { 255, 170, 180 }
-
-    -- 穹顶底衬：椭圆拱顶 + 平底，砖缝之间露出深一档的阵营阴影色
-    local CW = rawget(_G, "NVG_CW") or 1
-    nvgBeginPath(ctx)
-    nvgMoveTo(ctx, cx - a, bottomY)
-    nvgEllipseArc(ctx, cx, bottomY, a, Hd, 0, math.pi, math.pi * 2, CW)
-    nvgLineTo(ctx, cx + a, bottomY)
-    nvgClosePath(ctx)
-    nvgFillPaint(ctx, nvgLinearGradient(ctx, 0, bottomY - Hd, 0, bottomY,
-        nvgRGBA(backTop[1], backTop[2], backTop[3], 255),
-        nvgRGBA(backBot[1], backBot[2], backBot[3], 255)))
-    nvgFill(ctx)
-
-    -- 逐行圆角雪砖：行宽按椭圆轮廓在行顶处收窄（阶梯穹顶），行高自下而上渐变分层
-    local rowF = { 0.00, 0.160, 0.325, 0.490, 0.650, 0.805, 0.945 }
-    local gap = 0.036 * ppu
-    local brickTarget = 0.92 * ppu
-    local function RowHalfWidth(f)
-        local s = 1 - f * f
-        if s < 0.02 then s = 0.02 end
-        return a * math.sqrt(s)
-    end
-    for r = 1, #rowF - 1 do
-        local f0, f1 = rowF[r], rowF[r + 1]
-        local yTop = bottomY - f1 * Hd
-        local yBot = bottomY - f0 * Hd
-        local rh = yBot - yTop
-        local hw = RowHalfWidth(f1)
-        local nb = math.floor((hw * 2) / brickTarget + 0.5)
-        if nb < 1 then nb = 1 end
-        local step = (hw * 2) / nb
-        local bw = step - gap
-        local bh = rh - gap * 0.72
-        local by = yTop + gap * 0.36
-        local br = math.min(bh * 0.32, 0.15 * ppu)
-        -- 越靠下越偏蓝/粉，越靠上越白，让穹顶有由亮到暗的体积感
-        local shade = 0.30 + 0.70 * f1
-        local botR = math.floor(brickBot[1] + (246 - brickBot[1]) * shade * 0.75)
-        local botG = math.floor(brickBot[2] + (250 - brickBot[2]) * shade * 0.75)
-        local botB = math.floor(brickBot[3] + (255 - brickBot[3]) * shade * 0.75)
-        for i = 0, nb - 1 do
-            local bx = cx - hw + i * step + gap * 0.5
-            -- 雪砖主体：上白下彩渐变
-            nvgBeginPath(ctx)
-            nvgRoundedRect(ctx, bx, by, bw, bh, br)
-            nvgFillPaint(ctx, nvgLinearGradient(ctx, 0, by, 0, by + bh,
-                nvgRGBA(255, 255, 255, 255),
-                nvgRGBA(botR, botG, botB, 255)))
-            nvgFill(ctx)
-            nvgStrokeWidth(ctx, 0.018 * ppu)
-            nvgStrokeColor(ctx, nvgRGBA(brickEdge[1], brickEdge[2], brickEdge[3], 205))
-            nvgStroke(ctx)
-            -- 顶部高光
-            nvgBeginPath(ctx)
-            nvgRoundedRect(ctx, bx + bw * 0.10, by + bh * 0.10, bw * 0.80, bh * 0.30, bh * 0.15)
-            nvgFillPaint(ctx, nvgLinearGradient(ctx, 0, by + bh * 0.10, 0, by + bh * 0.40,
-                nvgRGBA(255, 255, 255, 215), nvgRGBA(255, 255, 255, 0)))
-            nvgFill(ctx)
-        end
-    end
-
-    -- 顶部蓬松雪帽：贴穹顶最高处铺一排小雪团
-    local domeTop = bottomY - Hd
-    SoftEllipse(ctx, cx, domeTop + 0.055 * H, W * 0.24, 0.055 * H, 20, 52, 112, 62)
-    local bumps = {
-        { -0.150, 0.058, 0.050 }, { -0.080, 0.026, 0.058 }, { 0.000, 0.014, 0.062 },
-        { 0.085, 0.028, 0.058 }, { 0.160, 0.062, 0.048 },
-    }
-    for _, b in ipairs(bumps) do
-        local bx, by, br = cx + b[1] * W, domeTop + b[2] * W - 0.015 * ppu, b[3] * W
-        nvgBeginPath(ctx)
-        nvgCircle(ctx, bx, by, br)
-        nvgFillPaint(ctx, nvgLinearGradient(ctx, 0, by - br, 0, by + br,
-            nvgRGBA(255, 255, 255, 255),
-            nvgRGBA(blue and 222 or 250, blue and 238 or 224, blue and 255 or 230, 255)))
-        nvgFill(ctx)
-    end
-
-    -- 顶部阵营小旗（随风轻摆，朝场地中央）
-    local poleX = cx
-    local poleBase = domeTop - 0.02 * W
-    local poleTop = poleBase - 0.62 * ppu
-    nvgBeginPath(ctx)
-    nvgMoveTo(ctx, poleX, poleBase + 0.035 * H)
-    nvgLineTo(ctx, poleX, poleTop)
-    nvgStrokeWidth(ctx, 0.032 * ppu)
-    nvgStrokeColor(ctx, nvgRGBA(48, 68, 118, 255))
-    nvgStroke(ctx)
-    local wave = math.sin(View.time * 3.4 + camp * 1.9) * 0.05 * ppu
-    local fl = 0.78 * ppu
-    local fh = 0.44 * ppu
-    nvgBeginPath(ctx)
-    nvgMoveTo(ctx, poleX, poleTop)
-    nvgLineTo(ctx, poleX + dir * fl, poleTop + fh * 0.42 + wave)
-    nvgLineTo(ctx, poleX, poleTop + fh * 0.88)
-    nvgClosePath(ctx)
-    nvgFillPaint(ctx, nvgLinearGradient(ctx, poleX, poleTop, poleX + dir * fl, poleTop + fh,
-        nvgRGBA(accentLight[1], accentLight[2], accentLight[3], 255),
-        nvgRGBA(accent[1], accent[2], accent[3], 255)))
-    nvgFill(ctx)
-    nvgStrokeWidth(ctx, 0.024 * ppu)
-    nvgStrokeColor(ctx, nvgRGBA(accentDark[1], accentDark[2], accentDark[3], 220))
-    nvgStroke(ctx)
-    nvgBeginPath(ctx)
-    nvgCircle(ctx, poleX + dir * fl * 0.32, poleTop + fh * 0.44 + wave * 0.4, fh * 0.15)
-    nvgFillColor(ctx, nvgRGBA(255, 255, 255, 240))
-    nvgFill(ctx)
-    nvgBeginPath(ctx)
-    nvgCircle(ctx, poleX, poleTop, 0.062 * ppu)
-    nvgFillColor(ctx, nvgRGBA(255, 220, 96, 255))
-    nvgFill(ctx)
-
-    -- 拱形门洞：阵营色糖果拱框 + 深蓝内壁 + 底部炉火暖光 + 门楣积雪 + 雪门槛
-    local doorW = W * 0.195
-    local doorH = H * 0.50
-    local doorBottom = bottomY
-    local doorTop = doorBottom - doorH
-    local doorCX = cx + dir * 0.36 * ppu
-    local doorLeft = doorCX - doorW * 0.5
-    local rTop = doorW * 0.5
-    local fpad = 0.072 * ppu
-    local flick = 0.80 + 0.20 * math.sin(View.time * 6.4 + camp * 1.7)
-
-    nvgBeginPath(ctx)
-    nvgRoundedRectVarying(ctx, doorLeft - fpad, doorTop - fpad, doorW + fpad * 2, doorH + fpad,
-        rTop + fpad, rTop + fpad, 0.05 * ppu, 0.05 * ppu)
-    nvgFillPaint(ctx, nvgLinearGradient(ctx, 0, doorTop - fpad, 0, doorBottom,
-        nvgRGBA(accentLight[1], accentLight[2], accentLight[3], 255),
-        nvgRGBA(accent[1], accent[2], accent[3], 255)))
-    nvgFill(ctx)
-    nvgStrokeWidth(ctx, 0.020 * ppu)
-    nvgStrokeColor(ctx, nvgRGBA(accentDark[1], accentDark[2], accentDark[3], 230))
-    nvgStroke(ctx)
-
-    nvgBeginPath(ctx)
-    nvgRoundedRectVarying(ctx, doorLeft, doorTop, doorW, doorH, rTop, rTop, 0.03 * ppu, 0.03 * ppu)
-    nvgFillPaint(ctx, nvgLinearGradient(ctx, 0, doorTop, 0, doorBottom,
-        nvgRGBA(12, 22, 56, 255), nvgRGBA(42, 30, 66, 255)))
-    nvgFill(ctx)
-    -- 门洞内壁暖光（拱形内叠一层下暖上透渐变 + 炉芯亮点，像屋里有炉火）
-    local iw = doorW - 0.24 * ppu
-    local ih = doorH * 0.58
-    local ix = doorCX - iw * 0.5
-    local iy = doorBottom - ih
-    nvgBeginPath(ctx)
-    nvgRoundedRectVarying(ctx, ix, iy, iw, ih, iw * 0.5, iw * 0.5, 0.02 * ppu, 0.02 * ppu)
-    nvgFillPaint(ctx, nvgLinearGradient(ctx, 0, iy, 0, doorBottom,
-        nvgRGBA(255, 132, 48, 0), nvgRGBA(255, 208, 116, math.floor(205 + 35 * flick))))
-    nvgFill(ctx)
-    nvgBeginPath(ctx)
-    nvgCircle(ctx, doorCX, doorBottom - ih * 0.30, 0.115 * ppu * (0.9 + 0.15 * flick))
-    nvgFillColor(ctx, nvgRGBA(255, 244, 196, 230))
-    nvgFill(ctx)
-    nvgBeginPath(ctx)
-    nvgRoundedRectVarying(ctx, doorLeft, doorTop, doorW, doorH, rTop, rTop, 0.03 * ppu, 0.03 * ppu)
-    nvgStrokeWidth(ctx, 0.024 * ppu)
-    nvgStrokeColor(ctx, nvgRGBA(24, 38, 84, 235))
-    nvgStroke(ctx)
-
-    -- 门楣积雪（小圆角雪条压在拱框顶）
-    nvgBeginPath(ctx)
-    nvgRoundedRect(ctx, doorLeft - fpad - 0.015 * ppu, doorTop - fpad - 0.055 * ppu,
-        doorW + fpad * 2 + 0.03 * ppu, 0.135 * ppu, 0.0675 * ppu)
-    nvgFillColor(ctx, nvgRGBA(255, 255, 255, 252))
-    nvgFill(ctx)
-    nvgStrokeWidth(ctx, 0.018 * ppu)
-    nvgStrokeColor(ctx, nvgRGBA(brickEdge[1], brickEdge[2], brickEdge[3], 190))
-    nvgStroke(ctx)
-
-    -- 门口雪门槛
-    nvgBeginPath(ctx)
-    nvgRoundedRect(ctx, doorLeft - 0.10 * ppu, doorBottom - 0.085 * ppu,
-        doorW + 0.20 * ppu, 0.14 * ppu, 0.07 * ppu)
-    nvgFillPaint(ctx, nvgLinearGradient(ctx, 0, doorBottom - 0.085 * ppu, 0, doorBottom + 0.055 * ppu,
-        nvgRGBA(255, 255, 255, 255), nvgRGBA(brickBot[1], brickBot[2], brickBot[3], 255)))
-    nvgFill(ctx)
-    nvgStrokeWidth(ctx, 0.018 * ppu)
-    nvgStrokeColor(ctx, nvgRGBA(brickEdge[1], brickEdge[2], brickEdge[3], 200))
-    nvgStroke(ctx)
-end
-
----@param ents table
 function View.DrawBases(ents)
     local ctx = View.ctx
     for _, b in ipairs(World.bases) do
@@ -1200,11 +1112,14 @@ function View.DrawBases(ents)
         SoftEllipse(ctx, sx, View.ToScreenY(World.GroundTop() + 0.02),
             3.0 * View.ppu, 0.22 * View.ppu, 12, 30, 64, 95)
 
-        -- 矢量平滑冰屋（不再用 60x31 像素贴图放大，整体画面保持平滑高清）
-        DrawIgloo(ctx, sx, sy, View.ppu, b.camp, dir)
+        -- 手绘像素雪屋基地（BlueBase/RedBase 60x31 像素画，最近邻放大保持黑描边像素块）
+        local path = b.camp == Settings.Camp.Blue
+            and Settings.Textures.BlueBase or Settings.Textures.RedBase
+        SpriteCache.Draw(path, sx, sy, View.ppu)
 
         -- 冰屋门洞暖光：像屋里生了火，轻微呼吸闪烁（蓝方门朝右，红方门朝左）
-        -- 门洞中心在基地中心偏内 0.36、偏下 0.84 世界单位
+        -- 60x31 基地贴图的世界尺寸为 240/45 x 124/45，门洞中心在贴图中心偏内 4 源像素、
+        -- 偏下 9.5 源像素：世界偏移 x = ±4*4/45 ≈ ±0.36，y = -9.5*4/45 ≈ -0.84。
         local doorX = View.ToScreenX(b.data.x + dir * 0.36)
         local doorY = View.ToScreenY(b.data.y - 0.84)
         local flick = 0.82 + 0.18 * math.sin(View.time * 5.3 + b.camp * 1.7)
@@ -1227,8 +1142,8 @@ function View.DrawHats(ents)
         local camp = GetNum(n, Settings.VARS.HatCamp, Settings.Camp.Middle)
         local golden = GetBool(n, Settings.VARS.Golden, false)
         local carried = GetBool(n, Settings.VARS.Carried, false)
-        -- 背在身侧的帽子缩小一点，和角色像素并排时不抢角色轮廓
-        local drawScale = carried and 0.68 or 1.0
+        -- 背帽保持原始大小（不再缩小），紧贴角色身侧堆叠
+        local drawScale = 1.0
         -- 背帽随角色移动轻微上下浮动 + 左右小摆，贴合角色踏步节奏（纯绘制偏移，不改物理位置）
         local drawY, drawRot = sy, nil
         if carried then
@@ -1242,16 +1157,17 @@ function View.DrawHats(ents)
                 12, 30, 64, 78)
         end
 
-        -- 加时金帽：金色光晕 + 环绕的小星点，一眼就能认出来
+        -- 加时金帽：金色光晕 + 环绕的像素四角星（一眼就能认出来）
         if golden then
             local pulse = 0.75 + 0.25 * math.sin(View.time * 6.0)
-            Glow(ctx, sx, sy, 1.15 * drawScale * View.ppu, 255, 206, 70, math.floor(110 * pulse))
+            Glow(ctx, sx, sy, 1.15 * drawScale * View.ppu, 255, 206, 70, math.floor(95 * pulse))
             for i = 1, 5 do
                 local a = View.time * 2.4 + i * (math.pi * 2 / 5)
                 local rr = (0.62 + 0.08 * math.sin(View.time * 5 + i)) * drawScale * View.ppu
                 local px, py = sx + math.cos(a) * rr, sy + math.sin(a) * rr
                 local tw = 0.5 + 0.5 * math.sin(View.time * 9 + i * 1.9)
-                Glow(ctx, px, py, 10 + tw * 8, 255, 242, 180, math.floor(90 + 140 * tw))
+                local rot = math.floor(View.time * 2.2 + i) * (math.pi * 0.5)
+                DrawFxStar(px, py, 14 + tw * 12, { 255, 240, 170 }, math.floor(110 + 145 * tw), rot)
             end
         end
 
@@ -1333,6 +1249,10 @@ local function UpdatePlayerFx(playerId, pos, grounded, stunned, dt, charging)
     -- 落地：从空中落到地面的一瞬间扬起一团雪雾 + 小环
     if grounded and not prevGrounded and vy < -1.5 then
         local strength = Util.Clamp01(-vy / 9.0)
+        SpawnPuffs(pos.x, footY + 0.04, 2, {
+            speed = 1.2 + 0.6 * strength, up = 0.4, size = 0.105, life = 0.36,
+            color = { 224, 240, 255 }, kind = "land",
+        })
         View.Burst(pos.x, footY + 0.04, math.floor(6 + 9 * strength), {
             speed = 1.7 + 1.9 * strength, up = 0.6 + 1.0 * strength,
             size = 0.07, life = 0.42, gravity = 0.6, drag = 1.8,
@@ -1380,7 +1300,7 @@ local function UpdatePlayerFx(playerId, pos, grounded, stunned, dt, charging)
     end
 end
 
---- 蓄力光环（画在角色贴图之前）：脚底蓄力环随进度扩张，满蓄力转金色
+--- 蓄力光环（画在角色贴图之前）：脚底像素环随进度扩张，满蓄力转金色
 ---@param ctx NVGContextWrapper
 ---@param sx number
 ---@param footY number
@@ -1390,21 +1310,12 @@ local function DrawChargeAura(ctx, sx, footY, ratio)
     local ppu = View.ppu
     local pulse = 0.5 + 0.5 * math.sin(t * (7.0 + 5.0 * ratio))
     local full = ratio >= 0.999
-    local cr, cg, cb = 176, 220, 255
-    if full then cr, cg, cb = 255, 224, 122 end
+    local col = full and { 255, 224, 122 } or { 176, 220, 255 }
 
     local ringR = (0.50 + 0.34 * ratio + 0.035 * pulse) * ppu
-    nvgBeginPath(ctx)
-    nvgCircle(ctx, sx, footY, ringR)
-    nvgStrokeWidth(ctx, full and 3.0 or 2.2)
-    nvgStrokeColor(ctx, nvgRGBA(cr, cg, cb, math.floor(70 + 120 * ratio + 35 * pulse)))
-    nvgStroke(ctx)
+    DrawFxRing(sx, footY, ringR * 2, col, math.floor(70 + 120 * ratio + 35 * pulse))
     if full then
-        nvgBeginPath(ctx)
-        nvgCircle(ctx, sx, footY, ringR * 1.18)
-        nvgStrokeWidth(ctx, 1.4)
-        nvgStrokeColor(ctx, nvgRGBA(255, 232, 160, math.floor(90 + 90 * pulse)))
-        nvgStroke(ctx)
+        DrawFxRing(sx, footY, ringR * 2.36, { 255, 232, 160 }, math.floor(90 + 90 * pulse))
     end
 end
 
@@ -1439,24 +1350,15 @@ local function DrawChargeBall(ctx, ox, oy, ratio)
         rot = -t * math.rad(Settings.Snowball.RotateSpeed) * (0.55 + 0.55 * ratio),
     })
 
-    -- 能量环：沿球体边缘的呼吸描边（冰蓝 → 满蓄力转亮金），让蓄力进度与球体轮廓更清楚
+    -- 能量环：像素圆环（冰蓝 → 满蓄力转亮金），让蓄力进度与球体轮廓更清楚
     local ballR = world * 0.5 * ppu
-    local rr, rg, rb = 150, 214, 255
-    if full then rr, rg, rb = 255, 226, 120 end
-    nvgBeginPath(ctx)
-    nvgCircle(ctx, ox, oy + bob, ballR * (1.06 + 0.03 * pulse))
-    nvgStrokeWidth(ctx, full and 3.0 or 1.8)
-    nvgStrokeColor(ctx, nvgRGBA(rr, rg, rb, math.floor(120 + 110 * ratio)))
-    nvgStroke(ctx)
+    local ringCol = full and { 255, 226, 120 } or { 150, 214, 255 }
+    DrawFxRing(ox, oy + bob, ballR * 2 * (1.24 + 0.06 * pulse), ringCol, math.floor(120 + 110 * ratio))
     if full then
-        nvgBeginPath(ctx)
-        nvgCircle(ctx, ox, oy + bob, ballR * (1.16 + 0.05 * pulse))
-        nvgStrokeWidth(ctx, 1.6)
-        nvgStrokeColor(ctx, nvgRGBA(255, 248, 220, math.floor(90 + 100 * pulse)))
-        nvgStroke(ctx)
+        DrawFxRing(ox, oy + bob, ballR * 2 * (1.52 + 0.10 * pulse), { 255, 248, 220 }, math.floor(90 + 100 * pulse))
     end
 
-    -- 环绕雪晶：4 颗沿椭圆轨道绕球旋转，蓄力越满转得越快、越亮
+    -- 环绕雪晶：4 颗像素星芒/亮点沿椭圆轨道绕球旋转，蓄力越满转得越快、越亮
     local orbBase = (0.24 + 0.30 * ratio) * ppu
     for i = 1, 4 do
         local dir = (i % 2 == 0) and 1 or -1
@@ -1465,31 +1367,22 @@ local function DrawChargeBall(ctx, ox, oy, ratio)
         local px = ox + math.cos(ang) * orb
         local py = oy + bob + math.sin(ang) * orb * 0.78
         local tw = 0.5 + 0.5 * math.sin(t * 9.0 + i * 2.1)
-        local sz = (0.038 + 0.030 * ratio) * ppu * (0.7 + 0.5 * tw)
-        local sr, sg, sb, sa = 214, 238, 255, math.floor(90 + 110 * ratio)
+        local szPx = (0.070 + 0.055 * ratio) * ppu * (0.75 + 0.45 * tw)
+        local sr, sg, sb, sa = 214, 238, 255, math.floor(110 + 115 * ratio)
         if full then sr, sg, sb = 255, 234, 150 end
-        Glow(ctx, px, py, sz * 4.0, sr, sg, sb, math.floor(sa * 0.85))
         if i % 2 == 0 then
-            -- 四角星芒
-            nvgBeginPath(ctx)
-            for k = 0, 7 do
-                local aa = k * (math.pi / 4) + t * 1.6 + i
-                local rr = (k % 2 == 0) and (sz * 2.1) or (sz * 0.55)
-                local qx, qy = px + math.cos(aa) * rr, py + math.sin(aa) * rr
-                if k == 0 then nvgMoveTo(ctx, qx, qy) else nvgLineTo(ctx, qx, qy) end
-            end
-            nvgClosePath(ctx)
-            nvgFillColor(ctx, nvgRGBA(sr, sg, sb, math.floor(150 + 100 * tw)))
-            nvgFill(ctx)
+            -- 像素四角星芒（按 90° 步进翻转，保持像素格）
+            local rot = math.floor(t * 1.1 + i) * (math.pi * 0.5)
+            DrawFxStar(px, py, szPx * 1.7, { sr, sg, sb }, math.min(255, math.floor(170 + 85 * tw)), rot)
         else
-            nvgBeginPath(ctx)
-            nvgCircle(ctx, px, py, sz)
-            nvgFillColor(ctx, nvgRGBA(244, 251, 255, math.floor(170 + 85 * tw)))
-            nvgFill(ctx)
+            -- 菱形小亮点
+            DrawFxScreen("spark", px, py, szPx * 1.15, {
+                tint = { 244, 251, 255, math.min(255, math.floor(180 + 75 * tw)) },
+            })
         end
     end
 
-    -- 螺旋吸入的雪雾：由外向内收拢到球心
+    -- 螺旋吸入的雪雾：像素亮点由外向内收拢到球心
     for i = 1, 3 do
         local phase = (t * (1.25 + 0.9 * ratio) + i / 3) % 1
         local inward = 1 - phase
@@ -1499,10 +1392,9 @@ local function DrawChargeBall(ctx, ox, oy, ratio)
         local py = oy + bob + math.sin(ang) * dist * 0.8
         local a = math.floor(math.sin(phase * math.pi) * (100 + 100 * ratio))
         if a > 4 then
-            nvgBeginPath(ctx)
-            nvgCircle(ctx, px, py, (0.020 + 0.030 * inward) * ppu)
-            nvgFillColor(ctx, nvgRGBA(232, 246, 255, a))
-            nvgFill(ctx)
+            DrawFxScreen("spark", px, py, (0.060 + 0.075 * inward) * ppu, {
+                tint = { 232, 246, 255, a },
+            })
         end
     end
 end
@@ -1585,26 +1477,13 @@ function View.DrawPlayers(ents)
             DrawChargeBall(ctx, ox, oy, chargeRatio)
         end
 
-        -- 阵营色环（脚下一圈），区分敌我
-        local c = Settings.CampColor[camp] or Settings.CampColor[3]
+        -- 不再画脚下阵营色圆环（敌我靠角色蓝/红像素描边与头顶标记区分）；
+        -- 自己脚下保留一圈呼吸的像素金色光环，人群里一眼找到自己
         local r = Settings.PlayerBody.Width * 0.5 * View.ppu
         local isMe = View.localPlayerId ~= 0 and playerId == View.localPlayerId
-        nvgBeginPath(ctx)
-        nvgCircle(ctx, sx, footY, r * (isMe and 1.15 or 0.9))
-        nvgStrokeWidth(ctx, isMe and 5 or 3)
-        nvgStrokeColor(ctx, nvgRGBA(
-            math.floor(c[1] * 255), math.floor(c[2] * 255), math.floor(c[3] * 255),
-            isMe and 255 or 220))
-        nvgStroke(ctx)
-
-        -- 自己脚下再加一圈呼吸的金色光环，人群里一眼找到自己
         if isMe then
             local pr = 0.5 + 0.5 * math.sin(View.time * 5)
-            nvgBeginPath(ctx)
-            nvgCircle(ctx, sx, footY, r * (1.34 + 0.10 * pr))
-            nvgStrokeWidth(ctx, 2)
-            nvgStrokeColor(ctx, nvgRGBA(255, 236, 130, math.floor(55 + 120 * pr)))
-            nvgStroke(ctx)
+            DrawFxRing(sx, footY, r * 2 * (1.34 + 0.10 * pr), { 255, 236, 130 }, math.floor(45 + 105 * pr))
         end
 
         -- 头顶标记：自己标「你」，AI 标小字，其他真人标箭头
@@ -1676,25 +1555,23 @@ function View.DrawPlayers(ents)
                 and nvgRGBA(255, 217, 77, 255) or nvgRGBA(255, 255, 255, 230))
             nvgFill(ctx)
 
-            -- 蓄力满：头顶冒个金色小光点提示「可以扔了」
+            -- 蓄力满：头顶冒颗像素金星提示「可以扔了」
             if ratio >= 0.999 then
                 local tw = 0.5 + 0.5 * math.sin(View.time * 10)
-                Glow(ctx, sx, by - 12, 18 + tw * 8, 255, 226, 110, math.floor(150 + 90 * tw))
+                DrawFxStar(sx, by - 12, 16 + tw * 10, { 255, 226, 110 }, math.floor(150 + 100 * tw),
+                    math.floor(View.time * 2.5) * (math.pi * 0.5))
             end
         end
 
-        -- 眩晕：头顶绕三颗小星星
+        -- 眩晕：头顶绕三颗像素小金星
         if stunned then
             local orbitY = headY - 18
             for i = 1, 3 do
                 local a = View.time * 4.2 + i * (math.pi * 2 / 3)
                 local px = sx + math.cos(a) * 22
                 local py = orbitY + math.sin(a) * 6
-                Glow(ctx, px, py, 9, 255, 220, 90, 120)
-                nvgBeginPath(ctx)
-                nvgCircle(ctx, px, py, 3.2)
-                nvgFillColor(ctx, nvgRGBA(255, 232, 120, 255))
-                nvgFill(ctx)
+                local rot = math.floor(View.time * 3.0 + i) * (math.pi * 0.5)
+                DrawFxStar(px, py, 13, { 255, 224, 100 }, 255, rot)
             end
         end
     end
@@ -1728,7 +1605,7 @@ function View.DrawSnowballs(ents)
                 10, 26, 58, math.floor(20 + 70 * near))
         end
 
-        -- 拖尾：按 0.024s 采样最近 0.30 秒的位置，旧点越小越淡，并带冷白光晕
+        -- 拖尾：按 0.024s 采样最近 0.30 秒的位置，像素雪点越旧越小越淡
         local key = n.name or tostring(n)
         local tr = View.ballTrail[key]
         if tr == nil then tr = {}; View.ballTrail[key] = tr end
@@ -1744,14 +1621,11 @@ function View.DrawSnowballs(ents)
         for i = 1, #tr do
             local k = 1 - (now - tr[i].t) / TRAIL_LIFE
             if k > 0 then
-                local rr = tr[i].size * 0.46 * (0.30 + 0.58 * k)
-                if i % 2 == 0 then
-                    Glow(ctx, tr[i].x, tr[i].y, rr * 2.8, 196, 230, 255, math.floor(46 * k * k))
-                end
-                nvgBeginPath(ctx)
-                nvgCircle(ctx, tr[i].x, tr[i].y, rr)
-                nvgFillColor(ctx, nvgRGBA(236, 247, 255, math.floor(120 * k * k)))
-                nvgFill(ctx)
+                local d = tr[i].size * 0.92 * (0.30 + 0.58 * k)
+                local name = d < 14 and "spark" or "dot"
+                DrawFxScreen(name, tr[i].x, tr[i].y, d, {
+                    tint = { 236, 247, 255, math.floor(150 * k * k) },
+                })
             end
         end
 
@@ -1795,72 +1669,32 @@ function View.DrawSnowballs(ents)
 end
 
 function View.DrawParticles()
-    local ctx = View.ctx
     local ppu = View.ppu
+    local fx = Settings.PixelFx
+    local baseSize = fx.particleBase
+    local t = View.time
     for _, pt in ipairs(View.particles) do
         local k = pt.t / pt.life
         local alpha = math.floor(255 * (1 - k * k))
         if alpha > 0 then
             local sx = View.ToScreenX(pt.x)
             local sy = View.ToScreenY(pt.y)
-            local sizePx = pt.size * ppu * (1 - k * 0.35)
-            if sizePx < 0.4 then sizePx = 0.4 end
             local c = pt.color
             local shape = pt.shape or "dot"
-            if pt.glow or shape == "star" then
-                Glow(ctx, sx, sy, sizePx * 3.4, c[1], c[2], c[3], math.floor(alpha * 0.55))
+            if fx.frames[shape] == nil then shape = "dot" end
+            -- 每个精灵像素的世界尺寸随粒子大小与生命衰减（保持像素格一致）
+            local pxWorld = fx.px * (pt.size / baseSize) * (1 - k * 0.30)
+            -- 旋转按 90° 量化（四向翻转），像素块不会斜切发糊
+            local rot = math.floor((pt.rot or 0) / (math.pi * 0.5) + 0.5) * (math.pi * 0.5)
+            local a = alpha
+            if shape == "star" then
+                -- 像素四角星芒闪烁：叠加高频明暗脉动
+                a = math.min(255, math.floor(alpha * (0.72 + 0.28 * math.sin(t * 18 + (pt.rot or 0) * 3))))
             end
-            if shape == "flake" then
-                -- 六角雪晶：三条交叉细线
-                local rot = pt.rot or 0
-                nvgBeginPath(ctx)
-                for a = 0, 2 do
-                    local ang = rot + a * (math.pi / 3)
-                    local dx, dy = math.cos(ang) * sizePx * 1.35, math.sin(ang) * sizePx * 1.35
-                    nvgMoveTo(ctx, sx - dx, sy - dy)
-                    nvgLineTo(ctx, sx + dx, sy + dy)
-                end
-                nvgStrokeWidth(ctx, math.max(1.0, sizePx * 0.34))
-                nvgStrokeColor(ctx, nvgRGBA(c[1], c[2], c[3], alpha))
-                nvgStroke(ctx)
-            elseif shape == "chunk" then
-                -- 小雪块：旋转的圆角小方块
-                nvgSave(ctx)
-                nvgTranslate(ctx, sx, sy)
-                nvgRotate(ctx, pt.rot or 0)
-                nvgBeginPath(ctx)
-                nvgRoundedRect(ctx, -sizePx * 1.15, -sizePx * 0.78, sizePx * 2.3, sizePx * 1.56, sizePx * 0.55)
-                nvgFillColor(ctx, nvgRGBA(c[1], c[2], c[3], alpha))
-                nvgFill(ctx)
-                -- 高光面
-                nvgBeginPath(ctx)
-                nvgRoundedRect(ctx, -sizePx * 0.85, -sizePx * 0.58, sizePx * 1.1, sizePx * 0.55, sizePx * 0.25)
-                nvgFillColor(ctx, nvgRGBA(255, 255, 255, math.floor(alpha * 0.55)))
-                nvgFill(ctx)
-                nvgRestore(ctx)
-            elseif shape == "star" then
-                -- 四角星芒（闪亮冰晶）
-                nvgBeginPath(ctx)
-                for i = 0, 7 do
-                    local aa = (pt.rot or 0) + i * (math.pi / 4)
-                    local rr = (i % 2 == 0) and (sizePx * 2.1) or (sizePx * 0.55)
-                    local qx, qy = sx + math.cos(aa) * rr, sy + math.sin(aa) * rr
-                    if i == 0 then nvgMoveTo(ctx, qx, qy) else nvgLineTo(ctx, qx, qy) end
-                end
-                nvgClosePath(ctx)
-                nvgFillColor(ctx, nvgRGBA(c[1], c[2], c[3], alpha))
-                nvgFill(ctx)
-                nvgBeginPath(ctx)
-                nvgCircle(ctx, sx, sy, sizePx * 0.55)
-                nvgFillColor(ctx, nvgRGBA(255, 255, 255, alpha))
-                nvgFill(ctx)
-            else
-                -- 圆点雪粒：带一点柔光更蓬松
-                nvgBeginPath(ctx)
-                nvgCircle(ctx, sx, sy, sizePx)
-                nvgFillColor(ctx, nvgRGBA(c[1], c[2], c[3], alpha))
-                nvgFill(ctx)
-            end
+            SpriteCache.DrawFx(shape, sx, sy, pxWorld, ppu, {
+                tint = { c[1], c[2], c[3], a },
+                rot = rot ~= 0 and rot or nil,
+            })
         end
     end
 end

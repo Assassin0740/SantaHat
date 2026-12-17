@@ -19,7 +19,8 @@
   - 表现：全分辨率平滑渲染（已移除像素相机）：矢量柔光/圆角雪堤/平台/冰棱/雪堆/圆形色环/柔光飘雪 + 1920x1080 平滑冬夜背景（线性过滤），角色/帽子 32~38px 手绘贴图保持最近邻清晰像素造型；矢量圆角渐变 UI（卡片/胶囊按钮/圆角头像/矢量金币）；程序化粒子/震屏/飘字/音效。
   - 联机：`network/Server.lua`、`Client.lua`、`Shared.lua`，测试服最小联机链路（1 真人 + 5 AI）曾打通。
 - 最新本地工作区状态（开工时需重新确认）：
-  - 最新状态（2026-12-17 晚续）：在 `09ebd10` 基础上完成角色阵营像素描边（`gen_team_outlines.py` 生成 16 张 `*_Blue/_Red.png` 36x36 帧格图集，`SpriteCache.DrawCharacterFrame` 按 camp 选路，皮肤生效）、矢量平滑冰屋基地（`View.DrawIgloo` 取代 12x 像素基地贴图）、胶囊弹道/蓄力能量环/背帽浮动/HUD 难度胶囊等打磨；`validate_team_outline` 9/9、`validate_friendly` 5/5、`validate_charge_hats` 14/14、`validate_snowball_fx` 30/30、`validate_pause` 25/25、`validate_menu` 0 警告、`validate_resilience` 12/12、`validate_perf` PASS（avg 5.595ms、p95 8ms、p99 10ms、内存 +317KB、节点 18→21）。
+  - 最新状态（2026-12-17 深夜续 2）：恢复手绘像素雪屋基地（`View.DrawBases` 重新用 `BlueBase/RedBase.png`，删除矢量 `DrawIgloo`）、背帽恢复原始大小并贴紧角色（`View.DrawHats` scale 1.0；`Settings.Carry`：`SideOffsetX=0.78`、`HeadBaseY=-0.34`、`StackOffsetY=0.28`）、去掉角色脚下阵营色圆环（保留本地玩家像素金环）、自绘像素特效图集（`gen_pixel_fx.py` → `image/fx/PixelFx.png`，`Settings.PixelFx`/`SpriteCache.DrawFx`，粒子/冲击环/爆炸星芒/雪雾团/蓄力环/雪球拖尾/飘雪全部像素精灵；`validate_charge_hats` 14/14、`validate_snowball_fx` 30/30、`validate_team_outline` 9/9、`validate_friendly` 5/5、`validate_menu` PASS、`validate_dpr_menu` 6/6、`validate_bp` 29/29、`validate_attract` 38/38、`validate_ui_modes` 32/32、`validate_pause` 25/25、`validate_perf` PASS avg 5.371ms）；另修复联机主界面开始按钮字号（`Menu.HomeStartFontSize`）。
+  - 上一状态（2026-12-17 晚续）：在 `09ebd10` 基础上完成角色阵营像素描边（`gen_team_outlines.py` 生成 16 张 `*_Blue/_Red.png` 36x36 帧格图集，`SpriteCache.DrawCharacterFrame` 按 camp 选路，皮肤生效）、矢量平滑冰屋基地（`View.DrawIgloo` 取代 12x 像素基地贴图，已于深夜续 2 恢复像素雪屋）、胶囊弹道/蓄力能量环/背帽浮动/HUD 难度胶囊等打磨；`validate_team_outline` 9/9、`validate_friendly` 5/5、`validate_charge_hats` 14/14、`validate_snowball_fx` 30/30、`validate_pause` 25/25、`validate_menu` 0 警告、`validate_resilience` 12/12、`validate_perf` PASS（avg 5.595ms、p95 8ms、p99 10ms、内存 +317KB、节点 18→21）。
   - 上一状态（2026-12-17 晚）：`b09edb9` 完成鼠标左键蓄力、雪球按下即出（`MinChargeTime=0`）、0.1s 内松手原地炸开与全套粒子/光效；之后工作区完成蓄力踏步像素帧（8 张图集 22/23/24 帧腿部重绘 + 蓄力脚侧雪屑 + `AnimFps.Set=12`）、背帽移到身侧 `SideOffsetX=0.60` / `HeadBaseY=-0.40` / `StackOffsetY=0.19` / 缩放 0.68、高对比橙金虚线瞄准线与落点标记、球球大作战风糖果 UI（`menu_bg.png`/`logo_title.png` 主视觉、`Menu.lua` 糖果按钮与冰蓝卡片、`Hud.lua` 全量重绘：悬浮果冻顶栏/倒计时盘/横幅/结算卡/排行榜）；`validate_charge_hats` 14/14、`validate_snowball_fx` 30/30、`validate_friendly` 5/5、`validate_pause` 25/25、`validate_ui_modes` 32/32、`validate_input` 15/15、`validate_help` 3/3、`validate_menu` 0 布局警告、`validate_dpr_menu` 4/4 全 PASS。
   - 历史环境坑（已恢复）：shell/ripgrep/子进程 exit code 5 期间改动已恢复验证；`.maker-preview/source` 缓存路径可按 HANDOFF 清理。
 - 配置注意：`.project/settings.json` 中 `multiplayer.enabled = true`，validate 必须带 `--network`（不带会报 UNSUPPORTED）；不要擅自改 false 除非临时验证并改回。
@@ -203,7 +204,7 @@ taptap-maker preview validate --target-dir "D:/Unity Project/SnowHatMaker" --net
 - 语言与汇报：简体中文、结论先行；改完必须给实测日志/截图数据，不凭推测。
 - 每次改动都要 `taptap-maker preview validate` 回归；P0 阶段至少跑单机全量 + 输入 + 菜单 + 加时，联机改动加跑联机。
 - 架构不破坏：Sim（规则/物理）与 View（只读渲染）分离；单机与联机共用 Sim/Entities/Bot/View；不要用 UI 自动化绕路，优先脚本/配置/CLI。
-- 视觉约定（2026-12-17 起）：全分辨率直接绘制，`Settings.BasePpu=45` px/世界单位；世界与 UI 用 NanoVG 矢量渐变/柔光/圆角，背景 1920x1080 线性过滤，角色/帽子/基地图集保持最近邻清晰像素造型；不再使用 PixelCamera 与 Kenney 九宫格贴图。
+- 视觉约定（2026-12-17 起，深夜续 2 更新）：全分辨率直接绘制，`Settings.BasePpu=45` px/世界单位；背景 1920x1080 线性过滤；角色、帽子、基地（蓝/红像素雪屋）与像素特效图集（`assets/image/fx/PixelFx.png`，由 `assets/generators/gen_pixel_fx.py` 绘制）保持最近邻硬边像素造型（战斗粒子/冲击环/爆炸/蓄力/飘雪均用像素精灵，乘法染色上色）；世界其余部分与 UI 用 NanoVG 矢量渐变/柔光/圆角；不再使用 PixelCamera 与 Kenney 九宫格贴图。
 - 难度默认普通；单机设置不改联机；数值/文案集中到 `scripts/config/Settings.lua`。
 - Git：可自主本地 commit，**不 push**（push 前需用户确认）；不要提交未验证的失败改动。
 - 验证缓存：`.maker-preview/source` 不残留旧代码，旧目录移到 `.tmp/oldsrc/`；完成清理临时验证缓存。
