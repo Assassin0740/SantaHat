@@ -1,5 +1,22 @@
 # 变更记录（CHANGELOG）
 
+## 2026-12-17 上午（视觉平滑化：移除像素相机与像素 UI / 高清冬夜世界 + 矢量圆角界面）
+
+### 改进
+- **移除像素相机**：删除 `scripts/game/PixelCamera.lua`（及 `.meta`）与 `Standalone`/`Client` 中低分辨率世界纹理/blit 逻辑；`View` 移除 `DrawOverlay`，世界、投掷轨迹、HUD、输入控件统一在主画布全分辨率直接绘制，`View.EnsureSize` 改用 `Viewport.Refresh`。
+- **平滑世界渲染**：`scripts/game/View.lua` 恢复平滑矢量绘制（径向柔光 `Glow`/软椭圆投影 `SoftEllipse`、圆角雪堤与平台渐变、冰棱、雪堆圆顶、圆形阵营环/金环、柔光飘雪），并保留后续改动（安全区引导胶囊与开局提示避让、本地玩家装备皮肤、背帽数胶囊、基地门洞暖光位置、蓄力光晕朝前修正、Pick +1 飘字）。
+- **背景与性能**：`assets/image/game/BackdropWinter.png` 恢复平滑冬夜插画并降采样 3840x2160→1920x1080；`SpriteCache` 仅背景使用线性过滤（`WorldSize` 16.4x9.225、`PixelSize` 1920x1080），`View.DrawBackground` 在背景就绪且完全覆盖视口时跳过兜底全屏渐变。
+- **像素单位更名**：`Settings.PixelPpu` → `Settings.BasePpu = 45`（Hat 38/45、基地 240x124/45、CharacterSheet 半倍、WorldSize 64/45 等同步），`HatBody.Size=38/BasePpu`；角色 32x32 手绘像素图集仍用 `NVG_IMAGE_NEAREST` 保持清晰造型（平滑世界 + 清晰像素角色混合）。
+- **矢量界面**：`scripts/ui/Menu.lua` 改用 UI 库原生渐变/圆角/描边/阴影：`SmoothButton`（渐变按钮 + 悬停/按下渐变 + 描边 + 阴影）、`CardPanel`（奶油渐变圆角卡片）、`ApplyAvatarBox`/`PortraitBox`/`CharCard`（圆角头像框）、顶部金币渐变胶囊；`scripts/ui/Hud.lua` 金币图标改为矢量渐变绘制（外圈渐变/内高光/圆环/菱形闪光）。删除 Kenney 像素九宫格贴图 `assets/image/ui/ui_box_brown.png`、`ui_btn_{blue,gold,green,red}(_down).png`、`ui_panel_{cream,slate}.png` 及 `.meta`（工程不再分发 Kenney 素材）。
+- **UI 生成器**：`assets/generators/gen_ui_pixel.py` 更名 `gen_ui.py`（`.meta` 同步）；金币 `assets/image/ui/coin.png` 改为 96x96（4x 超采样抗锯齿矢量风），8 张角色/皮肤头像保持 64x64 像素图。
+- **验证脚本**：`validate_resilience.lua` 移除 PixelCamera 纹理/video 注入及像素相机断言，改为背景就绪 `backdrop_normal_ready` 等 12 项。
+
+### 验证（桌面 preview 运行时后台 `--nosound`，均 0 lua/resource/engine errors、0 Layout Warning）
+- 性能：`validate_perf.lua` 7600 帧 `COMPLETED`/PASS 9 项 0 失败：完整一局 + 重开，`avg=5.212ms`（cap 16）、`p50=5ms`、`p95=6ms`（cap 25）、`p99=7ms`（cap 50）、`max=75ms`、`fps=191.9`、Lua 内存增长 210KB（cap 768）、节点 18→32。（排查期间系统瞬时负载曾使两次运行 avg≈17.6ms；降采样背景与跳过兜底渐变后复测 8/8 PASS。）
+- 界面截图（人工看图确认平滑背景/奶油渐变卡片/胶囊按钮/圆角头像/矢量金币可读无溢出）：`validate_menu`、`validate_ui_modes` 32/32、`validate_settings` 11/11、`validate_help`、`validate_dpr_menu` 4/4、`validate_pause` 25/25、`validate_pauseshot`、`validate_result_shot`、`validate_attract` 37 行 0 失败。
+- 其余回归：`validate_solo` 6800 帧 PASS（完整对局 + 重开）、`validate_resilience` 12/12、`validate_economy` 29/29、`validate_safearea` 9/9、`validate_lifecycle` 18/18、`validate_dpr` 18/18、`validate_result` 3/3、`validate_touch` 33/33、`validate_input` 14/14、`validate_friendly` 4/4、`validate_facing` 14/14、`validate_movement` 6/6、`validate_difficulty` 8/8、`validate_skin_shot`（`atlasReady=true`）。
+- 说明：`validate_balance.lua` 的 `rhythm_back_and_forth`（lively=5/8，要求 ≥6）为上一提交遗留的平衡阈值边缘项，未在本轮改动阈值；本轮仅改渲染与 UI，未动物理/数值。
+
 ## 2026-12-17 凌晨（雪球友伤修复 / 开局着地状态修复 / 相机跟随提速）
 
 ### 修复

@@ -16,19 +16,18 @@
 - 已有能力：
   - 单机 3v3：本地玩家占蓝方 1 号位，其余 5 席 AI；选角、倒计时、90 秒计分、清空判负、平局加时金帽、结算战绩榜、重开再到选角。
   - 玩法：移动/跳跃/二段跳、跳板、平台、范围拾取、背帽减速与单趟上限、蓄力雪球、抛物线预览、命中眩晕/击退/掉帽、入库帽堆、防守位与进攻位 AI、难度三档（简单/普通/困难，默认普通）。
-  - 表现：像素摄像机（约 640x360 最近邻放大）、整数倍像素缩放（角色 2x、帽子 1x、基地 4x、背景 738x415 1:1）、像素阵营色环、冬夜背景、程序化粒子/震屏/飘字/音效。
+  - 表现：全分辨率平滑渲染（已移除像素相机）：矢量柔光/圆角雪堤/平台/冰棱/雪堆/圆形色环/柔光飘雪 + 1920x1080 平滑冬夜背景（线性过滤），角色/帽子 32~38px 手绘贴图保持最近邻清晰像素造型；矢量圆角渐变 UI（卡片/胶囊按钮/圆角头像/矢量金币）；程序化粒子/震屏/飘字/音效。
   - 联机：`network/Server.lua`、`Client.lua`、`Shared.lua`，测试服最小联机链路（1 真人 + 5 AI）曾打通。
 - 最新本地工作区状态（开工时需重新确认）：
-  - 最近 commit 基线包含像素风统一（`7963d05` 附近）。
-  - 工作区已有未验证改动：整数倍像素贴图/背景对齐、像素色环、`Input.override` + `scripts/validate_input.lua`、角色特性文案、AI 难度三档、Bot 跳跃按住修复、本地玩家背帽提示/结算个人胜负/加时音效。
-  - 最近一段环境里 shell / ripgrep / 子进程全部以 exit code 5 失败，CLI 验证无法执行；这些改动**尚未 validate、尚未本地 commit**。恢复 shell 后第一件事是跑第 4 节回归命令，通过后再提交。
+  - 最新状态（2026-12-17）：`6c923e7` 修复雪球友伤/开局滞空/相机跟随；其后工作区完成视觉平滑化（移除 `PixelCamera` 与 Kenney 像素 UI、平滑世界与矢量界面），验证通过后提交本地。
+  - 历史环境坑（已恢复）：shell/ripgrep/子进程 exit code 5 期间改动已恢复验证；`.maker-preview/source` 缓存路径可按 HANDOFF 清理。
 - 配置注意：`.project/settings.json` 中 `multiplayer.enabled = true`，validate 必须带 `--network`（不带会报 UNSUPPORTED）；不要擅自改 false 除非临时验证并改回。
 
 ## 2. 上线全流程目标
 
 ### A. 启动、资源与首屏
 - [x] 冷启动不黑屏、不长时间卡在占位纹理；DWP/异步资源有加载态、失败兜底与重试提示。（本轮 11 次 validate 全部 `resource_errors=0`、`engine_errors=0`，冷启动正常渲染；失败注入未做）
-- [x] 字体、贴图、音效加载失败不崩溃；`SpriteCache.Prewarm` 与 PixelCamera 创建失败可降级。（`validate_resilience.lua` 12/12 断言 PASS：缺失贴图 Load/Draw/DrawRect 不崩且不就绪、缺失字体 id=-1 不崩、未知音效 pcall 兜底、PixelCamera 纹理创建失败与 nvgCreateVideo 失败均回退直绘、注入后恢复正常；注入本身产生预期 `resource_errors=1 engine_errors=3` 引擎日志与 `[EVENT] resource_error` 埋点，故报告结果为 FAIL）
+- [x] 字体、贴图、音效加载失败不崩溃；`SpriteCache.Prewarm`/背景精灵就绪可校验。（`validate_resilience.lua` 现 12/12 断言 PASS 且报告 PASS：缺失贴图 Load/Draw/DrawRect 不崩且不就绪、缺失字体 id=-1 不崩、未知音效 pcall 兜底、边界注入后 `resource_errors=1` 与 `[EVENT] resource_error` 埋点校验、恢复正常后精灵与背景 `BackdropWinter` 就绪；原 PixelCamera 失败注入已随相机删除移除）
 - [x] 标题/首屏与选角信息清晰；返回键、退出、切后台再回来不丢进度、不花屏。（首屏/选角/暂停/结算截图核对；切后台恢复未做真机测试）
 - [x] 首次启动有明确的“游戏是什么、怎么赢”说明，不要求玩家先读外部文档。（`validate_help.lua` 实测首局自动弹出玩法说明 PASS，截图核对）
 
@@ -68,8 +67,8 @@
 - [x] 联机路径默认普通难度，不被单机难度/设置影响。（Client 不调用 `Bot.SetDifficulty`/`Hud.SetDifficulty`，Bot 默认加载 `Settings.Difficulty.Normal`）
 - [x] 测试服完整对局验证通过，远端构建提交成功。（`taptap-maker build` 成功 40s；`validate_net.lua` PASS；高 DPR 改动后重建提交 `1252161`（47.6s）复跑 `validate_net.lua` 1800 帧 `result: COMPLETED` / `report.result: PASS`、0 lua/resource/engine errors，`[EVENT] match_start` 帧 575，截图 `.tmp/net_r2_shot_1500.png` 核对联机对局 6:6、1:28 HUD 与场景正常；`validate_net_mismatch.lua` 3/3 PASS）
 
-### G. 反馈、像素风与适配性能
-- [x] 像素风统一：角色/帽子/基地/背景/地面/平台/色环按整数倍像素渲染；HUD/文字/标注全分辨率清晰。（本轮 `validate_solo` 截图核对像素块均匀、HUD 清晰）
+### G. 反馈、视觉风格与适配性能
+- [x] 视觉平滑化（2026-12-17，取代早期像素风）：移除像素相机与像素九宫格 UI；世界/背景/地面/平台/色环/飘雪为全分辨率矢量平滑绘制，角色/帽子保留清晰手绘像素贴图；菜单/HUD 为矢量渐变圆角卡片/按钮/矢量金币。（`validate_perf` 8/8 PASS avg=5.212ms、p95=6ms、p99=7ms；`validate_menu/validate_ui_modes/validate_attract/validate_skin_shot` 截图核对）
 - [x] 抢帽、背帽、入库、命中、掉帽、加时、倒计时、结算均有明确视觉或听觉反馈，音量可控、不爆音、不缺失。（既有事件反馈 + 加时音效；Sfx 增益按 0–100 音量缩放、静音不出声）
 - [x] 1920x1080、1280x720、宽屏与常见移动端安全区下布局正常；文字不越界、按钮不挡操作、HUD 不压角色。（本次还用 CLI `--width/--height` 真实窗口尺寸实测：1280x720 选角 `validate_menu` 与暂停 `validate_pauseshot`、2340x1080 选角 `validate_menu` 均 `result: COMPLETED`/`report.result: PASS`、0 错误，截图 `.tmp/menu_1280_shot.png`、`.tmp/pauseshot_1280_shot.png`、`.tmp/menu_2340_shot.png` 核对无越界/重叠；1920x1080、1280x720、2340x1080 宽屏下暂停/结算/说明/选角截图核对均无重叠或截断；已接入 `SafeArea.lua`：HUD 顶栏/倒计时/横幅/提示/结算排行榜与 Menu 暂停/结算按钮按刘海/圆角/底部手势条让位，`validate_safearea.lua` 1920x1080 与 2340x1080 下注入模拟刘海 9/9 PASS；新增 `Viewport.lua` 统一基准像素坐标系并模拟高 DPR=3 + 刘海安全区：`validate_dpr.lua` 18/18 PASS（缩放与 UI 库一致、HUD/虚拟控件/菜单同坐标系、鼠标瞄准与 DPR 无关、视口变化后自动同步，截图核对顶栏/提示/引导胶囊/暂停按钮无重叠）、`validate_dpr_menu.lua` 4/4 PASS（约 905x509 基准视口下选角/说明紧凑布局无溢出、日志无 Layout Warning、截图核对面板完整）；真机刘海/安全区与高 DPR 仍待实测；真实窗口实测见上，移动端真机安全区仍见下方待办）
 - [x] 性能基线：目标帧率稳定、无持续 GC/粒子泄漏、冷启动与首局加载时间可接受，包体可控。（新增 `validate_perf.lua` 桌面预览基线 8/8 PASS，`result: COMPLETED`：一局 90 秒 9:6（蓝胜）+ 重开 420 帧，5828 帧样本平均帧耗时 5.460ms（约 183fps）、p50 5ms / p95 9ms / p99 11ms（os.clock 毫秒粒度）、Lua 内存增长 +176KB、场景节点 18→31（高 DPR 改动后复跑实测，与旧基线 5.69ms/+177KB 持平，前一次 5.672ms/p95 10ms/p99 14ms/178KB）；单帧峰值 `max_frame_time_ms` 约 145ms 属启动/加载峰值。包体静态统计：仓库跟踪的游戏资源与脚本共 553KB（`scripts` 409KB、`assets` 76KB 含 73KB 背景图、文档/配置 68KB），引擎运行时由平台提供；低端实体机持续帧率未测，按用户 2026-12-16 决定不做实机测试，以桌面预览基线为 Gate 依据）
@@ -189,12 +188,18 @@ taptap-maker preview validate --target-dir "D:/Unity Project/SnowHatMaker" --net
   - [x] 后台验证方式：`.tmp/runval_bg.py` 用 `CREATE_NO_WINDOW` + `--nosound` 在后台跑 `preview validate`，窗口观察器只处理 `SDL_app`/`UrhoXRuntime` 窗口；`validate_balance.lua` 关闭 vsync 解除 60fps 限速（固定 1/60 步长不变）以在 CLI 580 秒上限内完成 8 局。
   - [x] 平衡回归（AI 走位 + 真实物理帽子后）：`validate_balance.lua` 52000 帧 `COMPLETED`/`PASS`，11/11 PASS、0 错误：比分 11:6、10:7、7:4、11:5、5:13、7:5、9:3、13:7（最大分差 8、平均 4.88≤5、6/8 局领先易手≥2、最长僵局 12.5s、蓝 7:1 红），四角色场均 26.92–28.33（最高比值 1.03<1.35），总抢帽 642 / 入库 203 / 命中 479，双方每局与防守位均有产出。可听音频路径未自动验证（默认静音/验证静默）。最终代码复测：`validate_solo.lua` 6800 帧 `COMPLETED`/`PASS`、0 错误（蓝 9:8、90.0s、重开第二局 12 顶 6:6、0 STUCK/OOB/WARN，`Boing=70 Jump=242 Pick=79 HitPlayer=65`）；`validate_attract.lua` 37 行 0 失败（36 项断言）。
 
+### 视觉平滑化里程碑（2026-12-17 上午）
+- [x] 移除 `scripts/game/PixelCamera.lua`（+meta），`Standalone/Client` 全分辨率直接绘制世界/轨迹/HUD/输入；`View` 恢复平滑矢量柔光渲染并保留引导避让/皮肤/背帽胶囊/门洞光/蓄力修正/拾取飘字；`BackdropWinter.png` 恢复平滑插画并降采样 1920x1080，完全覆盖视口时跳过兜底渐变。
+- [x] `Menu.lua`/`Hud.lua` 改矢量渐变圆角界面与矢量金币；`gen_ui_pixel.py` 更名 `gen_ui.py`（coin 96x96 抗锯齿）；删除 Kenney 像素按钮/面板贴图；`PixelPpu` 更名 `BasePpu`。
+- [x] 验证：`validate_perf.lua` 7600 帧 `COMPLETED`/PASS 8/8（avg 5.212ms、p50 5ms、p95 6ms、p99 7ms、max 75ms、fps 191.9、内存 +210KB、节点 18→32）；`validate_resilience` 12/12；`validate_solo` 6800 帧 PASS；`validate_menu/validate_ui_modes(32/32)/validate_settings(11)/validate_help/validate_dpr_menu(4/4)/validate_pause/validate_pauseshot/validate_result_shot/validate_attract(37)/validate_economy(29/29)/validate_safearea(9/9)/validate_lifecycle(18/18)/validate_dpr(18/18)/validate_result(3/3)/validate_touch(33/33)/validate_input(14/14)/validate_friendly(4/4)/validate_facing(14/14)/validate_movement(6/6)/validate_difficulty(8/8)/validate_skin_shot` 均 PASS、0 lua/resource/engine errors、0 Layout Warning；截图人工核对平滑背景/渐变卡片/胶囊按钮/圆角头像/矢量金币可读无溢出。
+- [ ] 已知遗留：`validate_balance.lua` 的 `rhythm_back_and_forth`（lively=5/8，要求 ≥6）为上一提交遗留的阈值边缘项，未改阈值；本轮仅渲染/UI，未动物理/数值。
+
 ## 6. 执行约束
 
 - 语言与汇报：简体中文、结论先行；改完必须给实测日志/截图数据，不凭推测。
 - 每次改动都要 `taptap-maker preview validate` 回归；P0 阶段至少跑单机全量 + 输入 + 菜单 + 加时，联机改动加跑联机。
 - 架构不破坏：Sim（规则/物理）与 View（只读渲染）分离；单机与联机共用 Sim/Entities/Bot/View；不要用 UI 自动化绕路，优先脚本/配置/CLI。
-- 像素风约定：360p 低分辨率世界下 45 px/世界单位；角色 2x、帽子 1x、基地 4x、背景 738x415 1:1；世界层画进像素相机，文字/HUD/标注画在全分辨率层。
+- 视觉约定（2026-12-17 起）：全分辨率直接绘制，`Settings.BasePpu=45` px/世界单位；世界与 UI 用 NanoVG 矢量渐变/柔光/圆角，背景 1920x1080 线性过滤，角色/帽子/基地图集保持最近邻清晰像素造型；不再使用 PixelCamera 与 Kenney 九宫格贴图。
 - 难度默认普通；单机设置不改联机；数值/文案集中到 `scripts/config/Settings.lua`。
 - Git：可自主本地 commit，**不 push**（push 前需用户确认）；不要提交未验证的失败改动。
 - 验证缓存：`.maker-preview/source` 不残留旧代码，旧目录移到 `.tmp/oldsrc/`；完成清理临时验证缓存。

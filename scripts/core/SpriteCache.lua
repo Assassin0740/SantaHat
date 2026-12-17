@@ -21,18 +21,18 @@ local pending_ = {}
 ---@type table<string, boolean>
 local ready_ = {}
 
--- 贴图的世界尺寸（像素 / PPU），用于按世界单位绘制。
--- 像素风贴图统一取「源像素 × 整数倍 / PixelPpu(45)」，360p 低分辨率画布上像素块为整数倍：
--- 角色 2x（在 CharacterSheet 里定义）、帽子 1x、基地 4x、背景 738x415 正好 1:1。
+-- 贴图的世界尺寸（世界单位），用于按世界单位绘制。
+-- 像素画贴图统一取「源像素 × 整数倍 / BasePpu(45)」保持原比例：
+-- 角色 2x（在 CharacterSheet 里定义）、帽子 1x、基地 4x；高分辨率背景 16.4 x 9.225。
 SpriteCache.WorldSize = {
-    ["image/game/Hat.png"]           = { 32 / Settings.PixelPpu, 32 / Settings.PixelPpu },
+    ["image/game/Hat.png"]           = { 38 / Settings.BasePpu, 38 / Settings.BasePpu },
     ["image/game/SnowBall.png"]      = { 192 / 12, 64 / 12 },
     ["image/game/Snow.png"]          = { 48 / 100, 16 / 100 },
-    ["image/game/BlueBase.png"]      = { 240 / Settings.PixelPpu, 124 / Settings.PixelPpu },
-    ["image/game/RedBase.png"]       = { 240 / Settings.PixelPpu, 124 / Settings.PixelPpu },
+    ["image/game/BlueBase.png"]      = { 240 / Settings.BasePpu, 124 / Settings.BasePpu },
+    ["image/game/RedBase.png"]       = { 240 / Settings.BasePpu, 124 / Settings.BasePpu },
     ["image/game/Background.png"]    = { 192 / 10, 108 / 10 },
     ["image/game/BackGroundBack.png"] = { 1024 / 12, 228 / 12 },
-    ["image/game/BackdropWinter.png"] = { 738 / Settings.PixelPpu, 415 / Settings.PixelPpu },
+    ["image/game/BackdropWinter.png"] = { 16.4, 9.225 },
     ["image/game/Left.png"]          = { 42 / 12, 22 / 12 },
     ["image/game/Down.png"]          = { 514 / 12, 8 / 12 },
 }
@@ -55,7 +55,7 @@ SpriteCache.PixelSize = {
     ["image/character/Qiezi_Flame.png"]   = { 1472, 32 },
     ["image/character/Taozi_Mint.png"]    = { 1472, 32 },
     ["image/game/SnowBall.png"]   = { 192, 64 },
-    ["image/game/BackdropWinter.png"] = { 738, 415 },
+    ["image/game/BackdropWinter.png"] = { 1920, 1080 },
 }
 
 ---@param context NVGContextWrapper
@@ -86,9 +86,10 @@ function SpriteCache.Load(path)
             return
         end
 
-        -- 原工程所有贴图都是 filterMode: 0（Point 点采样，像素风）。
-        -- 默认线性过滤会把像素贴图拉糊，这里必须用最近邻采样。
-        local h = nvgCreateImage(ctx_, path, NVG_IMAGE_NEAREST or 32)
+        -- 手绘像素画贴图（角色/道具/基地）保持最近邻采样，边缘利落不发虚；
+        -- 1920x1080 的冬夜背景是平滑渐变插画，用默认线性过滤缩放才细腻无锯齿。
+        local flags = (path == Settings.Textures.BackdropWinter) and 0 or (NVG_IMAGE_NEAREST or 32)
+        local h = nvgCreateImage(ctx_, path, flags)
         if h == nil or h < 0 then
             warned_[path] = true
             print("[SpriteCache] nvgCreateImage 失败: " .. path)

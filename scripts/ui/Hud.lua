@@ -495,41 +495,49 @@ end
 ---@param w integer
 ---@param h integer
 ---@param st table
--- 像素金币图标（与界面金币图标同款 12x12 像素画，结算金币行使用）
-local COIN_ICON = {
-    "   ######   ",
-    "  ##GGGG##  ",
-    " #GWWGGGGD# ",
-    "#GWGGGGGGDD#",
-    "#GWGGGGGGDD#",
-    "#GWGGOOOGDD#",
-    "#GGGGOOOGDD#",
-    "#GGGGOOOGDD#",
-    "#GGGGGGGGDD#",
-    " #GGGGGGDD# ",
-    "  ##GGDD##  ",
-    "   ######   ",
-}
-local COIN_PAL = {
-    ["#"] = { 48, 30, 8 },
-    ["G"] = { 255, 205, 58 },
-    ["W"] = { 255, 247, 180 },
-    ["D"] = { 208, 136, 24 },
-    ["O"] = { 226, 164, 34 },
-}
-local function DrawCoinIcon(ctx, x, y, px)
-    for r, row in ipairs(COIN_ICON) do
-        for c = 1, #row do
-            local ch = row:sub(c, c)
-            local pal = COIN_PAL[ch]
-            if pal then
-                nvgBeginPath(ctx)
-                nvgRect(ctx, x + (c - 1) * px, y + (r - 1) * px, px + 0.5, px + 0.5)
-                nvgFillColor(ctx, nvgRGBA(pal[1], pal[2], pal[3], 255))
-                nvgFill(ctx)
-            end
-        end
-    end
+-- 金币图标（与界面金币图标同款：矢量圆形金币，结算金币行使用）
+---@param ctx NVGContextWrapper
+---@param cx number 中心 x
+---@param cy number 中心 y
+---@param d number 直径（基准像素）
+local function DrawCoinIcon(ctx, cx, cy, d)
+    local r = d * 0.5
+    -- 外圈：深金渐变 + 轻投影
+    nvgBeginPath(ctx)
+    nvgCircle(ctx, cx, cy + d * 0.07, r)
+    nvgFillColor(ctx, nvgRGBA(40, 22, 4, 70))
+    nvgFill(ctx)
+    nvgBeginPath(ctx)
+    nvgCircle(ctx, cx, cy, r)
+    nvgFillPaint(ctx, nvgLinearGradient(ctx, cx, cy - r, cx, cy + r,
+        nvgRGBA(255, 218, 116, 255), nvgRGBA(204, 122, 16, 255)))
+    nvgFill(ctx)
+    -- 内面：亮金渐变
+    nvgBeginPath(ctx)
+    nvgCircle(ctx, cx, cy, r * 0.78)
+    nvgFillPaint(ctx, nvgLinearGradient(ctx, cx, cy - r * 0.78, cx, cy + r * 0.78,
+        nvgRGBA(255, 238, 154, 255), nvgRGBA(246, 176, 40, 255)))
+    nvgFill(ctx)
+    -- 内圈细线
+    nvgBeginPath(ctx)
+    nvgCircle(ctx, cx, cy, r * 0.64)
+    nvgStrokeWidth(ctx, math.max(1, d * 0.05))
+    nvgStrokeColor(ctx, nvgRGBA(210, 136, 22, 170))
+    nvgStroke(ctx)
+    -- 左上高光圆点
+    nvgBeginPath(ctx)
+    nvgCircle(ctx, cx - r * 0.30, cy - r * 0.32, r * 0.16)
+    nvgFillColor(ctx, nvgRGBA(255, 255, 238, 210))
+    nvgFill(ctx)
+    -- 中心菱形反光
+    nvgBeginPath(ctx)
+    nvgMoveTo(ctx, cx, cy - r * 0.40)
+    nvgLineTo(ctx, cx + r * 0.16, cy)
+    nvgLineTo(ctx, cx, cy + r * 0.40)
+    nvgLineTo(ctx, cx - r * 0.16, cy)
+    nvgClosePath(ctx)
+    nvgFillColor(ctx, nvgRGBA(255, 251, 214, 190))
+    nvgFill(ctx)
 end
 
 function Hud.DrawGameOver(ctx, w, h, st)
@@ -614,13 +622,12 @@ function Hud.DrawGameOver(ctx, w, h, st)
             local coinText = string.format(Text.rewardFormat, rec.coinsEarned or 0, rec.coins or 0)
             nvgFontSize(ctx, 15)
             local adv = nvgTextBounds(ctx, 0, 0, coinText, nil) or (#coinText * 15)
-            local iconPx = 1.6
-            local iconSize = 12 * iconPx
+            local iconSize = 19
             local gap = 7
             local totalW = iconSize + gap + adv
             local startX = ux - totalW * 0.5
             local textY = lineY + 23
-            DrawCoinIcon(ctx, startX, textY - iconSize * 0.5, iconPx)
+            DrawCoinIcon(ctx, startX + iconSize * 0.5, textY, iconSize)
             nvgFillColor(ctx, nvgRGBA(255, 226, 130, 245))
             nvgTextAlign(ctx, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE)
             nvgText(ctx, startX + iconSize + gap, textY, coinText, nil)

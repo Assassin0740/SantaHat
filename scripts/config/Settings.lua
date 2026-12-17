@@ -111,17 +111,16 @@ Settings.SnowballBody = {
 }
 
 -- ----------------------------------------------------------------------------
--- 像素风基准：PixelCamera 的低分辨率世界（360p，高 360 像素）下每世界单位 45 像素
--- （相机高 orthoSize * 2 = 8）。贴图世界尺寸统一取「源像素 × 整数倍 / 45」，
--- 每个源像素在低分辨率画布上正好占整数个像素块，最近邻放大 3 倍后块大小均匀。
+-- 世界尺寸基准：360p 视口（高 360 基准像素，相机高 orthoSize * 2 = 8）下每世界单位 45 像素。
+-- 贴图世界尺寸统一取「源像素 × 整数倍 / 45」：1080p 下每单位 135 像素，与 360p 等比，
+-- 整张画面按窗口分辨率平滑缩放；角色/帽子仍保持原 32px 像素画的比例与位置。
 -- ----------------------------------------------------------------------------
-Settings.PixelPpu = 45
+Settings.BasePpu = 45
 
--- 帽子：贴图 38x38（由原 32x32 最近邻放大，保持 1 倍像素块），按 1 倍整数像素绘制
--- （38/45 世界单位 → 360p 下正好 38 像素）。物理碰撞圆半径沿用原工程 0.42，
--- 直径 2*0.42*45 = 37.8px 与 38px 视觉宽度只差 0.1px（原 32px 视觉宽度差约 3px 已消除）。
+-- 帽子：贴图 38x38（由原 32x32 放大，与物理碰撞圆对齐），世界尺寸 38/45。
+-- 物理碰撞圆半径沿用原工程 0.42，直径 2*0.42*45 = 37.8 与视觉宽度 38 只差 0.1 基准像素。
 Settings.HatBody = {
-    Size = 38 / Settings.PixelPpu,
+    Size = 38 / Settings.BasePpu,
     ColliderHalf = 0.42,
     Restitution = 0.42,       -- 帽子撞地面/挡墙/其他帽子弹跳
     Friction = 0.16,          -- 低摩擦，掉落时在基地里滑/滚一段
@@ -265,12 +264,12 @@ function Settings.SkinsFor(charId)
     return out
 end
 
--- 界面像素图片资源（由 assets/generators/gen_ui_pixel.py 生成）
+-- 界面图片资源（由 assets/generators/gen_ui.py 生成）
 Settings.UI = {
     CoinImage = "image/ui/coin.png",
 }
 
---- 角色/皮肤头像图路径（64x64 像素图，源自对应皮肤图集第 0 帧）
+--- 角色/皮肤头像图路径（64x64 图，源自对应皮肤图集第 0 帧的 2x 放大）
 ---@param skinId string
 ---@return string
 function Settings.SkinPortraitPath(skinId)
@@ -291,14 +290,14 @@ Settings.Level = {
         { x =  4.400, y = 0.074, w = 2.450, h = 0.634, spriteY = -0.250, spriteW = 2.450, spriteH = 1.283 },
     },
 
-    -- 基地：贴图 60x31，按 4 倍整数像素绘制（240x124 / 45 世界单位）；
+    -- 基地：贴图 60x31，世界尺寸 240/45 x 124/45（约 4 倍源像素，按窗口分辨率平滑缩放）；
     -- 触发器盒仍按原场景 BoxCollider2D 的 size/offset 折算
     Bases = {
         { camp = 1, x = -18.622, y = -1.216,
-          spriteW = 240 / Settings.PixelPpu, spriteH = 124 / Settings.PixelPpu,
+          spriteW = 240 / Settings.BasePpu, spriteH = 124 / Settings.BasePpu,
           boxW = 4.750061, boxH = 7.07984, boxOffX = -0.34007645, boxOffY = 2.2482536 },
         { camp = 2, x =  18.300, y = -1.220,
-          spriteW = 240 / Settings.PixelPpu, spriteH = 124 / Settings.PixelPpu,
+          spriteW = 240 / Settings.BasePpu, spriteH = 124 / Settings.BasePpu,
           boxW = 4.824766, boxH = 7.336725, boxOffX = 0.22292995, boxOffY = 2.3766966 },
     },
 
@@ -352,10 +351,10 @@ Settings.Level = {
 
     -- 天空背景：BackGroundBack.png 挂在场景里名为 "BackGround" 的节点上（静态，无视差）
     -- 贴图世界尺寸 = 1024/12 x 228/12；节点世界位置 = localPosition + 父节点偏移 (4.4, -0.25)
-    -- 冬夜背景 738x415 像素版：世界尺寸 738/45 x 415/45，低分辨率画布上正好 1:1 采样，带轻微视差（0.06）。
+    -- 冬夜背景（1920x1080 矢量风渐变插画）：世界尺寸 16.4 x 9.225，带轻微视差（0.06）。
     Backdrop = {
         x = 0.0, y = 0.01,
-        w = 738 / Settings.PixelPpu, h = 415 / Settings.PixelPpu,
+        w = 16.4, h = 9.225,
         parallax = 0.06,
     },
 }
@@ -391,14 +390,12 @@ Settings.Textures = {
 }
 
 -- 角色图集：1472x32，46 帧，每帧 32x32，横排。
--- 按 2 倍整数像素绘制：WorldSize = 64/45（= 32 / 22.5），Ppu = 45/2。
--- 像素摄像机 360p（45 px/世界单位）下每帧正好 64 像素 = 2 倍整数放大，
--- 540p（67.5 px/世界单位）下 96 像素 = 3 倍，像素块大小均匀不发虚。
+-- 世界尺寸 64/45（≈ 32 源像素 / 22.5），角色在 8 单位高的画面里约占 1.42 单位。
 Settings.CharacterSheet = {
     FrameSize = 32,
     FrameCount = 46,
-    Ppu = Settings.PixelPpu / 2,
-    WorldSize = 64 / Settings.PixelPpu,
+    Ppu = Settings.BasePpu / 2,
+    WorldSize = 64 / Settings.BasePpu,
     Path = function(id) return "image/character/" .. id:gsub("^%l", string.upper) .. ".png" end,
 }
 

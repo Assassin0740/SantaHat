@@ -1,15 +1,13 @@
 -- ============================================================================
 -- validate_resilience.lua — 资源缺失/创建失败注入验证（无引擎错误日志）
--- 在 Lua 边界替换资源回调 / 图像与字体创建函数 / 低分辨率纹理对象来模拟失败：
---   缺失贴图回调 nil、nvgCreateImage 失败、字体加载失败、未知音效、
---   PixelCamera 纹理创建失败与 nvgCreateVideo 失败回退、注入后恢复。
+-- 在 Lua 边界替换资源回调 / 图像与字体创建函数来模拟失败：
+--   缺失贴图回调 nil、nvgCreateImage 失败、字体加载失败、未知音效，注入后恢复。
 -- 注入均为进程内临时替换，结束后恢复，正常渲染不受影响且报告无引擎错误。
 -- ============================================================================
 
 local Standalone = require("network.Standalone")
 local SpriteCache = require("core.SpriteCache")
 local Sfx = require("core.Sfx")
-local PixelCamera = require("game.PixelCamera")
 local Telemetry = require("core.Telemetry")
 local Util = require("core.Util")
 local Profile = require("core.Profile")
@@ -122,49 +120,6 @@ local function TestFontFail()
             tostring(loadedThrow)))
 end
 
-local function TestPixelCameraFailFallback()
-    -- Texture2D 创建/SetSize 失败 → DrawWorld 回退 drawFn(w, h)
-    local origTex = Texture2D
-    PixelCamera.Destroy()
-    local fake = {
-        SetNumLevels = function() end,
-        SetSize = function() return false end,
-        Dispose = function() end,
-    }
-    local setOk = pcall(function()
-        _G.Texture2D = { new = function() return fake end }
-    end)
-    local calledW, calledH = nil, nil
-    local ok, err = pcall(function()
-        PixelCamera.DrawWorld(nvg, 1280, 720, function(w, h) calledW, calledH = w, h end)
-    end)
-    pcall(function() _G.Texture2D = origTex end)
-    Check("pixelcam_texture_fail_fallback",
-        setOk and ok and calledW == 1280 and calledH == 720
-            and HasResourceError("pixelcam"),
-        string.format("injectable=%s ok=%s called=%sx%s err=%s",
-            tostring(setOk), tostring(ok), tostring(calledW), tostring(calledH), tostring(err)))
-
-    -- nvgCreateVideo 返回 0 → 释放临时纹理后回退 drawFn(w, h)
-    local origVideo = nvgCreateVideo
-    local canInject = pcall(function() _G.nvgCreateVideo = function() return 0 end end)
-    if canInject then
-        PixelCamera.Destroy()
-        local w2, h2 = nil, nil
-        local ok2, err2 = pcall(function()
-            PixelCamera.DrawWorld(nvg, 1280, 720, function(w, h) w2, h2 = w, h end)
-        end)
-        pcall(function() _G.nvgCreateVideo = origVideo end)
-        Check("pixelcam_video_fail_fallback",
-            ok2 and w2 == 1280 and h2 == 720,
-            string.format("ok=%s called=%sx%s err=%s", tostring(ok2), tostring(w2), tostring(h2), tostring(err2)))
-    else
-        pcall(function() _G.nvgCreateVideo = origVideo end)
-        P("SKIP pixelcam_video_fail_fallback 注入不可用")
-    end
-    PixelCamera.Destroy()
-end
-
 Standalone.onTick = function(dt)
     t = t + dt
     pt = pt + dt
@@ -191,17 +146,6 @@ Standalone.onTick = function(dt)
             Sfx.SetMuted(false)
             Check("sfx_volume_clamp", v0 == 0 and v1 == 1, string.format("neg->%.2f big->%.2f", v0, v1))
 
-            -- 像素相机低分辨率尺寸
-            local lw1, lh1, sc1 = PixelCamera.GetLowSize(1920, 1080)
-            local lw2, lh2, sc2 = PixelCamera.GetLowSize(1280, 720)
-            local lw3, lh3, sc3 = PixelCamera.GetLowSize(2340, 1080)
-            Check("pixelcam_low_size", lw1 == 640 and lh1 == 360 and sc1 == 3
-                and lw2 == 640 and lh2 == 360 and sc2 == 2
-                and lw3 == 780 and lh3 == 360 and sc3 == 3,
-                string.format("%dx%d/%d %dx%d/%d %dx%d/%d", lw1, lh1, sc1, lw2, lh2, sc2, lw3, lh3, sc3))
-
-            TestPixelCameraFailFallback()
-
             phase = "phase2"
             pt = 0
         end
@@ -213,9 +157,8 @@ Standalone.onTick = function(dt)
             Check("resource_errors_logged", HasResourceError("texture", MISSING_TEX)
                 and HasResourceError("texture", CREATE_FAIL_TEX)
                 and HasResourceError("font", "Fonts/__mock_missing_font__.ttf")
-                and HasResourceError("sound", "__mock_missing_sound__")
-                and HasResourceError("pixelcam"),
-                "telemetry history has texture/font/sound/pixelcam resource_error")
+                and HasResourceError("sound", "__mock_missing_sound__"),
+                "telemetry history has texture/font/sound resource_error")
 
             local okPlay = pcall(function()
                 Profile.SetTutorialSeen(true)
@@ -239,10 +182,10 @@ Standalone.onTick = function(dt)
 
     if phase == "recover" then
         if pt > 0.6 then
-            Check("pixelcam_recovered", PixelCamera.IsActive() == true,
-                "IsActive=" .. tostring(PixelCamera.IsActive()))
             Check("sprite_normal_ready", SpriteCache.IsReady("image/game/Hat.png") == true,
                 "Hat ready=" .. tostring(SpriteCache.IsReady("image/game/Hat.png")))
+            Check("backdrop_normal_ready", SpriteCache.IsReady("image/game/BackdropWinter.png") == true,
+                "Backdrop ready=" .. tostring(SpriteCache.IsReady("image/game/BackdropWinter.png")))
             Check("game_still_playing", sim.state == sim.STATE.Playing,
                 "state=" .. tostring(sim.state))
             P("RESULT pass=%d fail=%d", pass, fail)

@@ -1,6 +1,6 @@
 # 雪帽大作战（SnowHatMaker）
 
-TapTap 制造（UrhoX + Lua 5.4）版 3v3 抢帽对战小游戏：单机 3v3 人机对战（本地玩家 + 5 个 AI）与多人联机共用同一套权威 `Sim`，像素风渲染（约 640x360 低分辨率世界 + 最近邻放大，整数倍像素）。
+TapTap 制造（UrhoX + Lua 5.4）版 3v3 抢帽对战小游戏：单机 3v3 人机对战（本地玩家 + 5 个 AI）与多人联机共用同一套权威 `Sim`，全分辨率平滑渲染（矢量高光/渐变雪景 + 高清冬夜背景，角色保留清晰手绘像素贴图，已移除像素相机与像素九宫格 UI）。
 
 ## 玩法
 
@@ -34,7 +34,7 @@ TapTap 制造（UrhoX + Lua 5.4）版 3v3 抢帽对战小游戏：单机 3v3 人
 - **金币与皮肤商店**：每局结算发放金币（参与 10 + 获胜 20 + 每顶入库 3 + 每顶抢帽 1 + 每次命中 1，单局上限 120），本地存档保存并在选角页显示；「皮肤商店」可用金币购买/装备 4 款像素皮肤（冰霜辣椒 60、薄荷桃子 60、紫电雷子 80、赤焰茄子 80 金币），只改本地玩家贴图、不改角色数值也不走网络同步。其中**冰霜辣椒为手绘像素皮肤**（非纯换色：三峰冰晶王冠、雪霜杯盖、冰青叶片、雪花徽记、冰晶纽扣、白绒蓝靴，由 `assets/generators/gen_skin_lazi_ice.py` 对全部 46 帧逐帧对齐主体后像素层绘制，其余 3 款为换色）。结算面板额外显示本局金币与当前总数。
 - **首次引导 / 玩法说明**：首次启动自动弹出规则与操作说明；选角页「玩法说明」可随时重看。
 - **暂停 / 设置**：暂停期间冻结模拟、物理与输入；选角页「设置」与暂停面板都可调音量（0–100）、音效开关、背景音乐开关（默认静音、音乐关，存档 `audioRev=2` 自动迁移旧存档）；选角页「退出游戏」带确认弹窗；面板内可查看操作说明（暂停面板）、返回选角。
-- **界面与音频**：选角/设置/退出/商店/暂停/结算统一为像素九宫格皮（Kenney UI Pack: Pixel Adventure，CC0）与 Noto Sans SC 粗体标题；真实音效/BGM 资源（`assets/audio/`），静音/音量/音乐开关持久化，验证/测试模式下音频自动静默不初始化声卡。
+- **界面与音频**：选角/设置/退出/商店/暂停/结算统一为平滑矢量圆角界面（奶油渐变卡片、渐变胶囊按钮含悬停/按下态、圆角头像框、矢量渐变金币图标，Mixer 字体 Noto Sans SC Black），角色/皮肤头像保留 64x64 像素图；真实音效/BGM 资源（`assets/audio/`），静音/音量/音乐开关持久化，验证/测试模式下音频自动静默不初始化声卡。
 - **结算**：显示获胜方/获胜原因、双方比分、个人战绩、MVP 与全员榜单、本地队伍胜负结论、本局金币与当前金币总数；提供「再来一局」「换角色」（联机结算显示个人胜负/战绩，无暂停按钮；「再来一局」自动带原角色重新进入匹配队列）。
 - **轻量留存**：本地保存音量/静音/引导已读、胜/负/连胜、最佳连胜、单局最高入库、角色使用次数、金币、已购/已装备皮肤（不保存任何账号或个人信息，不上传）。
 - **联机兜底**：开局携带协议版本（当前 v3），服务器不一致回 `VersionMismatch` 并弹出阻断提示；本地断线先提示等待重连，超时弹出退出面板；服务器对掉线/离开玩家转 AI 接管并广播房间提示。
@@ -78,16 +78,16 @@ taptap-maker preview validate --target-dir "D:/Unity Project/SnowHatMaker" \
 | `validate_net_match.lua` | 联机匹配队列端到端（需先 `taptap-maker build`）：入队面板与字段、计时走动、重复请求不重置、取消匹配、30 秒超时 AI 补满自动开局并进入对局（13 项；等待时间用墙钟 `os.time` 判定） |
 | `validate_economy.lua` | 金币奖励公式与上限、结算写入、皮肤购买/装备/余额不足/存档重读持久化（29 项） |
 | `validate_matchmaking.lua` | 匹配队列纯逻辑：默认 30s、重复请求不重置、超时 timeout、满 6 人或在线真人全入队立即 full、取消关闭、状态字段（25 项） |
-| `validate_ui_modes.lua` | 选角页模式切换、难度显隐、模式说明弹窗、匹配中面板、皮肤商店与金币显示（31 项，0 Layout Warning） |
+| `validate_ui_modes.lua` | 选角页模式切换、难度显隐、模式说明弹窗、匹配中面板、皮肤商店与金币显示（32 项，0 Layout Warning） |
 | `validate_mode_shot.lua` / `validate_skin_shot.lua` / `validate_result_shot.lua` | 联机模式选角（难度隐藏/提示可见）、已装备手绘像素皮肤「冰霜辣椒」对局渲染（`atlasReady=true` 截图核对冰晶王冠/蓝白配色）、结算金币行截图核对 |
 | `validate_leak.lua` | 连续 3 局自然对局（18500 帧）帽子有界/重开清零/终局球/静态节点/内存稳定（10 项） |
 | `validate_movement.lua` | 跳跃/可变跳高/二段跳/跳板/平台 6 项物理断言 |
 | `validate_safearea.lua` | 安全区读取/异常钳制/Menu 按钮让位/HUD 实际应用（模拟刘海屏注入，9 项） |
 | `validate_lowfps.lua` | 帧步长钳制：9.5 秒单帧/连续 0.25 秒低帧/负数与 NaN 帧（10 项） |
 | `validate_lifecycle.lua` | 切后台/回前台真实引擎生命周期事件：自动暂停冻结、回前台保持暂停提示、继续恢复、输入丢失与恢复、前台视口同步、结算不误暂停（18 项，含截图） |
-| `validate_resilience.lua` | 资源缺失与 PixelCamera 创建失败边界注入（14 项，无引擎错误日志，报告 PASS） |
+| `validate_resilience.lua` | 资源缺失边界注入与背景/精灵就绪校验（12 项，无引擎错误日志，报告 PASS） |
 | `validate_balance.lua` | 全 AI 四角色轮换 8 局（每局独立种子）统计：节奏/分差/领先易手/双方产出/按出场归一化角色压制 11 项 |
-| `validate_perf.lua` | 桌面性能基线：一局 + 重开帧耗时 p50/p95/p99/均值、Lua 内存增长、场景节点 8 项 |
+| `validate_perf.lua` | 桌面性能基线：一局 + 重开帧耗时 p50/p95/p99/均值、Lua 内存增长、场景节点 8 项（全分辨率平滑渲染后均值接近 60Hz 上限，详见 CHANGELOG 2026-12-17） |
 | `validate_telemetry.lua` | 统一 `[EVENT]` 埋点格式/历史上限/开局/得分/结算/重开/返回选角（10 项） |
 | `validate_dpr.lua` | 高 DPR 缩放（模拟 DPR=3 + 刘海安全区）：基准像素换算与 UI 库一致、HUD/VirtualControls/Menu 同坐标系、鼠标瞄准与 DPR 无关；模拟视口变化 1920x1080@3x→1280x720@1x 后全部自动同步刷新（18 项，含截图） |
 | `validate_dpr_menu.lua` | 高 DPR 手机基准视口（约 905x509）下选角/玩法说明紧凑布局无溢出（4 项，含截图；日志无 Layout Warning） |
@@ -99,8 +99,8 @@ taptap-maker preview validate --target-dir "D:/Unity Project/SnowHatMaker" \
 ## 合规与素材说明
 
 - **素材来源与许可**：
-  - 冬夜背景 `assets/image/game/BackdropWinter.png`（738x415 像素版）由工程内 `assets/generators/gen_backdrop.py` 纯程序化生成（固定随机种子，完全自绘夜空/云层/月亮/雪山/雪地），可随时复现，无外部许可与署名义务；金币图标与 8 张角色/皮肤头像由 `assets/generators/gen_ui_pixel.py` 程序化生成。
-  - 界面按钮（红/蓝/绿/金及按下态）、面板（羊皮纸/石板）、棕色框来自 **Kenney UI Pack: Pixel Adventure（CC0 1.0 公共领域）**，按九宫格绘制；粗体标题字体 `assets/Fonts/Bold.ttf` 为 **Noto Sans SC Black（SIL Open Font License 1.1）**。
+  - 冬夜背景 `assets/image/game/BackdropWinter.png`（1920x1080 平滑矢量风插画，由早期 3840x2160 原图降采样）为工程内资源，无外部许可与署名义务；金币图标（96x96 抗锯齿矢量风）与 8 张角色/皮肤头像由 `assets/generators/gen_ui.py` 程序化生成。
+  - 界面按钮/卡片/边框均为 `Menu.lua`/`Hud.lua` 用 NanoVG 运行时绘制的矢量渐变与阴影（不再使用九宫格贴图；原 Kenney Pixel Adventure 像素按钮/面板贴图已删除，Kenney 素材不再随工程分发）；粗体标题字体 `assets/Fonts/Bold.ttf` 为 **Noto Sans SC Black（SIL Open Font License 1.1）**。
   - 角色/帽子/基地贴图与皮肤图集来自自有 Unity 原工程《雪帽大作战》（`D:/Unity Project/My project (2)`）及工程内派生（`gen_skin_lazi_ice.py` 手绘像素 / 调色板重映射）；音效与 BGM（`assets/audio/` 下 pop/slash/charge/cheer 与 menu/battle/over）取自自有 Unity 工程《戳你泡泡一 KickBubble》《戳你泡泡二 Split Mask》，无外部版权素材。
 - **隐私说明**：游戏不收集、不上传个人信息，无账号与定位/通讯录等权限；仅在本机沙箱存档 `snowhat_profile.json` 保存设置与战绩，可由玩家清除应用数据一并删除。
 - **健康游戏提示**：适度游戏益脑，沉迷游戏伤身；建议未成年人在监护人指导下合理安排游戏时间。
@@ -110,7 +110,7 @@ taptap-maker preview validate --target-dir "D:/Unity Project/SnowHatMaker" \
 
 - 按用户 2026-12-16 决定不做真机/模拟器实机测试；以下结论均基于桌面 preview 运行时（Windows）与模拟/接口注入，不冒称实体手机通过。未在真实手机与低端机上实测触控手感、刘海/胶囊安全区、高 DPR 缩放与长时帧率。
 - 已覆盖验证：桌面预览 1920x1080、1280x720、2340x1080 暂停/结算/选角截图核对无重叠或截断；键鼠结构输入注入（`validate_input.lua` 14/14）；触控虚拟控件真实触摸接口驱动（`validate_touch.lua` 33/33：摇杆/跳/雪球蓄力/瞄准轮/三指同按/投掷/错误 touchId 与区域外拒绝，含截图）；模拟刘海安全区注入（`validate_safearea.lua` 9/9）；模拟高 DPR=3 下全界面基准像素换算、安全区换算、鼠标坐标与视口变化同步（`validate_dpr.lua` 18/18）；高 DPR 紧凑选角/说明面板（`validate_dpr_menu.lua` 4/4）；帧步长注入（`validate_lowfps.lua` 10/10）；真实引擎生命周期事件自动暂停/回前台恢复（`validate_lifecycle.lua` 18/18）。
-- 资源缺失/PixelCamera 创建失败已用边界注入验证（`validate_resilience.lua` 14/14 断言 PASS，报告无引擎错误）；全 AI 8 局统计见 `validate_balance.lua`（11/11 PASS：平均分差 2.12、最大分差 4、7/8 局领先易手 ≥2、角色人均贡献比 0.89–1.11）。
+- 资源缺失边界注入与精灵/背景就绪已用验证（`validate_resilience.lua` 12/12 断言 PASS，报告无引擎错误）；全 AI 8 局统计见 `validate_balance.lua`（11/11 PASS：平均分差 4.88、最大分差 8、6/8 局领先易手 ≥2、角色场均贡献比 0.98–1.03）。
 - 桌面预览性能基线：`validate_perf.lua` 8/8 PASS（平均帧耗时 5.460ms、p50 5ms、p95 9ms、p99 11ms、Lua 内存增长 176KB、节点 18→31）；游戏包体静态占用 553KB（脚本 409KB、素材 76KB，引擎运行时由平台提供）；低端实体机持续帧率未测（按用户决定不做实机测试）。
 - 关键事件埋点为本地结构化日志 `[EVENT]`（不联网上报），见 `scripts/core/Telemetry.lua`；全部界面/联机提示文案集中在 `scripts/config/Text.lua`。
 - 多真人同时在线的掉线重连由远端测试服最小链路（1 真人 + 5 AI 补齐或 30 秒超时 AI 补满）、协议不一致与引擎弱网模拟（`validate_net_jitter.lua` 6/6）覆盖，未做多台实体机联调（按用户决定不做实机测试）。

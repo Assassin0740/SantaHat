@@ -1,20 +1,27 @@
 # HANDOFF — 《雪帽大作战》TapTap 制造版（SnowHatMaker）
 
-> 面向接手的 AI / 开发者。更新于 2026-12-16。
+> 面向接手的 AI / 开发者。更新于 2026-12-17。
 > 工程：`D:/Unity Project/SnowHatMaker`（TapTap 制造，UrhoX + Lua 5.4），由 Unity 工程《雪帽大作战》`D:/Unity Project/My project (2)` 移植。
 
 ## 1. 目标
 
-单机 **3v3 人机对战**（本地玩家 + 5 个 AI），像素风统一视觉；每次改动后用 `taptap-maker preview validate` 实测回归。
+单机 **3v3 人机对战**（本地玩家 + 5 个 AI），全分辨率平滑渲染（矢量世界 + 高清冬夜背景 + 清晰手绘像素角色）+ 矢量圆角界面；每次改动后用 `taptap-maker preview validate` 实测回归。
 
 ## 2. 现场状态（2026-12-17 更新）
 
+- **2026-12-17 上午视觉平滑化（用户反馈像素风丑）**：
+  - 删除 `scripts/game/PixelCamera.lua`（+`.meta`）；`Standalone.Render`/`Client.Render` 去掉低分辨率世界纹理与 blit，直接 `View.Draw` + `View.DrawTrajectory` + `Hud.Draw` + `Input.Draw`，全分辨率 `nvgBeginFrame`。
+  - `View.lua` 恢复平滑矢量绘制（Glow/SoftEllipse 柔光、圆角雪堤/平台渐变/冰棱/雪堆、圆形色环、柔光飘雪），保留 SafeArea 引导/开局提示避让、皮肤、背帽胶囊、门洞光、蓄力朝前修正、Pick +1 飘字；`DrawBackground` 背景就绪且盖满视口时跳过兜底全屏渐变。
+  - `BackdropWinter.png` 恢复平滑冬夜插画并降采样为 1920x1080（线性过滤）；`Settings.BasePpu=45`（原 PixelPpu 更名），角色 32x32 图集仍最近邻保持清晰像素造型。
+  - `Menu.lua`/`Hud.lua` 改矢量渐变圆角卡片/按钮/头像框/金币图标；`gen_ui_pixel.py` 更名 `gen_ui.py`（`coin.png` 96x96 抗锯齿），删除 Kenney 像素 UI 贴图 `ui_box_brown/ui_btn_*/ui_panel_*`（工程不再分发 Kenney 素材）。
+  - 验证：`validate_perf` 7600 帧 `COMPLETED`/PASS 8/8（`avg=5.212ms`、p50=5ms、p95=6ms、p99=7ms、max=75ms、fps=191.9、内存 +210KB、节点 18→32）；`validate_resilience` 12/12；`validate_solo` 6800 帧 PASS；`validate_menu/validate_ui_modes(32/32)/validate_settings/validate_help/validate_dpr_menu/validate_pause/validate_pauseshot/validate_result_shot/validate_attract(37)/validate_economy(29/29)/validate_safearea(9/9)/validate_lifecycle(18/18)/validate_dpr(18/18)/validate_result(3/3)/validate_touch(33/33)/validate_input(14/14)/validate_friendly(4/4)/validate_facing(14/14)/validate_movement(6/6)/validate_difficulty(8/8)/validate_skin_shot` 均 PASS，0 lua/resource/engine errors、0 Layout Warning。
+  - 兼顾：`validate_balance.lua` 的 `rhythm_back_and_forth`（lively=5/8）仍为上一提交遗留阈值边缘项，未改阈值；本轮未动物理/数值。
 - **2026-12-17 凌晨修复（用户试玩反馈：雪球打队友 / 操作有延迟）**：
   - 雪球友伤：碰撞分组按阵营拆分（`Settings.Group.PlayerBlue/PlayerRed/SnowballBlue/SnowballRed` + `PlayerGroup/EnemyPlayerGroup/SnowballGroup/EnemySnowballGroup`），雪球引信后只与敌方玩家碰撞，`OnSnowballContact` 兜底早退；玩家彼此仍碰撞。新增 `scripts/validate_friendly.lua` 4/4 PASS。
   - 操作发慢：① `Sim:ClearEntitiesAndResetPlayers` 不再清零 `groundContacts/isGrounded`——传送后脚底传感器与地面接触持续不触发 `BeginContact`，曾导致开局直到首次起跳全员处于空中模式（`AirAccel=24`、无 `TurnBoost`，地面为 62/1.7），修复后开局即 `isGrounded=true`（`validate_input` 右移 `dx=3.76`、反向 `dx=-2.37`）；② `Settings.Level.Camera.followSpeed` 5→14 减少画面拖后。
   - 回归：`validate_input` 14/14、`validate_touch` 33/33、`validate_facing` 14/14、`validate_movement` 6/6、`validate_difficulty` 8/8、`validate_solo` 6800 帧 PASS、`validate_friendly` 4/4；`validate_balance` 11/12（平均分差 3.62、最大 7、蓝 4:4 红，仅 `rhythm_back_and_forth` lively=5/8 差 1 局，详见 CHANGELOG 2026-12-17）。
   - 验证器改动：`validate_input`/`validate_facing` 与 `validate_touch`/`validate_movement` 一致禁用非本地玩家物理体（`validate_facing` AI 阶段恢复）；`validate_facing` 的朝向矛盾检查排除眩晕/击退与腾空被外力推动样本。
-- 已实现：3v3 对战与 AI 协作、冬夜雪景、像素摄像机（640x360 低分辨率 + 最近邻放大）、像素尺寸统一、单机 AI 难度三档、加时金帽。
+- 已实现：3v3 对战与 AI 协作、平滑高清冬夜雪景（矢量渲染 + 全分辨率）、单机 AI 难度三档、加时金帽。
 - 2026-12-16 新增：本地设置与轻量留存（`core/Profile.lua`：音量/静音/玩法说明已读/胜-负-连胜-最佳连胜-最高入库/角色使用）、Sfx 音量缩放、首局自动玩法说明 + 选角随时重看、暂停/设置面板（继续、音量滑块、音效开关、操作说明、返回选角；暂停冻结模拟/PhysicsWorld2D/输入）、结算获胜原因/个人战绩/生涯记录/新纪录、“换角色”按钮、开局目标提示、联机协议 v2（`Protocol` 不一致回 `VersionMismatch` 并弹退出面板）、掉线等待重连提示/超时退出面板、掉线/重连/离开广播提示、安全区适配（`core/SafeArea.lua`：Hud 顶栏/提示/结算排行榜与 Menu 暂停/结算按钮按刘海/圆角/手势条让位）、统一 `[EVENT]` 埋点（`core/Telemetry.lua`）、帧步长钳制（`Util.ClampDt` 0.1s，Sim/单机/客户端/服务器）、联机首连 8 秒超时面板。
 - 2026-12-16 实测 PASS（均 `lua_errors=0 resource_errors=0 engine_errors=0`，0 `STUCK/OOB`）：
   - `validate_solo.lua`（6800 帧 90 秒对局 + 重开，PASS）
@@ -29,7 +36,7 @@
   - `validate_safearea.lua`（9/9：1920x1080 与 2340x1080 下模拟刘海注入，Menu/Hud 让位与异常钳制）
   - `validate_lowfps.lua`（10/10：9.5 秒单帧只推进 0.1s、8×0.25s 低帧只推进 0.8s、负数/NaN 帧 0 推进）
   - `validate_telemetry.lua`（10/10：boot/match_start/score/game_over/restart/back_to_select 埋点与历史上限）
-  - `validate_resilience.lua`（14/14 断言 PASS 且报告 PASS：边界注入缺失贴图/创建失败/字体失败/未知音效、PixelCamera 纹理与 video 失败回退，0 引擎错误）
+  - `validate_resilience.lua`（当前 12/12 断言 PASS 且报告 PASS：边界注入缺失贴图/创建失败/字体失败/未知音效、背景/精灵就绪；原 PixelCamera 注入已随相机删除而移除）
   - `validate_balance.lua`（4/4 PASS：全 AI 四局 6:11、6:9、1:12、13:5，四角色人均贡献 16.8–25.7、最高占比 35%）
   - 文案集中：`scripts/config/Text.lua` 已接管 HUD/Menu 全部用户文案与联机提示；`Util.CreateFont` 统一字体容错
   - 构建后联机：`validate_net.lua` PASS、`validate_net_mismatch.lua` 3/3 PASS（`[EVENT] net_error reason=version_mismatch`）
@@ -100,11 +107,10 @@
 
 ## 5. 关键文件（均在 `D:/Unity Project/SnowHatMaker/`）
 
-- 入口/渲染：`scripts/network/Standalone.lua`（单机 3v3 宿主 + `Standalone.Render` 像素相机）、`scripts/network/Client.lua`
-- 像素相机：`scripts/game/PixelCamera.lua`（640x360 Texture2D + FILTER_NEAREST，失败回退直画）
-- 视图：`scripts/game/View.lua`（`Draw` 画世界层；`DrawOverlay` 画飘字/「你-AI」/引导线；像素阶梯阵营环与自身金环、像素地面/平台/雪堆/冰棱、像素飘雪）
+- 入口/渲染：`scripts/network/Standalone.lua`（单机 3v3 宿主 + `Standalone.Render` 全分辨率直接绘制）、`scripts/network/Client.lua`（不再有 PixelCamera）
+- 视图：`scripts/game/View.lua`（`Draw` 画世界/飘字/引导等全部层；平滑矢量柔光/圆角雪堤/平台/雪堆/冰棱/圆形色环/柔光飘雪）
 - 逻辑：`scripts/game/Sim.lua`、`Entities.lua`（帽子挡墙分层、逐顶拾取、清空判据、加时金帽）、`Bot.lua`（防守位协作、单趟上限 carryCap、三档难度 `Bot.SetDifficulty`、按住跳跃修复）
-- 配置/缓存：`scripts/config/Settings.lua`（`PixelPpu=45`：帽子 38/45 1x、基地 240x124/45 4x、角色 64/45 2x、背景 738x415/45 1x）、`scripts/core/SpriteCache.lua`
+- 配置/缓存：`scripts/config/Settings.lua`（`BasePpu=45`：帽子 38/45、基地 240x124/45、角色图集 64/45/2、背景 1920x1080 线性过滤 16.4x9.225 世界）、`scripts/core/SpriteCache.lua`（仅背景线性过滤，角色/帽子等保持最近邻）
 - UI/输入：`scripts/ui/Hud.lua`、`Menu.lua`（难度按钮 + 角色特性文案）、`scripts/core/Input.lua`
 - 验证：`scripts/validate_solo.lua`、`validate_menu.lua`、`validate_input.lua`、`validate_touch.lua`、`validate_facing.lua`、`validate_difficulty.lua`、`validate_sudden.lua`、`validate_net.lua`、`validate_pause.lua`、`validate_help.lua`、`validate_pauseshot.lua`、`validate_result.lua`、`validate_net_mismatch.lua`、`validate_net_lifecycle.lua`、`validate_net_jitter.lua`、`validate_lifecycle.lua`、`validate_leak.lua`、`validate_movement.lua`、`validate_safearea.lua`、`validate_lowfps.lua`、`validate_resilience.lua`、`validate_telemetry.lua`、`validate_balance.lua`、`validate_perf.lua`、`validate_dpr.lua`、`validate_dpr_menu.lua`、`validate_economy.lua`、`validate_matchmaking.lua`、`validate_ui_modes.lua`、`validate_mode_shot.lua`、`validate_skin_shot.lua`、`validate_result_shot.lua`、`validate_net_match.lua`
 - 模式/匹配/经济：`scripts/network/Matchmaking.lua`（服务端队列逻辑）、`scripts/config/Settings.lua`（`Economy`/`Skins`/`Matchmaking.Timeout=30`）、`scripts/core/Profile.lua`（`CalcReward/RecordMatch/GetCoins/AddCoins/BuySkin/EquipSkin/GetEquippedSkinId`）、`scripts/ui/Menu.lua`（模式行/商店行/匹配中面板/商店面板/模式说明）、皮肤图集 `assets/image/character/{Lazi_Ice,Leizi_Thunder,Qiezi_Flame,Taozi_Mint}.png`（1472x32 46 帧 + `.meta`；`Lazi_Ice` 为手绘像素造型）

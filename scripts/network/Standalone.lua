@@ -13,7 +13,6 @@ local Entities = require("game.Entities")
 local Sim = require("game.Sim")
 local Bot = require("game.Bot")
 local View = require("game.View")
-local PixelCamera = require("game.PixelCamera")
 local Input = require("core.Input")
 local Hud = require("ui.Hud")
 local Menu = require("ui.Menu")
@@ -165,7 +164,6 @@ function Standalone.Stop()
     Hud.Shutdown()
     Sfx.Shutdown()
     if nvg_ ~= nil then
-        PixelCamera.Destroy()
         nvgDelete(nvg_)
         nvg_ = nil
     end
@@ -551,23 +549,14 @@ end
 function Standalone.Render()
     if nvg_ == nil then return end
     local w, h, scale = Viewport.Refresh()
-    local pw, ph = Viewport.physW, Viewport.physH
     local ents = View.Collect()
 
-    -- 像素摄像机：世界（背景/地面/角色/特效）渲染到约 640x360 的低分辨率纹理
-    -- 低分辨率尺寸按物理像素选整数放大倍率，保证像素块均匀
-    PixelCamera.DrawWorld(nvg_, pw, ph, function(lw, lh)
-        View.Resize(lw, lh)
-        View.Draw(ents)
-    end)
-
-    -- 全分辨率一层（基准像素坐标 × scale 输出到物理像素）：最近邻放大世界 →
-    -- 清晰的浮字/标注/引导 → HUD → 虚拟控件
+    -- 整帧按窗口的逻辑分辨率直接绘制（nvgBeginFrame 的 scale 输出到物理像素）：
+    -- 背景/地形/角色/特效/浮字/引导都是高分辨率平滑缩放，不再经过低分辨率像素化纹理
     View.Resize(w, h)
     nvgBeginFrame(nvg_, w, h, scale)
-    PixelCamera.Blit(nvg_, w, h)
 
-    View.DrawOverlay(ents)
+    View.Draw(ents)
     -- 本地玩家的抛物线预览（背景演示时不画）
     if localPlayer_ ~= nil and localPlayer_.node ~= nil
         and not (sim_.attract and sim_.state == Sim.STATE.Selecting) then
