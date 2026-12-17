@@ -9,6 +9,11 @@
 
 ## 2. 现场状态（2026-12-17 更新）
 
+- **2026-12-17 深夜续 4（新增原创角色白桶/饭团 + 手绘皮肤 + 6 角色/12 款皮肤适配，本地提交）**：
+  - 新增 `assets/generators/gen_new_chars.py`（+`.meta`）：分层像素骨架 + 46 帧姿态表，输出 `Baitong.png`（经典白桶：白桶身/蓝灰圆顶盖/回收三角/藏青靴）、`Baitong_Gold.png`（黄金桶 60 金币：金身/红宝石徽记/金冠/闪光）、`Fantuan.png`（经典饭团：三角饭团/海苔腰封/酱油靴）、`Fantuan_Salmon.png`（三文鱼饭团 80 金币：三文鱼粉米身/鱼片/鱼籽/紫苏叶），均 1472x32/46 帧；描边只对原始实体外沿收集后一次写入。
+  - `Settings.lua`：新增角色 `baitong`（铁壁：0.95 移速/0.95 蓄力/0.80 受晕）与 `fantuan`（轻装：1.08 移速/0.90 蓄力/1.00 受晕），`CharacterOrder` 6 角色，`Skins` 12 款（每角色经典免费 + 1 付费）；`Text.lua` 帮助角色行压缩为 2 行避免紧凑屏溢出；`Menu.lua` 商店 6 列（列宽 134/按钮 128）、BP 选角 6 卡均分、商店卡片 maxWidth 880；`gen_ui.py`/`gen_team_outlines.py` 扩充列表并重生成 12 头像 + 24 描边（含 `.meta`）。
+  - 验证脚本改为动态数量并加固：`validate_team_outline` 等描边异步加载、6 人平地间距 1.6 再断言落地；`validate_attract`/`validate_bp`/`validate_economy`/`validate_ui_modes`/`validate_matchmaking` 计数全部按配置表推导。
+  - 回归（均 `COMPLETED`/PASS、0 lua/resource/engine errors、0 Layout Warning）：`validate_team_outline` 9/9、`validate_ui_modes` 32/32、`validate_economy` 30/30、`validate_attract` 38/38、`validate_bp` 29/29、`validate_dpr_menu` 6/6、`validate_menu` PASS、`validate_mode_shot`/`validate_skin_shot` PASS、`validate_friendly` 5/5；截图 `.tmp/shot_team_outline.png`（6 人同框蓝/红描边）、`.tmp/shot_ui_modes.png`（6 列商店 12 皮肤）、`.tmp/shot_mode_shot.png`（联机 BP 6 卡 6 席）。`validate_balance` 未重跑（12 局耗时）。
 - **2026-12-17 深夜续 3（雷子/茄子/桃子三款皮肤重制为手绘像素造型，本地提交）**：
   - 新增 `assets/generators/gen_skins_handdrawn.py`（+`.meta`）：逐帧剪影 IoU 对齐第 0 帧 + 锚点色最近邻重映射 + 分区换靴色 + ASCII 手绘点阵（邻接透明自动 1px 黑描边），输出仍为 1472x32/46 帧：紫电雷子（头顶闪电呆毛、腹前小闪电、3 枚电火花、金色电光靴）、赤焰茄子（叶萼变赤焰火冠 + 左右火舌、锯齿熔岩裂纹 + 分叉、飘浮火星、余烬靴）、薄荷桃子（薄荷叶冠 + 红樱桃 + 五瓣小白花、腹前旋纹糖徽、巧克力靴）。
   - `gen_ui.py` 重生成 3 张新皮肤 64x64 头像；`gen_team_outlines.py` 重生成 6 张 `_Blue/_Red` 描边图集（其余产物字节不变）；`Settings.lua` 皮肤表注释改为 4 款均手绘；皮肤 id/名称/价格/数量不变（8 项）。

@@ -71,7 +71,7 @@ Check("cancel_inactive", closed == false and reason == "inactive", tostring(reas
 -- 满 6 名真人立即 full
 q:Reset()
 q:SetOnlineHumans(6)
-for i = 1, 6 do q:Request(i, Settings.CharacterOrder[(i - 1) % 4 + 1]) end
+for i = 1, 6 do q:Request(i, Settings.CharacterOrder[(i - 1) % #Settings.CharacterOrder + 1]) end
 Check("full_six", q:RequestedCount() == 6 and q:Update(0.016) == "full",
     string.format("count=%d waitLeft=%.2f", q:RequestedCount(), q:GetWaitLeft()))
 

@@ -1,7 +1,7 @@
 -- ============================================================================
 -- validate_team_outline.lua — 角色阵营像素描边（蓝方蓝描边 / 红方红描边）验证
 -- 覆盖：
---   1) 16 张描边图集（8 角色/皮肤 × 蓝/红）预加载就绪
+--   1) #Skins×2 张描边图集（各角色/皮肤 × 蓝/红）预加载就绪
 --   2) 路径助手：经典与皮肤图集 → _Blue / _Red，中立不描边
 --   3) 对局实绘：蓝方玩家全部用 _Blue 图集、红方全部用 _Red 图集；
 --      帧格 36x36、世界尺寸 36/32 等比（屏幕像素大小不变）、无未描边角色残留
@@ -121,6 +121,14 @@ Standalone.onTick = function(dt)
     if phase == "observe" then
         observeTicks = observeTicks + 1
         if observeTicks < 3 then return end
+        -- 等全部描边图集异步加载就绪（最多 8s），避免首帧加载慢时误报
+        local loaded = true
+        for _, skin in ipairs(Settings.Skins) do
+            for _, camp in ipairs({ Settings.Camp.Blue, Settings.Camp.Red }) do
+                if not SpriteCache.IsReady(SpriteCache.TeamSheetPath(skin.path, camp)) then loaded = false end
+            end
+        end
+        if not loaded and phaseTimer < 8.0 then return end
 
         local cs = Settings.CharacterSheet
         local players = AllPlayers()
@@ -156,7 +164,7 @@ Standalone.onTick = function(dt)
         Check("outlined_geometry_matches_original_pixel_size", geomOk,
             string.format("frame=%d world=%.4f", cs.OutlinedFrameSize, cs.OutlinedWorldSize))
 
-        -- 16 张描边图集就绪（8 张经典/皮肤图集 × 蓝/红）
+        -- 描边图集就绪（#Skins 张经典/皮肤图集 × 蓝/红）
         local readyN, readyTotal, miss = 0, 0, {}
         for _, skin in ipairs(Settings.Skins) do
             for _, camp in ipairs({ Settings.Camp.Blue, Settings.Camp.Red }) do
@@ -165,7 +173,7 @@ Standalone.onTick = function(dt)
                 if SpriteCache.IsReady(pth) then readyN = readyN + 1 else miss[#miss + 1] = pth end
             end
         end
-        Check("outlined_atlases_ready", readyN == readyTotal and readyTotal == 16,
+        Check("outlined_atlases_ready", readyN == readyTotal and readyTotal == #Settings.Skins * 2,
             string.format("ready=%d/%d miss=%s", readyN, readyTotal, table.concat(miss, ",")))
 
         -- 路径助手：经典/皮肤/中立
@@ -198,26 +206,27 @@ Standalone.onTick = function(dt)
             string.format("want=%s count=%s rectW=%s", wantSkin, tostring(d and d.count), tostring(d and d.rectW)))
         RestoreSkin()
 
-        -- 把两队摆到同一画面中段供截图核对（避开 x=±2.0 跳板）：
-        -- 蓝方 x=-4.8/-3.6/0(本地玩家)，红方 x=3.4/4.6/5.8
+        -- 6 人全部摆在右侧平地（避开 ±4.4 跳台区域），镜头跟随本地玩家 x=9.6 全部可见
+        -- 间距 1.6（角色世界宽 1.42，贴合会互相推挤导致脚底接触抖动）
         local gy = World.GroundTop()
-        local blueSlots = { -4.8, -3.6 }
-        local redSlots = { 3.4, 4.6, 5.8 }
+        local blueSlots = { 6.4, 8.0 }
+        local redSlots = { 11.2, 12.8, 14.4 }
+        local meX = 9.6
         local bi, ri = 1, 1
         for _, p in ipairs(AllPlayers()) do
             p.body.linearVelocity = Vector2(0, 0)
             local x
             if p.id == me.id then
-                x = 0
+                x = meX
             elseif p.camp == Settings.Camp.Blue then
-                x = blueSlots[bi] or -3.6
+                x = blueSlots[bi] or 8.4
                 bi = bi + 1
             else
-                x = redSlots[ri] or 5.8
+                x = redSlots[ri] or 10.8
                 ri = ri + 1
             end
             p.node:SetPosition2D(x, gy + 1.2)
-            p.facing = (x < 0 or p.id == me.id) and 1 or -1
+            p.facing = (x < meX) and 1 or -1
         end
         phase, phaseTimer = "pose", 0
         return
@@ -230,6 +239,7 @@ Standalone.onTick = function(dt)
             for _, p in ipairs(AllPlayers()) do
                 if p.isGrounded then grounded = grounded + 1 end
             end
+            if grounded < 6 and phaseTimer < 3.0 then return end
             Check("all_six_grounded_for_shot", grounded == 6, string.format("grounded=%d/6", grounded))
             PrintResult()
         end

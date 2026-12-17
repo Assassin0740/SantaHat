@@ -999,7 +999,7 @@ function Menu.Build()
     local order = Settings.CharacterOrder
 
     -- ===================== BP 选角界面（只选不Ban） =====================
-    -- 选角卡行：4 个角色卡横向均分
+    -- 选角卡行：角色卡数量随 CharacterOrder 自适应，横向均分
     local pickChildren = {}
     for _, id in ipairs(order) do
         pickChildren[#pickChildren + 1] = PickCard(id)
@@ -1918,7 +1918,7 @@ function Menu.Build()
         },
     }
 
-    -- 皮肤商店面板（4 角色列 × 经典/换色两个按钮）
+    -- 皮肤商店面板（每个角色一列 × 经典/皮肤两个按钮；6 角色列收窄为 134 宽以放进卡片）
     shopCoinsLabel_ = UI.Label {
         text = string.format(Text.shopCoinsFormat, Profile.GetCoins()),
         fontSize = 16,
@@ -1957,10 +1957,10 @@ function Menu.Build()
             local btn = UI.Button(SmoothButton("blue", {
                 text = SkinButtonText(skin),
                 variant = "secondary",
-                fontSize = 12,
-                height = 40,
-                width = 164,
-                paddingHorizontal = 4,
+                fontSize = 10,
+                height = 38,
+                width = 128,
+                paddingHorizontal = 2,
                 onClick = function()
                     Menu.SkinAction(skin.id)
                 end,
@@ -1973,7 +1973,7 @@ function Menu.Build()
             }
         end
         shopCols[#shopCols + 1] = UI.Panel {
-            width = 168,
+            width = 134,
             gap = 5,
             alignItems = "stretch",
             children = colChildren,
@@ -1982,7 +1982,7 @@ function Menu.Build()
     shopColsRow_ = UI.Panel {
         id = "shopColsRow",
         flexDirection = "row",
-        gap = 6,
+        gap = 5,
         alignItems = "flex-start",
         justifyContent = "center",
         children = shopCols,
@@ -1998,7 +1998,7 @@ function Menu.Build()
     }
     shopCard_ = UI.Panel(CardPanel {
         width = "96%",
-        maxWidth = 780,
+        maxWidth = 880,
         padding = 18,
         gap = 8,
         alignItems = "stretch",
@@ -2251,7 +2251,7 @@ ApplyDensity = function()
         if lbl then SetLabelFont(lbl, compact and 12 or 14) end
     end
 
-    -- BP 选角：4 张角色选角卡
+    -- BP 选角：角色选角卡（数量随 CharacterOrder）
     for _, card in ipairs(pickCardList_) do
         card.btn:SetProp("height", compact and 84 or 124)
         card.btn:SetProp("padding", compact and 3 or 4)

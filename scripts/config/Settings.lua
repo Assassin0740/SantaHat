@@ -181,9 +181,17 @@ Settings.Characters = {
       trait = "背帽稳·只掉顶",
       moveMultiplier = 1.00, chargeMultiplier = 0.85, stunTakenMultiplier = 1.00,
       carryResist = 0.5, extraJumps = 0, dropOnlyTopOnHit = true },
+    { id = "baitong", displayName = "白桶", role = "铁壁",
+      trait = "抗晕·移速略慢",
+      moveMultiplier = 0.95, chargeMultiplier = 0.95, stunTakenMultiplier = 0.80,
+      carryResist = 0.0, extraJumps = 0, dropOnlyTopOnHit = false },
+    { id = "fantuan", displayName = "饭团", role = "轻装",
+      trait = "跑得快·蓄力慢",
+      moveMultiplier = 1.08, chargeMultiplier = 0.90, stunTakenMultiplier = 1.00,
+      carryResist = 0.0, extraJumps = 0, dropOnlyTopOnHit = false },
 }
 
-Settings.CharacterOrder = { "lazi", "leizi", "qiezi", "taozi" }
+Settings.CharacterOrder = { "lazi", "leizi", "qiezi", "taozi", "baitong", "fantuan" }
 
 ---@param id string
 ---@return table
@@ -207,9 +215,10 @@ Settings.Economy = {
     MaxReward = 120,     -- 单局奖励上限（防止异常数值膨胀）
 }
 
--- 皮肤表：每个角色 1 个经典（免费）+ 1 个皮肤（金币购买）。
--- 4 款皮肤均为手绘像素造型（冰霜辣椒 / 紫电雷子 / 赤焰茄子 / 薄荷桃子），非纯换色。
+-- 皮肤表：每个角色 1 个经典（免费）+ 1 个皮肤（金币购买），共 6 角色 12 款。
+-- 6 款皮肤均为手绘像素造型（冰霜辣椒 / 紫电雷子 / 赤焰茄子 / 薄荷桃子 / 黄金桶 / 三文鱼饭团），非纯换色。
 -- 只改贴图，不改碰撞、动画帧区间与角色数值；图集仍为 1472x32 46 帧。
+-- 新增原创角色白桶 / 饭团由 assets/generators/gen_new_chars.py 分层像素骨架程序化手绘生成。
 Settings.Skins = {
     { id = "lazi_classic",   charId = "lazi",  name = "经典辣椒", price = 0,
       path = "image/character/Lazi.png" },
@@ -227,6 +236,14 @@ Settings.Skins = {
       path = "image/character/Taozi.png" },
     { id = "taozi_mint",     charId = "taozi", name = "薄荷桃子", price = 60,
       path = "image/character/Taozi_Mint.png" },
+    { id = "baitong_classic", charId = "baitong", name = "经典白桶", price = 0,
+      path = "image/character/Baitong.png" },
+    { id = "baitong_gold",   charId = "baitong", name = "黄金桶", price = 60,
+      path = "image/character/Baitong_Gold.png" },
+    { id = "fantuan_classic", charId = "fantuan", name = "经典饭团", price = 0,
+      path = "image/character/Fantuan.png" },
+    { id = "fantuan_salmon", charId = "fantuan", name = "三文鱼饭团", price = 80,
+      path = "image/character/Fantuan_Salmon.png" },
 }
 
 ---@param charId string

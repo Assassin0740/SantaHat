@@ -88,7 +88,7 @@ local function RunFlow()
         and type(hs.charText) == "string" and hs.charText ~= "" and hs.coinsText ~= nil and hs.dockCount == 4,
         string.format("start=%s mode=%s char=%s coins=%s dock=%d", tostring(hs.startText),
             tostring(hs.modeTag), tostring(hs.charText), tostring(hs.coinsText), hs.dockCount))
-    Check("home_bp_hidden", st.bpVisible == false and st.pickCount == 4,
+    Check("home_bp_hidden", st.bpVisible == false and st.pickCount == #Settings.CharacterOrder,
         "bpVisible=" .. tostring(st.bpVisible) .. " pickCards=" .. tostring(st.pickCount))
 
     -- 2) 点开始 → 进入 BP 选角，而不是直接开局
@@ -100,7 +100,7 @@ local function RunFlow()
     Check("bp_keeps_selecting", sim.state == sim.STATE.Selecting and Menu.GetState() == 0,
         string.format("sim=%d menu=%d", sim.state, Menu.GetState()))
     Check("bp_six_slots_filled", AllSlotsFilled(st) and #st.slots == 6, Tonelist(st))
-    Check("bp_pick_cards_4", st.pickCount == 4, "pickCards=" .. tostring(st.pickCount))
+    Check("bp_pick_cards_all", st.pickCount == #Settings.CharacterOrder, "pickCards=" .. tostring(st.pickCount))
 
     -- 3) 自己的箭头：蓝方 1 号位（你）带箭头，其余席位没有
     local s1 = st.slots[1]

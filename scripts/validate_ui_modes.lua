@@ -82,7 +82,7 @@ Standalone.onTick = function(dt)
         Menu.ShowShop()
         Check("shop_open", Menu.IsShopVisible() == true)
         local ss = Menu.GetShopState()
-        Check("shop_initial_state", ss.coins == 0 and #ss.skins == 8, string.format("coins=%d skins=%d", ss.coins, #ss.skins))
+        Check("shop_initial_state", ss.coins == 0 and #ss.skins == #Settings.Skins, string.format("coins=%d skins=%d", ss.coins, #ss.skins))
         local ok, res, msg = Menu.SkinAction("lazi_ice")
         Check("shop_insufficient_initial", ok == false and res == "insufficient"
             and string.find(msg, "金币不足", 1, true) ~= nil and string.find(msg, "60", 1, true) ~= nil
@@ -162,7 +162,7 @@ Standalone.onTick = function(dt)
     end
 
     if phase == "sprites" then
-        -- 等异步贴图就绪：8 张角色图集（4 经典 + 4 换色皮肤）都应成功加载
+        -- 等异步贴图就绪：#Skins 张角色图集（每角色 1 经典 + 1 皮肤）都应成功加载
         local allReady, missing = true, {}
         for _, skin in ipairs(Settings.Skins) do
             if not SpriteCache.IsReady(skin.path) then
@@ -171,7 +171,7 @@ Standalone.onTick = function(dt)
             end
         end
         if allReady or phaseTimer > 8.0 then
-            Check("skin_atlases_ready", allReady, #missing == 0 and "8/8 atlases" or ("missing: " .. table.concat(missing, ",")))
+            Check("skin_atlases_ready", allReady, #missing == 0 and string.format("%d/%d atlases", #Settings.Skins, #Settings.Skins) or ("missing: " .. table.concat(missing, ",")))
             Check("shop_visible_for_shot", Menu.IsShopVisible() == true and Menu.GetMode() == "solo",
                 string.format("shop=%s mode=%s", tostring(Menu.IsShopVisible()), tostring(Menu.GetMode())))
             P("RESULT pass=%d fail=%d", pass, fail)

@@ -100,7 +100,7 @@ local function CheckImages()
             end
         end
     end
-    Check("ui_images_ready", okCount == #paths and #paths == 9,
+    Check("ui_images_ready", okCount == #paths and #paths == 1 + #Settings.Skins,
         string.format("%d/%d %s", okCount, #paths, table.concat(details, " ")))
 end
 

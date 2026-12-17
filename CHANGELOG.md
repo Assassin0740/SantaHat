@@ -1,5 +1,26 @@
 # 变更记录（CHANGELOG）
 
+## 2026-12-17 深夜续 4（新增原创角色白桶 / 饭团 + 各自手绘皮肤 + 6 角色/12 款皮肤适配）
+
+### 新增与改动
+- **两款原创角色（手绘像素造型）**：新增 `assets/generators/gen_new_chars.py`（+`.meta`），分层像素骨架（主体/眼腮徽记 + 桶盖或顶饰 + 左右手臂 + 双脚）+ 46 帧姿态表（Idle/Run/Attack/Dash/Set/RunAndAttack/Jump/Fall/Luodi 与现有区间对齐），逐帧合成后仅对原始实体外沿补 1px 黑描边（先收集描边点再写入，避免描边像素二次扩散），输出 1472x32 / 46 帧 32x32 RGBA：
+  - **白桶 `Baitong.png`**（经典，免费）：白色垃圾桶——蓝灰圆顶盖（带盖钮/引手，开盖时露出深色桶口）+ 桶身白→蓝灰圆柱渐变 + 大黑眼 + 粉腮红 + 青绿回收三角徽记 + 藏青小靴。
+  - **黄金桶 `Baitong_Gold.png`**（白桶皮肤，60 金币）：金身/金盖 + 红宝石回收徽记 + 盖顶金冠（红宝石镶嵌）+ 红棕靴 + 四角闪光星点（逐帧明暗交替）。
+  - **饭团 `Fantuan.png`**（经典，免费）：三角饭团——米饭白→灰绿渐变 + 底部海苔腰封 + 大黑眼 + 腮红 + 米团小手 + 酱油色小靴。
+  - **三文鱼饭团 `Fantuan_Salmon.png`**（饭团皮肤，80 金币）：三文鱼粉米身 + 顶置三文鱼片（白脂纹）/紫苏叶/散落鱼籽（逐帧轻跳）。
+- **配置**：`Settings.Characters` 新增 `baitong`（角色「白桶」，定位「铁壁」，特性「抗晕·移速略慢」：移速 0.95 / 蓄力 0.95 / 受晕 0.80）、`fantuan`（角色「饭团」，定位「轻装」，特性「跑得快·蓄力慢」：移速 1.08 / 蓄力 0.90 / 受晕 1.00）；`CharacterOrder` 扩为 6 角色 `lazi, leizi, qiezi, taozi, baitong, fantuan`；`Settings.Skins` 扩为 12 款（每角色 1 经典免费 + 1 付费）；`Text.helpLines` 角色行补白桶/饭团并压缩措辞保持 2 行以内（修复紧凑屏 helpPanel 溢出）。
+- **UI 适配 6 角色**：`Menu.lua` 皮肤商店由 4 列改 6 列（列宽 134、按钮 128x38、字号 10、列距 5，卡片 maxWidth 880），BP 选角行随 `CharacterOrder` 自动 6 卡均分（紧凑屏特性标签仍隐藏）；`Profile`/`SpriteCache`/`Bot`/`Standalone` 均按配置表与路径助手自动支持新角色（`baitong→Baitong.png`、`fantuan→Fantuan.png`，`_Blue/_Red` 描边路径自动派生），`PICK_TONES` 6 色按角色顺序错开恰好不重复。
+- **头像与描边**：`gen_ui.py` `SKINS` 扩充并重生成全部 12 张 64x64 头像（新增 `skin_baitong_classic/gold`、`skin_fantuan_classic/salmon`）；`gen_team_outlines.py` `SHEETS` 扩为 12 张图集并生成 24 张 `_Blue/_Red` 描边（新增 8 张，1656x36），PNG/脚本均补 `.meta`。
+- **验证脚本适配**：`validate_attract` 图片数改为 `1 + #Settings.Skins`；`validate_bp` 选角卡数改为 `#Settings.CharacterOrder`；`validate_economy` 皮肤数改为 `#CharacterOrder * 2`；`validate_team_outline` 描边就绪数改为 `#Settings.Skins * 2` 并等待异步图集加载就绪、6 人站位拉开到平地（间距 1.6 避开跳台）再断言全员落地；`validate_ui_modes` 商店/图集数改为动态；`validate_matchmaking` 轮换取模改为 `#Settings.CharacterOrder`。
+
+### 验证（桌面 preview 运行时后台 `--nosound`，`result: COMPLETED`，均 0 lua/resource/engine errors）
+- `validate_team_outline.lua` 2400/3200/300：9/9 PASS（24/24 描边图集就绪）；截图核对 6 人同框：蓝方 Qiezi/Taozi/Lazi 蓝描边、红方 Fantuan/Baitong/Lazi 红描边，新角色无黑底/无裁切。
+- `validate_ui_modes.lua` 1300/2200/300：32/32 PASS、0 Layout Warning（商店截图核对 6 列 12 款皮肤头像/按钮文字完整不溢出）。
+- `validate_economy.lua` 1300/2000/300：30/30 PASS；`validate_attract.lua` 1300/2000/300：38/38 PASS；`validate_bp.lua` 1300/2000/300：29/29 PASS（截图核对 6 张选角卡等分、特性文字不裁切）。
+- `validate_dpr_menu.lua` 1300/2000/300：6/6 PASS、0 Layout Warning（紧凑 BP 6 卡完整可见，玩法说明面板不再溢出）；`validate_menu.lua` 1300/2200/300 PASS；`validate_mode_shot.lua`（联机 BP 6 卡 + 6 席完整）PASS；`validate_skin_shot.lua`（冰霜辣椒对局内实绘，红方出现新角色饭团）PASS；`validate_friendly.lua` 5/5 PASS。
+- 预览目视：`.tmp/prev_baitong.png`、`.tmp/prev_gold.png`、`.tmp/prev_fantuan.png`、`.tmp/prev_salmon.png`（16 倍首帧 + 20 个关键姿态）；`.tmp/shot_team_outline.png`、`.tmp/shot_ui_modes.png`、`.tmp/shot_mode_shot.png`。
+- 未运行：`validate_balance.lua`（6 角色全 AI 统计局数翻倍至 12 局，未在本轮耗时重跑）。
+
 ## 2026-12-17 深夜续 3（雷子/茄子/桃子三款皮肤重制为手绘像素造型，非纯换色）
 
 ### 新增与改动

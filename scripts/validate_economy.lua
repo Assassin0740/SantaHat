@@ -109,7 +109,7 @@ Check("persist_skins", loaded.ownedSkins["lazi_ice"] == true and loaded.ownedSki
         tostring(loaded.equippedSkins["lazi"]), tostring(loaded.equippedSkins["leizi"])))
 
 -- 皮肤配置表完整性
-Check("skin_table_count", #Settings.Skins == 8, "count=" .. #Settings.Skins)
+Check("skin_table_count", #Settings.Skins == #Settings.CharacterOrder * 2, "count=" .. #Settings.Skins)
 local perChar = true
 for _, charId in ipairs(Settings.CharacterOrder) do
     local list = Settings.SkinsFor(charId)
@@ -118,7 +118,7 @@ for _, charId in ipairs(Settings.CharacterOrder) do
         perChar = false
     end
 end
-Check("skin_per_char", perChar, "每角色 1 经典免费 + 1 付费换色")
+Check("skin_per_char", perChar, "每角色 1 经典免费 + 1 付费皮肤")
 local pathsOk = true
 local seen = {}
 for _, s in ipairs(Settings.Skins) do
@@ -127,7 +127,7 @@ for _, s in ipairs(Settings.Skins) do
     end
     seen[s.path] = true
 end
-Check("skin_paths_unique", pathsOk, "8 个不同图集路径")
+Check("skin_paths_unique", pathsOk, #Settings.Skins .. " 个不同图集路径")
 
 -- ResetProgress 只清金币/皮肤，不动音量/引导/战绩
 Profile.SetVolume(55)
