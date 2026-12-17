@@ -1,5 +1,27 @@
 # 变更记录（CHANGELOG）
 
+## 2026-12-17 深夜（精简主界面 → BP 选角：只选不Ban / 双方席位 / 重复选角换色 / 自己席位带箭头）
+
+### 改进
+- **精简主界面**：`scripts/ui/Menu.lua` 把原“角色卡 + 模式行 + 四个入口 + 开始按钮”的密集面板拆成两级界面。启动只显示主界面卡片：标题 Logo、副标题、大号金色「开始游戏」（`Text.startButton`）与底部一排矮胶囊次级入口（玩法说明 / 商店 / 设置 / 退出游戏）和操作提示；角色卡、难度与模式切换全部移入 BP 选角界面。金币胶囊移到 BP 标题栏右侧（主界面「商店：N 金币」同步显示金币数）。
+- **BP 选角界面（只选不Ban）**：点击「开始游戏」进入 BP 界面（`screen_`: `"home"` / `"bp"`；新增 `Menu.GetScreen/IsBPVisible/EnterBP/BackToHome/ConfirmPick/PickChar/GetBPPicks/GetBPState/SetBPPicks/ConfirmText`；`Menu.ClickStart()` 在主界面=进入 BP、在 BP=确认开局）。界面包含：
+  - 标题行：「选择角色」+ 金色标签「只选不Ban · 可重复选」+ 金币胶囊。
+  - 双方席位（左右两栏）：左「蓝方 · 我方」3 席、右「红方 · 敌方」3 席；每席为头像（按已装备皮肤）+ 角色名 + 定位的糖果席位卡。蓝方 1 号位是你的席位，卡片顶部悬浮金色「▼ 你」箭头徽章（绝对定位在卡片上沿，其余席位无箭头），其余 5 席为队友/对手 AI。
+  - 选角行：「选择你的角色」+ 提示「可重复 · 同角色不同颜色」+ 4 张角色选角卡（头像 + 名字 + 定位 + 特性，点击即选，选中金色高亮、未选蓝色）。
+  - 底部行：「返回」（回主界面保留已选角色）/ AI 难度 / 模式 / 「确认选择 · 开始对局」（联机文案为「确认选择 · 开始匹配」）；单机入口切联机时在下方显示红色模式提示。
+- **重复选角自动换色**：新增 6 套 BP 配色 `PICK_TONES`（金/蓝/绿/紫/红/青），按“角色基础色（按 `CharacterOrder` 错开）+ 该角色第几次被选”取色（`PickToneFor`），席位卡边框/渐变底/头像框/角色名同步换色，保证同一角色被多人重复选中时每次出现颜色都不同（6 席全选同一角色为 6 种颜色）。队友与对手选角用 `math.random` 独立随机源生成（可重复），不消耗 `Util` 对局确定性随机种子。
+- **BP 选角直接决定开局角色**：`Standalone.StartMatch(charId, picks)` 新增可选 `picks`（`[1..6]` = 蓝 1-3 / 红 4-6）；`Menu.Init` 的 `onStart_` 回调传入 `Menu.GetBPPicks()`，6 名玩家按 `camp + slot` 拿到 BP 中展示的角色（`picks == nil` 时保持原随机逻辑，验证脚本直调 `StartMatch(charId)` 不受影响）。`Menu.SetState` 离开/回到选角时回到精简主界面。
+- **紧凑布局适配**：`ApplyDensity` 为主界面与 BP 两套面板分别应用紧凑尺寸（Logo 230x96、主按钮 52 高；BP 席位卡 46 高、选角卡 84 高并隐藏特性行、底栏 38/44 高）；新增 `SetLabelFont` 在动态缩小字号时同步 `Label:SetHeight`（`Label:SetFontSize` 不更新构造时 height，紧凑视口否则会溢出并报 Layout Warning）。`RefreshBP` 同步刷新 6 席头像（跟随已装备皮肤）。
+- **文案**：`scripts/config/Text.lua` 新增 `bpTitle/bpTag/bpBlueTeam/bpRedTeam/bpYou/bpPickTitle/bpPickHint/bpBack/bpConfirm/bpConfirmOnline`，`startButton` 改为「开始游戏」。
+- **验证脚本**：新增 `scripts/validate_bp.lua`（+`.meta`）26 项；`validate_attract.lua` 改为两步 `Menu.ClickStart()`（先进入 BP 且演示不停，再确认开局结束演示，新增 `start_enters_bp`）；`validate_mode_shot.lua` 先进入 BP 再切联机模式；`validate_dpr_menu.lua` 依次经过玩法说明 → 精简主界面 → BP 选角并停留在 BP 截图（新增 `bp_open_compact`）。
+
+### 验证（桌面 preview 运行时后台 `--nosound`，均 0 lua/resource/engine errors、0 Layout Warning）
+- `validate_bp.lua` 900/1000/60：`COMPLETED`/PASS，26 项 0 失败；截图核对 BP 界面：蓝方 1 号位顶部「▼ 你」箭头、重复角色（雷子蓝/绿、辣椒金/蓝）颜色不同、雷子选中金卡、底部返回/难度/模式/确认按钮完整。
+- `validate_menu.lua` 900/1000/45：PASS，0 失败 0 布局警告；截图核对精简主界面（Logo、副标题、大号「开始游戏」、4 个次级胶囊入口）。
+- `validate_dpr_menu.lua` 900/1000/45：5/5 PASS，0 Layout Warning（修复紧凑字号行高后复测）；截图核对约 905x509 紧凑视口的 BP 界面：红方三席同为桃子显示紫/红/青三色、箭头徽章与 4 张选角卡完整无溢出。
+- `validate_mode_shot.lua` 900/1000/45：PASS；截图核对联机模式 BP（难度隐藏、模式提示红字、确认按钮「确认选择 · 开始匹配」）。
+- 回归：`validate_ui_modes` 31/31、`validate_attract` 37/37、`validate_pause` 24/24、`validate_team_outline` 8/8、`validate_charge_hats` 13/13、`validate_friendly` 4/4、`validate_resilience` 11/11、`validate_settings` 10/10、`validate_safearea` 9/9、`validate_help` 3/3、`validate_pauseshot` 3/3、`validate_result_shot` 4/4、`validate_dpr` 18/18；均 0 Layout Warning。
+
 ## 2026-12-17 晚续（角色蓝/红像素描边 / 矢量平滑冰屋基地 / 弹道胶囊等打磨）
 
 ### 改进

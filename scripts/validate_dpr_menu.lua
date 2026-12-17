@@ -1,9 +1,10 @@
 -- ============================================================================
--- validate_dpr_menu.lua — 高 DPR 下选角/玩法说明菜单紧凑布局验证（截图）
+-- validate_dpr_menu.lua — 高 DPR 下精简主界面 / BP 选角 / 玩法说明菜单紧凑布局验证（截图）
 -- 启动前注入假 graphics（DPR=3，物理 1920x1080，模拟刘海安全区），
 -- 让 Menu 以手机基准视口（约 905x509）构建紧凑布局；首帧教程说明面板先显示
--- 触发溢出检查，随后关闭并停留在选角面板供截图人工核对。
--- 断言：Viewport / UI 缩放一致、菜单安全区换算正确；日志不得出现 Layout Warning。
+-- 触发溢出检查，随后关闭进入精简主界面，再进入 BP 选角界面继续触发布局溢出检查，
+-- 最后停留在 BP 选角界面供截图人工核对。
+-- 断言：Viewport / UI 缩放一致、菜单安全区换算正确、BP 已打开；日志不得出现 Layout Warning。
 -- ============================================================================
 
 local realGraphics = graphics
@@ -41,6 +42,7 @@ Standalone.Start()
 local pass, fail = 0, 0
 local t = 0
 local phase = "help"
+local phaseTimer = 0
 local reported = false
 
 local function P(fmt, ...)
@@ -76,20 +78,34 @@ end
 
 Standalone.onTick = function(dt)
     t = t + dt
+    phaseTimer = phaseTimer + dt
     if phase == "help" and t > 0.1 and not Menu.IsHelpVisible() then
         Menu.ShowHelp()
         return
     end
     if phase == "help" and t > 0.5 then
-        -- 教程说明已显示过（触发布局溢出检查），关闭后停在选角面板
+        -- 教程说明已显示过（触发布局溢出检查），关闭后停在精简主界面（紧凑视口）
         Profile.SetTutorialSeen(true)
         Menu.HideHelp()
         Menu.SetState(0)
-        phase = "select"
+        phase = "home"
+        phaseTimer = 0
         return
     end
-    if phase == "select" and not reported and t > 1.0 then
+    if phase == "home" then
+        if phaseTimer < 0.35 then return end
+        -- 进入 BP 选角界面：紧凑视口下继续触发布局溢出检查（有溢出会打印 Layout Warning）
+        Menu.ClickStart()
+        phase = "bp"
+        phaseTimer = 0
+        return
+    end
+    if phase == "bp" and not reported and phaseTimer > 0.35 then
         reported = true
+        local st = Menu.GetBPState()
+        Check("bp_open_compact", st.screen == "bp" and st.bpVisible == true and st.homeVisible == false,
+            string.format("screen=%s bp=%s home=%s", tostring(st.screen),
+                tostring(st.bpVisible), tostring(st.homeVisible)))
         Report()
         phase = "done"
     end

@@ -183,7 +183,12 @@ Standalone.onTick = function(dt)
             "hats=" .. tostring(roundHats))
         Check("round_reset_single_local_bot", Count(sim.attractBots or {}) == 1,
             "attractBots=" .. tostring(Count(sim.attractBots or {})))
-        -- 点开始按钮：必须结束演示并进入正式对局
+        -- 点开始按钮：主界面 → 进入 BP 选角（演示不停）→ 确认选择 → 正式对局
+        Menu.ClickStart()
+        Check("start_enters_bp", Menu.GetScreen() == "bp" and sim.state == sim.STATE.Selecting
+            and sim.attract == true and Menu.GetState() == 0,
+            string.format("screen=%s state=%d attract=%s menu=%d", tostring(Menu.GetScreen()),
+                sim.state, tostring(sim.attract), Menu.GetState()))
         Menu.ClickStart()
         Check("start_stops_attract", sim.attract == false and sim.state == sim.STATE.Countdown
             and Menu.GetState() == 1,

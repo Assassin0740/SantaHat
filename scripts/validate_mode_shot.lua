@@ -21,6 +21,7 @@ Standalone.onTick = function(dt)
         t0 = t
         Profile.SetTutorialSeen(true)
         Menu.HideHelp()
+        Menu.ClickStart()   -- 主界面 → BP 选角界面
         Menu.ToggleMode()   -- solo → online
         print(string.format("[MODESHOT] mode=%s difficultyVisible=%s hintVisible=%s simState=%d",
             tostring(Menu.GetMode()), tostring(Menu.IsDifficultyVisible()),

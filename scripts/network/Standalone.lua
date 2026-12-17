@@ -87,7 +87,7 @@ function Standalone.Start()
             Menu.ShowModeHelp()
             return
         end
-        Standalone.StartMatch(charId)
+        Standalone.StartMatch(charId, Menu.GetBPPicks())
     end, function()
         Standalone.Restart()
     end, function(level)
@@ -218,7 +218,8 @@ local function PickAttractFocus()
 end
 
 ---@param charId string
-function Standalone.StartMatch(charId)
+---@param picks? table BP 选角结果 [1..6]（蓝 1-3 / 红 4-6，1 号位是你）；nil 时其余席位随机
+function Standalone.StartMatch(charId, picks)
     if sim_.state ~= Sim.STATE.Selecting then return end
 
     -- 结束选角页背景演示并恢复本地席位，随后进入正式对局
@@ -230,7 +231,13 @@ function Standalone.StartMatch(charId)
         if p.id == localPlayer_.id then
             assignments[p.id] = charId
         else
-            assignments[p.id] = Util.Pick(Settings.CharacterOrder)
+            local idx = (p.slot or 1) + (p.camp == Settings.Camp.Blue and 0 or 3)
+            local pick = type(picks) == "table" and picks[idx] or nil
+            if type(pick) == "string" then
+                assignments[p.id] = pick
+            else
+                assignments[p.id] = Util.Pick(Settings.CharacterOrder)
+            end
         end
     end
     sim_:StartMatch(assignments)

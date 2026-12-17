@@ -11,7 +11,7 @@ Text.subtitle = "3v3 抢帽对战 · 90 秒 · 基地里帽子多的一方获胜
 Text.controlsShort = "移动 WASD/摇杆 · 跳跃 空格 · 蓄力投掷 J / 鼠标左键"
 Text.helpTitle = "怎么玩《雪帽大作战》"
 Text.helpButton = "玩法说明"
-Text.startButton = "开始对局"
+Text.startButton = "开始游戏"
 Text.gotIt = "知道了"
 Text.pauseButton = "暂停"
 Text.pausedTitle = "已暂停"
@@ -59,6 +59,18 @@ Text.modeHelpLinesOnline = {
 }
 Text.modeHelpClose = "知道了"
 Text.startMatchButton = "开始匹配（真人优先）"
+
+-- BP 选角界面（只选不Ban；可重复选，同角色不同颜色；自己的席位顶部有箭头）
+Text.bpTitle = "选择角色"
+Text.bpTag = "只选不Ban · 可重复选"
+Text.bpBlueTeam = "蓝方 · 我方"
+Text.bpRedTeam = "红方 · 敌方"
+Text.bpYou = "你"
+Text.bpPickTitle = "选择你的角色"
+Text.bpPickHint = "可重复 · 同角色不同颜色"
+Text.bpBack = "返回"
+Text.bpConfirm = "确认选择 · 开始对局"
+Text.bpConfirmOnline = "确认选择 · 开始匹配"
 
 Text.matchmakingTitle = "匹配中…"
 Text.matchmakingFormat = "已等待 %d / %d 秒 · 当前真人 %d 人"

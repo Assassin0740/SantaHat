@@ -1,5 +1,8 @@
 -- ============================================================================
--- Menu.lua — 选角 / 暂停设置 / 玩法说明 / 模式说明 / 匹配中 / 皮肤商店 / 结算按钮
+-- Menu.lua — 精简主界面 / BP 选角（只选不Ban）/ 暂停设置 / 玩法说明 / 模式说明 /
+-- 匹配中 / 皮肤商店 / 结算按钮
+-- 流程：主界面（开始游戏）→ BP 选角（双方 3v3 席位、可重复选、重复角色变颜色、
+-- 自己的席位顶部带箭头）→ 确认选择 → 开局。
 -- HUD 的 NanoVG 只画分数/计时/倒计时/结算榜单，点击类交互都放这里。
 -- ============================================================================
 
@@ -41,6 +44,43 @@ for _, tone in pairs(BTN_TONES) do
     }
 end
 
+-- BP 选角配色：同一角色被多人重复选中时按“第几次出现”顺延颜色，保证重复角色颜色不同。
+-- 基础色按角色顺序错开（辣椒金 / 雷子蓝 / 茄子绿 / 桃子紫），每重复一次取下一个颜色。
+local PICK_TONES = {
+    { key = "gold",   from = { 255, 240, 112, 255 }, to = { 255, 166, 22, 255 },  rim = { 178, 92, 0, 255 },  text = { 96, 44, 0, 255 } },
+    { key = "blue",   from = { 104, 224, 255, 255 }, to = { 40, 140, 255, 255 },  rim = { 12, 76, 190, 255 }, text = { 10, 52, 140, 255 } },
+    { key = "green",  from = { 164, 246, 108, 255 }, to = { 52, 204, 86, 255 },   rim = { 12, 118, 46, 255 }, text = { 10, 84, 34, 255 } },
+    { key = "purple", from = { 198, 152, 255, 255 }, to = { 124, 84, 250, 255 },  rim = { 64, 30, 160, 255 }, text = { 48, 20, 126, 255 } },
+    { key = "red",    from = { 255, 132, 150, 255 }, to = { 255, 58, 104, 255 },  rim = { 176, 20, 62, 255 }, text = { 124, 12, 44, 255 } },
+    { key = "cyan",   from = { 120, 252, 238, 255 }, to = { 20, 190, 214, 255 },  rim = { 6, 104, 130, 255 }, text = { 4, 72, 92, 255 } },
+}
+for _, tone in ipairs(PICK_TONES) do
+    tone.grad = { direction = "to-bottom", from = tone.from, to = tone.to }
+    tone.cardGrad = { direction = "to-bottom", from = { 255, 255, 255, 255 }, to = Style.Lighten(tone.to, 0.74) }
+    tone.shadow = {
+        { x = 0, y = 3, blur = 0, spread = 0,
+            color = { tone.rim[1] * 0.55, tone.rim[2] * 0.55, tone.rim[3] * 0.55, 180 } },
+        { x = 0, y = 5, blur = 10, spread = 0, color = { 8, 30, 86, 70 } },
+        { x = 0, y = 2, blur = 4, spread = 0, color = { 255, 255, 255, 210 }, inset = true },
+    }
+end
+
+-- 角色基础色索引（按 CharacterOrder 错开），与“第几次被选中”相加后对配色数取模
+local CHAR_BASE_TONE = {}
+for i, cid in ipairs(Settings.CharacterOrder) do
+    CHAR_BASE_TONE[cid] = i - 1
+end
+
+--- 计算某角色第 occ 次（0 起）被选中时使用的 BP 席位配色
+---@param charId string
+---@param occ integer
+---@return table
+local function PickToneFor(charId, occ)
+    local base = CHAR_BASE_TONE[charId] or 0
+    local idx = ((base + (occ or 0)) % #PICK_TONES) + 1
+    return PICK_TONES[idx]
+end
+
 --- 把某个配色的渐变/描边/文字色套到按钮上（初始化与动态换色共用）
 ---@param btn table
 ---@param tone table BTN_TONES 条目
@@ -74,8 +114,26 @@ local Menu = {}
 
 local root_ = nil
 local viewportGen_ = nil
-local selectCard_ = nil
-local cardsPanel_ = nil
+local homePanel_ = nil
+local homeCard_ = nil
+local homeLogo_ = nil
+local homeSubtitle_ = nil
+local secondaryButtons_ = {}
+local bpPanel_ = nil
+local bpCard_ = nil
+local bpHeader_ = nil
+local bpTagLabel_ = nil
+local bpTeamsRow_ = nil
+local bpPickHeader_ = nil
+local bpPickRow_ = nil
+local bpFooterRow_ = nil
+local bpSlots_ = {}          -- [1..6] BP 席位展示卡（1=蓝1 你、2..3 蓝方队友、4..6 红方）
+local bpSlotGroups_ = {}     -- camp -> 席位列表容器
+local bpTeamLabels_ = {}     -- camp -> 队伍标题 Label
+local pickCards_ = {}        -- charId -> 选角卡控件集合
+local pickCardList_ = {}     -- 选角卡数组（ApplyDensity 用）
+local confirmButton_ = nil
+local backButton_ = nil
 local helpCard_ = nil
 local startButton_ = nil
 local compactApplied_ = nil
@@ -143,10 +201,11 @@ local difficulty_ = nil
 local charButtons_ = {}
 local charPortraits_ = {}   -- charId -> 头像 Panel（按已装备皮肤刷新）
 local skinPortraits_ = {}   -- skinId -> 商店皮肤缩略图外框 Panel
-local coinsLabel_ = nil     -- 选角页标题栏金币徽章数字
-local logoPanel_ = nil      -- 选角页左上角标题 Logo（矢量重绘图像）
+local coinsLabel_ = nil     -- BP 标题栏金币徽章数字
 
 local state_ = 0          -- 当前对局状态（0 选角 / 1 倒计时 / 2 对局 / 3 结算）
+local screen_ = "home"    -- state==0 时的子界面："home" 精简主界面 / "bp" BP 选角界面
+local bpPicks_ = {}       -- [1..6] 角色 id：1=蓝1(你) 2=蓝2 3=蓝3 4=红1 5=红2 6=红3
 local paused_ = false
 local helpVisible_ = false
 local helpWasTutorial_ = false
@@ -199,6 +258,8 @@ function Menu.Init(onStart, onRestart, onDifficulty, initialDifficulty, opts)
     paused_ = false
     helpVisible_ = false
     state_ = 0
+    screen_ = "home"
+    bpPicks_ = {}
     mode_ = (opts.mode == "online" or opts.online == true) and "online" or "solo"
     online_ = (mode_ == "online")
     modeHelpVisible_ = false
@@ -276,8 +337,28 @@ function Menu.Shutdown()
     exitButton_ = nil
     safeAreaApplied_ = false
     viewportGen_ = nil
-    selectCard_ = nil
-    cardsPanel_ = nil
+    homePanel_ = nil
+    homeCard_ = nil
+    homeLogo_ = nil
+    homeSubtitle_ = nil
+    secondaryButtons_ = {}
+    bpPanel_ = nil
+    bpCard_ = nil
+    bpHeader_ = nil
+    bpTagLabel_ = nil
+    bpTeamsRow_ = nil
+    bpPickHeader_ = nil
+    bpPickRow_ = nil
+    bpFooterRow_ = nil
+    bpSlots_ = {}
+    bpSlotGroups_ = {}
+    bpTeamLabels_ = {}
+    pickCards_ = {}
+    pickCardList_ = {}
+    confirmButton_ = nil
+    backButton_ = nil
+    screen_ = "home"
+    bpPicks_ = {}
     helpCard_ = nil
     startButton_ = nil
     compactApplied_ = nil
@@ -297,6 +378,11 @@ end
 ---@return string
 function Menu.StartText()
     return mode_ == "online" and Text.startMatchButton or Text.startButton
+end
+
+---@return string BP 选角确认按钮文案（随模式变化）
+function Menu.ConfirmText()
+    return mode_ == "online" and Text.bpConfirmOnline or Text.bpConfirm
 end
 
 local function VolumeText()
@@ -492,84 +578,419 @@ local function PortraitBox(imagePath, size, bgColor)
     }, boxSize))
 end
 
+--- 选角卡：上头像 + 角色名 + 定位 + 特性（选中金 / 未选蓝，点击即选择角色）
 ---@param id string
----@return table 角色卡：左头像 + 右胶囊按钮
-local function CharCard(id)
+---@return table
+local function PickCard(id)
     local c = Settings.GetCharacter(id)
     local defaultSkin = Settings.DefaultSkinFor(id)
     local portrait = UI.Panel {
-        width = 36,
-        height = 36,
-        borderRadius = 10,
+        width = 30,
+        height = 30,
+        borderRadius = 8,
         backgroundImage = Settings.SkinPortraitPath(defaultSkin.id),
         backgroundFit = "contain",
     }
-    local box = UI.Panel(ApplyAvatarBox({
-        width = 48,
-        height = 48,
+    local avatarBox = UI.Panel(ApplyAvatarBox({
+        width = 42,
+        height = 42,
         alignItems = "center",
         justifyContent = "center",
         flexShrink = 0,
         children = { portrait },
-    }, 48))
-    local btn = UI.Button(SmoothButton("blue", {
-        text = c.displayName .. " · " .. c.role,
+    }, 42))
+    local nameLabel = UI.Label {
+        text = c.displayName,
+        fontSize = 15,
+        fontWeight = "bold",
+        fontColor = { 255, 255, 255, 255 },
+        textAlign = "center",
+        whiteSpace = "nowrap",
+    }
+    local roleLabel = UI.Label {
+        text = c.role,
+        fontSize = 12,
+        fontWeight = "bold",
+        fontColor = { 232, 246, 255, 255 },
+        textAlign = "center",
+        whiteSpace = "nowrap",
+    }
+    local traitLabel = UI.Label {
+        text = c.trait,
+        fontSize = 10,
+        fontColor = { 220, 240, 255, 255 },
+        textAlign = "center",
+        whiteSpace = "nowrap",
+    }
+    local content = UI.Panel {
+        pointerEvents = "none",
+        flexDirection = "column",
+        alignItems = "center",
+        justifyContent = "center",
+        gap = 2,
+        children = { avatarBox, nameLabel, roleLabel, traitLabel },
+    }
+    local blue = BTN_TONES.blue
+    local btn = UI.Button({
         variant = "secondary",
-        fontSize = 13,
-        height = 48,
-        flexGrow = 1,
-        flexShrink = 1,
+        height = 124,
+        flex = 1,
         flexBasis = 0,
+        flexShrink = 1,
         minWidth = 0,
+        padding = 4,
+        borderRadius = 22,
+        borderWidth = 3,
+        borderColor = blue.rim,
+        backgroundGradient = blue.grad,
+        hoverBackgroundGradient = blue.hoverGrad,
+        pressedBackgroundGradient = blue.pressedGrad,
+        boxShadow = blue.shadow,
+        alignItems = "center",
+        justifyContent = "center",
         onClick = function()
             selected_ = id
+            bpPicks_[1] = id
             Menu.RefreshSelection()
         end,
-    }))
+        children = { content },
+    })
+    local card = {
+        btn = btn, avatarBox = avatarBox, portrait = portrait,
+        nameLabel = nameLabel, roleLabel = roleLabel, traitLabel = traitLabel,
+    }
     charButtons_[id] = btn
     charPortraits_[id] = portrait
-    return UI.Panel {
-        flex = 1,
+    pickCards_[id] = card
+    pickCardList_[#pickCardList_ + 1] = card
+    return btn
+end
+
+--- 选角卡选中态配色：金=当前选择，蓝=未选
+---@param card table PickCard 返回的控件集合
+---@param isSelected boolean
+local function ApplyPickCardTone(card, isSelected)
+    if card == nil then return end
+    local tone = isSelected and BTN_TONES.gold or BTN_TONES.blue
+    local btn = card.btn
+    btn:SetProp("backgroundGradient", tone.grad)
+    btn:SetProp("hoverBackgroundGradient", tone.hoverGrad)
+    btn:SetProp("pressedBackgroundGradient", tone.pressedGrad)
+    btn:SetProp("borderColor", tone.rim)
+    btn:SetProp("boxShadow", tone.shadow)
+    btn:SetProp("borderWidth", 3)
+    if isSelected then
+        card.nameLabel:SetFontColor({ 104, 44, 0, 255 })
+        card.roleLabel:SetFontColor({ 132, 66, 4, 255 })
+        card.traitLabel:SetFontColor({ 148, 86, 20, 255 })
+    else
+        card.nameLabel:SetFontColor({ 255, 255, 255, 255 })
+        card.roleLabel:SetFontColor({ 232, 246, 255, 255 })
+        card.traitLabel:SetFontColor({ 220, 240, 255, 255 })
+    end
+end
+
+--- BP 席位展示卡（蓝方 1-3 / 红方 4-6）；1 号位是你的席位，顶部悬浮「▼ 你」箭头
+---@param index integer 1..6
+---@return table
+local function SlotCard(index)
+    local camp = index <= 3 and "blue" or "red"
+    local isYou = (index == 1)
+    local portrait = UI.Panel {
+        width = 30,
+        height = 30,
+        borderRadius = 8,
+        backgroundImage = Settings.SkinPortraitPath(Settings.DefaultSkinFor("lazi").id),
+        backgroundFit = "contain",
+    }
+    local avatarBox = UI.Panel {
+        width = 42,
+        height = 42,
+        alignItems = "center",
+        justifyContent = "center",
+        flexShrink = 0,
+        borderRadius = 13,
+        borderWidth = 2,
+        borderColor = { 255, 255, 255, 255 },
+        backgroundGradient = PICK_TONES[1].grad,
+        boxShadow = {
+            { x = 0, y = 2, blur = 0, spread = 0, color = { 8, 30, 86, 90 } },
+            { x = 0, y = 2, blur = 4, spread = 0, color = { 255, 255, 255, 170 }, inset = true },
+        },
+        children = { portrait },
+    }
+    local nameLabel = UI.Label {
+        text = "",
+        fontSize = 15,
+        fontWeight = "bold",
+        fontColor = BROWN_DARK,
+        textAlign = "left",
+        whiteSpace = "nowrap",
+    }
+    local roleLabel = UI.Label {
+        text = "",
+        fontSize = 12,
+        fontWeight = "bold",
+        fontColor = BROWN_SOFT,
+        textAlign = "left",
+        whiteSpace = "nowrap",
+    }
+    local card = UI.Panel {
+        id = "bpSlot" .. index,
         flexDirection = "row",
         alignItems = "center",
-        gap = 8,
-        children = { box, btn },
+        gap = 7,
+        height = 62,
+        paddingHorizontal = 8,
+        borderRadius = 16,
+        borderWidth = 3,
+        borderColor = PICK_TONES[1].rim,
+        backgroundGradient = PICK_TONES[1].cardGrad,
+        boxShadow = PICK_TONES[1].shadow,
+        children = {
+            avatarBox,
+            UI.Panel {
+                flex = 1,
+                minWidth = 0,
+                justifyContent = "center",
+                pointerEvents = "none",
+                children = { nameLabel, roleLabel },
+            },
+        },
     }
+    local slot = {
+        index = index, camp = camp, isYou = isYou,
+        card = card, avatarBox = avatarBox, portrait = portrait,
+        nameLabel = nameLabel, roleLabel = roleLabel,
+    }
+    if isYou then
+        slot.arrow = UI.Panel {
+            id = "bpYouArrow",
+            position = "absolute",
+            top = -14,
+            left = 0,
+            right = 0,
+            alignItems = "center",
+            justifyContent = "center",
+            pointerEvents = "none",
+            children = {
+                UI.Panel {
+                    flexDirection = "row",
+                    alignItems = "center",
+                    justifyContent = "center",
+                    paddingHorizontal = 8,
+                    height = 22,
+                    borderRadius = 999,
+                    borderWidth = 2,
+                    borderColor = { 176, 92, 0, 255 },
+                    backgroundGradient = { direction = "to-bottom",
+                        from = { 255, 246, 150, 255 }, to = { 255, 180, 32, 255 } },
+                    boxShadow = {
+                        { x = 0, y = 2, blur = 0, spread = 0, color = { 120, 60, 0, 150 } },
+                        { x = 0, y = 3, blur = 6, spread = 0, color = { 4, 18, 64, 70 } },
+                    },
+                    children = {
+                        UI.Label {
+                            text = "▼ " .. Text.bpYou,
+                            fontSize = 12,
+                            fontWeight = "bold",
+                            fontColor = { 104, 44, 0, 255 },
+                            textAlign = "center",
+                            whiteSpace = "nowrap",
+                        },
+                    },
+                },
+            },
+        }
+        card:AddChild(slot.arrow)
+    end
+    return slot
+end
+
+--- 一方队伍面板：队伍标题 + 3 个席位卡（蓝方在左、红方在右）
+---@param camp string "blue"|"red"
+---@param titleText string
+---@param indices integer[]
+---@return table
+local function TeamGroup(camp, titleText, indices)
+    local isBlue = (camp == "blue")
+    local label = UI.Label {
+        text = titleText,
+        fontSize = 14,
+        fontWeight = "bold",
+        fontColor = isBlue and { 12, 72, 190, 255 } or { 176, 24, 58, 255 },
+        textAlign = "left",
+        paddingHorizontal = 4,
+    }
+    local slotContainer = UI.Panel {
+        id = "bpSlots_" .. camp,
+        flexDirection = "column",
+        gap = 6,
+        paddingTop = 15,
+        alignItems = "stretch",
+    }
+    for _, idx in ipairs(indices) do
+        local slot = SlotCard(idx)
+        bpSlots_[idx] = slot
+        slotContainer:AddChild(slot.card)
+    end
+    bpTeamLabels_[camp] = label
+    bpSlotGroups_[camp] = slotContainer
+    return UI.Panel {
+        id = "bpTeam_" .. camp,
+        flex = 1,
+        flexBasis = 0,
+        flexShrink = 1,
+        minWidth = 0,
+        gap = 4,
+        padding = 8,
+        borderRadius = 22,
+        borderWidth = 2,
+        borderColor = isBlue and { 120, 190, 255, 220 } or { 255, 150, 160, 220 },
+        backgroundGradient = isBlue
+            and { direction = "to-bottom", from = { 236, 248, 255, 235 }, to = { 214, 238, 255, 235 } }
+            or { direction = "to-bottom", from = { 255, 240, 242, 235 }, to = { 255, 222, 228, 235 } },
+        children = { label, slotContainer },
+    }
+end
+
+--- 刷新 BP 选角界面：双方 6 席角色、已装备皮肤头像、重复选角配色（同角色第 2 次起换色）
+local function RefreshBP()
+    if #bpSlots_ == 0 then return end
+    bpPicks_[1] = selected_
+    local occ = {}
+    for i = 1, 6 do
+        local slot = bpSlots_[i]
+        local charId = bpPicks_[i]
+        if type(charId) ~= "string" then
+            charId = Settings.CharacterOrder[1]
+            bpPicks_[i] = charId
+        end
+        local c = Settings.GetCharacter(charId)
+        local n = occ[charId] or 0
+        local tone = PickToneFor(charId, n)
+        occ[charId] = n + 1
+        slot.charId = charId
+        slot.toneKey = tone.key
+        slot.nameLabel:SetText(c.displayName)
+        slot.roleLabel:SetText(c.role)
+        slot.nameLabel:SetFontColor(tone.text)
+        slot.card:SetProp("borderColor", tone.rim)
+        slot.card:SetProp("backgroundGradient", tone.cardGrad)
+        slot.card:SetProp("boxShadow", tone.shadow)
+        slot.avatarBox:SetProp("backgroundGradient", tone.grad)
+        local skinId = Profile.GetEquippedSkinId(charId)
+        slot.portrait:SetProp("backgroundImage", Settings.SkinPortraitPath(skinId))
+    end
+end
+
+--- 切换 state==0 的子界面（"home" 主界面 / "bp" BP 选角）
+---@param name string
+local function ApplyScreen(name)
+    screen_ = (name == "bp") and "bp" or "home"
+    if homePanel_ then homePanel_:SetVisible(screen_ == "home") end
+    if bpPanel_ then bpPanel_:SetVisible(screen_ == "bp") end
+    if screen_ == "bp" then
+        RefreshBP()
+    end
+end
+
+--- 随机生成 BP 中队友与对手的选角（可重复；用独立随机源，不消耗对局确定性随机种子）
+local function RollBPPicks()
+    local order = Settings.CharacterOrder
+    bpPicks_[1] = selected_
+    for i = 2, 6 do
+        bpPicks_[i] = order[math.random(1, #order)]
+    end
 end
 
 --- 玩法说明正文（首局自动弹出 / 选角页可随时重看；文案在 config/Text.lua）
 local HELP_LINES = Text.helpLines
 
 function Menu.Build()
+    pickCards_ = {}
+    pickCardList_ = {}
+    bpSlots_ = {}
+    bpSlotGroups_ = {}
+    bpTeamLabels_ = {}
+    secondaryButtons_ = {}
+
     local order = Settings.CharacterOrder
-    local cardRows = {}
-    for i = 1, #order, 2 do
-        local rowChildren = { CharCard(order[i]) }
-        if order[i + 1] ~= nil then
-            rowChildren[#rowChildren + 1] = CharCard(order[i + 1])
-        end
-        cardRows[#cardRows + 1] = UI.Panel {
-            flexDirection = "row",
-            alignItems = "center",
-            gap = 10,
-            children = rowChildren,
-        }
+
+    -- ===================== BP 选角界面（只选不Ban） =====================
+    -- 选角卡行：4 个角色卡横向均分
+    local pickChildren = {}
+    for _, id in ipairs(order) do
+        pickChildren[#pickChildren + 1] = PickCard(id)
     end
-    cardsPanel_ = UI.Panel {
-        id = "cardsPanel",
+    bpPickRow_ = UI.Panel {
+        id = "bpPickRow",
+        flexDirection = "row",
         gap = 8,
-        children = cardRows,
+        alignItems = "stretch",
+        children = pickChildren,
     }
 
-    -- 难度 + 模式同一行（两个等宽缎带按钮）
-    local modeRowChildren = {}
+    -- 双方席位：蓝方（我方，1 号位是你）在左，红方（敌方）在右
+    bpTeamsRow_ = UI.Panel {
+        id = "bpTeamsRow",
+        flexDirection = "row",
+        gap = 10,
+        alignItems = "stretch",
+        children = {
+            TeamGroup("blue", Text.bpBlueTeam, { 1, 2, 3 }),
+            TeamGroup("red", Text.bpRedTeam, { 4, 5, 6 }),
+        },
+    }
+
+    bpPickHeader_ = UI.Panel {
+        id = "bpPickHeader",
+        flexDirection = "row",
+        alignItems = "center",
+        justifyContent = "space-between",
+        gap = 8,
+        paddingHorizontal = 4,
+        children = {
+            UI.Label {
+                text = Text.bpPickTitle,
+                fontSize = 14,
+                fontWeight = "bold",
+                fontColor = BROWN_DARK,
+                textAlign = "left",
+            },
+            UI.Label {
+                text = Text.bpPickHint,
+                fontSize = 11,
+                fontWeight = "bold",
+                fontColor = BROWN_SOFT,
+                textAlign = "right",
+                whiteSpace = "nowrap",
+            },
+        },
+    }
+
+    -- 底部：返回主界面 / AI 难度 / 模式 / 确认选择（开始对局）
+    backButton_ = UI.Button(SmoothButton("blue", {
+        id = "bpBackButton",
+        text = Text.bpBack,
+        variant = "secondary",
+        fontSize = 13,
+        height = 48,
+        paddingHorizontal = 14,
+        minWidth = 0,
+        onClick = function()
+            Menu.BackToHome()
+        end,
+    }))
     if onDifficulty_ ~= nil then
         difficultyButton_ = UI.Button(SmoothButton("green", {
             text = Menu.DifficultyText(),
             variant = "secondary",
-            fontSize = 13,
-            height = 44,
+            fontSize = 12,
+            height = 48,
             flex = 1,
+            minWidth = 0,
+            paddingHorizontal = 6,
             onClick = function()
                 local dorder = Settings.DifficultyOrder
                 local idx = 1
@@ -583,77 +1004,43 @@ function Menu.Build()
                 if onDifficulty_ then onDifficulty_(difficulty_) end
             end,
         }))
-        modeRowChildren[#modeRowChildren + 1] = difficultyButton_
     end
     modeButton_ = UI.Button(SmoothButton("blue", {
         text = Menu.ModeText(),
         variant = "secondary",
-        fontSize = 13,
-        height = 44,
+        fontSize = 12,
+        height = 48,
         flex = 1,
+        minWidth = 0,
+        paddingHorizontal = 6,
         onClick = function()
             Menu.ToggleMode()
         end,
     }))
-    modeRowChildren[#modeRowChildren + 1] = modeButton_
-    modeRow_ = UI.Panel {
-        id = "modeRow",
+    confirmButton_ = UI.Button(SmoothButton("gold", {
+        id = "bpConfirmButton",
+        text = Menu.ConfirmText(),
+        variant = "primary",
+        fontSize = 18,
+        height = 56,
+        flex = 1.5,
+        minWidth = 0,
+        paddingHorizontal = 8,
+        borderWidth = 3,
+        onClick = function()
+            Menu.ConfirmPick()
+        end,
+    }))
+    local footerChildren = { backButton_ }
+    if difficultyButton_ ~= nil then footerChildren[#footerChildren + 1] = difficultyButton_ end
+    footerChildren[#footerChildren + 1] = modeButton_
+    footerChildren[#footerChildren + 1] = confirmButton_
+    bpFooterRow_ = UI.Panel {
+        id = "bpFooter",
         flexDirection = "row",
-        gap = 10,
         alignItems = "center",
-        justifyContent = "center",
-        children = modeRowChildren,
-    }
-
-    -- 独立入口：玩法说明 / 皮肤商店 / 设置 / 退出游戏（各自独立面板）
-    helpButton_ = UI.Button(SmoothButton("purple", {
-        text = Text.helpButton,
-        variant = "secondary",
-        fontSize = 13,
-        height = 44,
-        flex = 1,
-        onClick = function()
-            helpWasTutorial_ = false
-            Menu.ShowHelp()
-        end,
-    }))
-    shopButton_ = UI.Button(SmoothButton("gold", {
-        text = string.format(Text.shopButtonFormat, Profile.GetCoins()),
-        variant = "secondary",
-        fontSize = 13,
-        height = 44,
-        flex = 1,
-        onClick = function()
-            Menu.ShowShop()
-        end,
-    }))
-    settingsButton_ = UI.Button(SmoothButton("blue", {
-        text = SettingsButtonText(),
-        variant = "secondary",
-        fontSize = 13,
-        height = 44,
-        flex = 1,
-        onClick = function()
-            Menu.ShowSettings()
-        end,
-    }))
-    exitButton_ = UI.Button(SmoothButton("red", {
-        text = Text.menuExitButton,
-        variant = "secondary",
-        fontSize = 13,
-        height = 44,
-        flex = 1,
-        onClick = function()
-            Menu.ShowExitConfirm()
-        end,
-    }))
-    actionRow_ = UI.Panel {
-        id = "actionRow",
-        flexDirection = "row",
         gap = 8,
-        alignItems = "center",
-        justifyContent = "center",
-        children = { helpButton_, shopButton_, settingsButton_, exitButton_ },
+        children = footerChildren,
     }
 
     modeHintLabel_ = UI.Label {
@@ -669,7 +1056,7 @@ function Menu.Build()
     coinsLabel_ = UI.Label {
         text = tostring(Profile.GetCoins()),
         fontSize = 16,
-        width = 64,
+        width = 60,
         height = 26,
         fontWeight = "bold",
         fontColor = BTN_TONES.gold.text,
@@ -681,10 +1068,10 @@ function Menu.Build()
         alignItems = "center",
         justifyContent = "flex-start",
         gap = 6,
-        paddingLeft = 12,
+        paddingLeft = 10,
         paddingRight = 10,
-        width = 134,
-        height = 44,
+        width = 126,
+        height = 40,
         flexShrink = 0,
         -- 糖果金气泡胶囊：亮黄→橙金渐变 + 深金粗描边 + 底边 3D 投影 + 顶部内高光
         backgroundGradient = { direction = "to-bottom",
@@ -693,14 +1080,14 @@ function Menu.Build()
         borderWidth = 2.5,
         borderColor = { 186, 96, 0, 255 },
         boxShadow = {
-            { x = 0, y = 4, blur = 0, spread = 0, color = { 12, 40, 96, 140 } },
-            { x = 0, y = 7, blur = 12, spread = 0, color = { 4, 18, 64, 70 } },
-            { x = 0, y = 3, blur = 6, spread = 0, color = { 255, 255, 255, 170 }, inset = true },
+            { x = 0, y = 3, blur = 0, spread = 0, color = { 12, 40, 96, 140 } },
+            { x = 0, y = 5, blur = 10, spread = 0, color = { 4, 18, 64, 70 } },
+            { x = 0, y = 2, blur = 5, spread = 0, color = { 255, 255, 255, 170 }, inset = true },
         },
         children = {
             UI.Panel {
-                width = 24,
-                height = 24,
+                width = 22,
+                height = 22,
                 backgroundImage = Settings.UI.CoinImage,
                 backgroundFit = "contain",
                 flexShrink = 0,
@@ -708,67 +1095,190 @@ function Menu.Build()
             coinsLabel_,
         },
     }
-    logoPanel_ = UI.Panel {
-        id = "logoTitle",
-        width = 198,
-        height = 82,
+    bpTagLabel_ = UI.Label {
+        text = Text.bpTag,
+        fontSize = 11,
+        fontWeight = "bold",
+        fontColor = { 104, 44, 0, 255 },
+        textAlign = "center",
+        whiteSpace = "nowrap",
+        paddingHorizontal = 10,
+        paddingVertical = 3,
+        borderRadius = 999,
+        backgroundColor = { 255, 220, 120, 255 },
+        backgroundGradient = { direction = "to-bottom",
+            from = { 255, 246, 168, 255 }, to = { 255, 204, 70, 255 } },
+        borderWidth = 2,
+        borderColor = { 200, 120, 20, 255 },
+    }
+    bpHeader_ = UI.Panel {
+        id = "bpHeader",
+        flexDirection = "row",
+        alignItems = "center",
+        justifyContent = "space-between",
+        gap = 8,
+        children = {
+            UI.Panel {
+                flexDirection = "row",
+                alignItems = "center",
+                gap = 8,
+                flex = 1,
+                minWidth = 0,
+                children = {
+                    UI.Label {
+                        text = Text.bpTitle,
+                        fontSize = 22,
+                        fontWeight = "bold",
+                        fontColor = BROWN_DARK,
+                        textAlign = "left",
+                        whiteSpace = "nowrap",
+                    },
+                    bpTagLabel_,
+                },
+            },
+            coinBadge,
+        },
+    }
+    bpCard_ = UI.Panel(CardPanel {
+        width = "96%",
+        maxWidth = 880,
+        padding = 18,
+        gap = 8,
+        alignItems = "stretch",
+        children = { bpHeader_, bpTeamsRow_, bpPickHeader_, bpPickRow_, bpFooterRow_, modeHintLabel_ },
+    })
+    bpPanel_ = UI.Panel {
+        id = "bpPanel",
+        visible = false,
+        width = "100%",
+        height = "100%",
+        justifyContent = "center",
+        alignItems = "center",
+        pointerEvents = "box-none",
+        children = { bpCard_ },
+    }
+
+    -- ===================== 精简主界面 =====================
+    homeLogo_ = UI.Panel {
+        id = "homeLogo",
+        width = 320,
+        height = 132,
         backgroundImage = Settings.UI.LogoTitle,
         backgroundFit = "contain",
         flexShrink = 0,
     }
-    local subtitleLabel = UI.Label {
-        id = "subtitleLabel",
+    homeSubtitle_ = UI.Label {
+        id = "homeSubtitle",
         text = Text.subtitle,
-        fontSize = 12,
+        fontSize = 13,
         fontWeight = "bold",
         fontColor = BROWN_TEXT,
-        textAlign = "left",
+        textAlign = "center",
         whiteSpace = "nowrap",
     }
-    local titleRow = UI.Panel {
-        id = "titleRow",
-        height = 84,
-        flexDirection = "row",
-        alignItems = "center",
-        justifyContent = "space-between",
-        gap = 12,
-        children = { logoPanel_, coinBadge },
-    }
-
     startButton_ = UI.Button(SmoothButton("gold", {
+        id = "homeStartButton",
         text = Menu.StartText(),
         variant = "primary",
-        fontSize = 24,
-        height = 60,
-        width = "100%",
+        fontSize = 28,
+        height = 64,
+        width = "86%",
         borderWidth = 3,
         onClick = function()
-            if onStart_ then onStart_(selected_, nil) end
+            Menu.ClickStart()
         end,
     }))
-
-    selectCard_ = UI.Panel(CardPanel {
-        width = "96%",
-        maxWidth = 820,
-        padding = 22,
-        gap = 10,
-        alignItems = "stretch",
+    -- 次级入口：玩法说明 / 商店 / 设置 / 退出（矮胶囊小按钮，不抢主按钮焦点）
+    helpButton_ = UI.Button(SmoothButton("purple", {
+        text = Text.helpButton,
+        variant = "secondary",
+        fontSize = 12,
+        height = 38,
+        flex = 1,
+        minWidth = 0,
+        paddingHorizontal = 4,
+        onClick = function()
+            helpWasTutorial_ = false
+            Menu.ShowHelp()
+        end,
+    }))
+    shopButton_ = UI.Button(SmoothButton("gold", {
+        text = string.format(Text.shopButtonFormat, Profile.GetCoins()),
+        variant = "secondary",
+        fontSize = 12,
+        height = 38,
+        flex = 1,
+        minWidth = 0,
+        paddingHorizontal = 4,
+        onClick = function()
+            Menu.ShowShop()
+        end,
+    }))
+    settingsButton_ = UI.Button(SmoothButton("blue", {
+        text = SettingsButtonText(),
+        variant = "secondary",
+        fontSize = 12,
+        height = 38,
+        flex = 1,
+        minWidth = 0,
+        paddingHorizontal = 4,
+        onClick = function()
+            Menu.ShowSettings()
+        end,
+    }))
+    exitButton_ = UI.Button(SmoothButton("red", {
+        text = Text.menuExitButton,
+        variant = "secondary",
+        fontSize = 12,
+        height = 38,
+        flex = 1,
+        minWidth = 0,
+        paddingHorizontal = 4,
+        onClick = function()
+            Menu.ShowExitConfirm()
+        end,
+    }))
+    secondaryButtons_ = { helpButton_, shopButton_, settingsButton_, exitButton_ }
+    actionRow_ = UI.Panel {
+        id = "actionRow",
+        flexDirection = "row",
+        gap = 6,
+        alignItems = "center",
+        justifyContent = "center",
+        width = "100%",
+        children = secondaryButtons_,
+    }
+    homeCard_ = UI.Panel(CardPanel {
+        width = "92%",
+        maxWidth = 460,
+        padding = 26,
+        gap = 16,
+        alignItems = "center",
         children = {
-            titleRow,
-            subtitleLabel,
-            cardsPanel_,
-            modeRow_,
+            homeLogo_,
+            homeSubtitle_,
             startButton_,
             actionRow_,
-            modeHintLabel_,
             UI.Label {
+                id = "homeControls",
                 text = Text.controlsShort,
-                fontSize = 12,
+                fontSize = 11,
                 fontColor = BROWN_SOFT,
                 textAlign = "center",
+                whiteSpace = "nowrap",
             },
         },
     })
+    homePanel_ = UI.Panel {
+        id = "homePanel",
+        width = "100%",
+        height = "100%",
+        justifyContent = "center",
+        alignItems = "center",
+        pointerEvents = "box-none",
+        children = { homeCard_ },
+    }
+
     selectPanel_ = UI.Panel {
         id = "selectPanel",
         position = "absolute",
@@ -780,7 +1290,7 @@ function Menu.Build()
         backgroundFit = "cover",
         backgroundColor = { 40, 146, 255, 255 },
         pointerEvents = "auto",
-        children = { selectCard_ },
+        children = { homePanel_, bpPanel_ },
     }
 
     -- 对局中右上角暂停按钮（触屏可用，键鼠也可按 P / Esc；联机模式不显示）
@@ -1446,48 +1956,129 @@ function Menu.Build()
     viewportGen_ = Viewport.generation
 end
 
---- 用文本前缀标记当前选中（Button 没有 SetVariant，用 SetText 最稳）
+--- 刷新选角：角色卡选中态（金=已选 / 蓝=未选）、头像皮肤、BP 席位与重复配色
 function Menu.RefreshSelection()
-    for cid, btn in pairs(charButtons_) do
-        local c = Settings.GetCharacter(cid)
-        local isSel = (cid == selected_)
-        local prefix = isSel and "▶ " or "   "
-        local desc = c.trait and (" — " .. c.trait) or ""
-        btn:SetText(prefix .. c.displayName .. " · " .. c.role .. desc)
-        local tone = isSel and BTN_TONES.gold or BTN_TONES.blue
-        ApplyToneToButton(btn, tone)
-    end
-    -- 角色卡头像跟随已装备皮肤（经典/冰霜等），换肤后立即可见
-    for cid, portrait in pairs(charPortraits_) do
-        local skin = Settings.GetSkin(cid, Profile.GetEquippedSkinId(cid))
-        if skin ~= nil and portrait.SetProp ~= nil then
-            portrait:SetProp("backgroundImage", Settings.SkinPortraitPath(skin.id))
+    bpPicks_[1] = selected_
+    for _, id in ipairs(Settings.CharacterOrder) do
+        local card = pickCards_[id]
+        if card ~= nil then
+            ApplyPickCardTone(card, id == selected_)
+            local skin = Settings.GetSkin(id, Profile.GetEquippedSkinId(id))
+            if skin ~= nil then
+                card.portrait:SetProp("backgroundImage", Settings.SkinPortraitPath(skin.id))
+            end
         end
+    end
+    RefreshBP()
+end
+
+--- 动态调整 Label 字号并同步收紧行高（Label:SetFontSize 不改构造时的 height，紧凑布局会溢出）
+---@param lbl table
+---@param fontSize number
+---@param lineHeight? number 行高倍率（与 Label 默认一致 1.4）
+local function SetLabelFont(lbl, fontSize, lineHeight)
+    if lbl == nil or lbl.SetFontSize == nil then return end
+    local lh = lineHeight or 1.4
+    lbl:SetFontSize(fontSize)
+    if lbl.SetHeight ~= nil then
+        -- 与 Label 构造时一致：fontSize(pt) × 96/72(pt→px) × 行高倍率 向上取整
+        lbl:SetHeight(math.ceil(fontSize * (96 / 72) * lh))
     end
 end
 
---- 矮屏（高 DPR 手机基准视口高约 480–530）收紧选角/玩法说明面板的间距与内边距，
---- 不缩小按钮高度（保持 ≥44 基准像素的触控目标），避免面板纵向溢出。
+--- 矮屏（高 DPR 手机基准视口高约 480–530）收紧主界面 / BP 选角 / 说明面板的间距与内边距，
+--- 避免面板纵向溢出；BP 席位与选角卡同步收紧尺寸以保证一屏可见。
 ApplyDensity = function()
-    if selectCard_ == nil then return end
+    if homeCard_ == nil or bpCard_ == nil then return end
     local vw, vh = Viewport.Refresh()
     local compact = vh < 640
     local ins = SafeArea.UIInsets()
     local availW = vw - (ins.left or 0) - (ins.right or 0) - 24
-    local maxW = math.min(820, math.max(320, availW))
-    if selectCard_.SetProp then selectCard_:SetProp("maxWidth", maxW) end
+    if homeCard_.SetProp then
+        homeCard_:SetProp("maxWidth", math.min(460, math.max(300, availW)))
+    end
+    if bpCard_.SetProp then
+        bpCard_:SetProp("maxWidth", math.min(880, math.max(320, availW)))
+    end
     if compactApplied_ == compact then return end
     compactApplied_ = compact
-    selectCard_:SetProp("padding", compact and 12 or 22)
-    selectCard_:SetProp("gap", compact and 5 or 10)
-    if logoPanel_ then
-        logoPanel_:SetProp("width", compact and 150 or 198)
-        logoPanel_:SetProp("height", compact and 62 or 82)
+
+    -- 主界面
+    homeCard_:SetProp("padding", compact and 14 or 26)
+    homeCard_:SetProp("gap", compact and 10 or 16)
+    if homeLogo_ then
+        homeLogo_:SetProp("width", compact and 230 or 320)
+        homeLogo_:SetProp("height", compact and 96 or 132)
     end
-    if cardsPanel_ then
-        cardsPanel_:SetProp("gap", compact and 5 or 8)
+    if startButton_ then
+        startButton_:SetProp("height", compact and 52 or 64)
+        startButton_:SetProp("fontSize", compact and 22 or 28)
     end
-    if modeRow_ then modeRow_:SetProp("marginTop", compact and 0 or 8) end
+    for _, b in ipairs(secondaryButtons_) do
+        b:SetProp("height", compact and 34 or 38)
+        b:SetProp("fontSize", compact and 10 or 12)
+    end
+
+    -- BP 选角：两侧席位卡
+    bpCard_:SetProp("padding", compact and 10 or 18)
+    bpCard_:SetProp("gap", compact and 4 or 8)
+    for _, slot in ipairs(bpSlots_) do
+        slot.card:SetProp("height", compact and 46 or 62)
+        slot.card:SetProp("paddingHorizontal", compact and 5 or 8)
+        slot.card:SetProp("gap", compact and 5 or 7)
+        slot.card:SetProp("borderRadius", compact and 12 or 16)
+        slot.avatarBox:SetProp("width", compact and 32 or 42)
+        slot.avatarBox:SetProp("height", compact and 32 or 42)
+        slot.avatarBox:SetProp("borderRadius", compact and 10 or 13)
+        slot.portrait:SetProp("width", compact and 23 or 30)
+        slot.portrait:SetProp("height", compact and 23 or 30)
+        SetLabelFont(slot.nameLabel, compact and 12 or 15)
+        SetLabelFont(slot.roleLabel, compact and 10 or 12)
+    end
+    for _, camp in ipairs({ "blue", "red" }) do
+        local box = bpSlotGroups_[camp]
+        if box then
+            box:SetProp("gap", compact and 3 or 6)
+            box:SetProp("paddingTop", compact and 13 or 15)
+        end
+        local lbl = bpTeamLabels_[camp]
+        if lbl then SetLabelFont(lbl, compact and 12 or 14) end
+    end
+
+    -- BP 选角：4 张角色选角卡
+    for _, card in ipairs(pickCardList_) do
+        card.btn:SetProp("height", compact and 84 or 124)
+        card.btn:SetProp("padding", compact and 3 or 4)
+        card.btn:SetProp("borderRadius", compact and 16 or 22)
+        card.avatarBox:SetProp("width", compact and 32 or 42)
+        card.avatarBox:SetProp("height", compact and 32 or 42)
+        card.avatarBox:SetProp("borderRadius", compact and 10 or 14)
+        card.portrait:SetProp("width", compact and 23 or 30)
+        card.portrait:SetProp("height", compact and 23 or 30)
+        SetLabelFont(card.nameLabel, compact and 12 or 15)
+        SetLabelFont(card.roleLabel, compact and 10 or 12)
+        SetLabelFont(card.traitLabel, 10)
+        card.traitLabel:SetVisible(not compact)
+    end
+
+    -- BP 底部按钮
+    if backButton_ then
+        backButton_:SetProp("height", compact and 38 or 48)
+        backButton_:SetProp("fontSize", compact and 12 or 13)
+    end
+    if difficultyButton_ then
+        difficultyButton_:SetProp("height", compact and 38 or 48)
+        difficultyButton_:SetProp("fontSize", compact and 10 or 12)
+    end
+    if modeButton_ then
+        modeButton_:SetProp("height", compact and 38 or 48)
+        modeButton_:SetProp("fontSize", compact and 10 or 12)
+    end
+    if confirmButton_ then
+        confirmButton_:SetProp("height", compact and 44 or 56)
+        confirmButton_:SetProp("fontSize", compact and 15 or 18)
+    end
+
     if helpCard_ then
         helpCard_:SetProp("padding", compact and 12 or 20)
         helpCard_:SetProp("gap", compact and 4 or 8)
@@ -1552,10 +2143,15 @@ local function RefreshPauseButton()
     pauseButton_:SetVisible(canPause)
 end
 
----@param state integer 0=选角 1=倒计时 2=对局 3=结算
+---@param state integer 0=选角（主界面/BP） 1=倒计时 2=对局 3=结算
 function Menu.SetState(state)
+    local prev = state_
     state_ = state
     Menu.RefreshSafeArea()
+    -- 离开选角或回到选角时都回到精简主界面；BP 选角每次点「开始游戏」重新进入
+    if state ~= 0 or prev ~= 0 then
+        ApplyScreen("home")
+    end
     if selectPanel_ then selectPanel_:SetVisible(state == 0) end
     if overPanel_ then overPanel_:SetVisible(state == 3) end
     if state ~= 1 and state ~= 2 then
@@ -1625,6 +2221,7 @@ function Menu.SetMode(mode)
     if modeButton_ then modeButton_:SetText(Menu.ModeText()) end
     if difficultyButton_ then difficultyButton_:SetVisible(mode_ == "solo") end
     if startButton_ then startButton_:SetText(Menu.StartText()) end
+    if confirmButton_ then confirmButton_:SetText(Menu.ConfirmText()) end
     if modeHintLabel_ then
         modeHintLabel_:SetVisible(mode_ == "online" and onModeChange_ ~= nil)
     end
@@ -1658,9 +2255,126 @@ function Menu.IsModeHintVisible()
     return modeHintLabel_ ~= nil and modeHintLabel_:IsVisible()
 end
 
---- 与点击“开始/开始匹配”按钮等价的入口（供自动化验证）
-function Menu.ClickStart()
+-- ----------------------------------------------------------------------------
+-- 主界面 → BP 选角（只选不Ban）→ 确认开局
+-- ----------------------------------------------------------------------------
+
+---@return string "home"|"bp"
+function Menu.GetScreen()
+    return screen_
+end
+
+---@return boolean
+function Menu.IsBPVisible()
+    return screen_ == "bp" and bpPanel_ ~= nil and bpPanel_:IsVisible()
+end
+
+--- 进入 BP 选角界面：随机生成队友/对手选角并刷新界面。单机入口切到联机匹配时只弹模式说明
+---@return boolean entered
+function Menu.EnterBP()
+    if screen_ == "bp" then return true end
+    if mode_ == "online" and onModeChange_ ~= nil then
+        Menu.ShowModeHelp()
+        return false
+    end
+    if not onStart_ then return false end
+    RollBPPicks()
+    ApplyScreen("bp")
+    return true
+end
+
+--- 从 BP 选角返回主界面（保留已选角色）
+function Menu.BackToHome()
+    if screen_ == "home" then return end
+    ApplyScreen("home")
+end
+
+--- 点击角色（与点选角卡等价，供自动化验证）
+---@param charId string
+---@return string 当前选中角色
+function Menu.PickChar(charId)
+    if type(charId) ~= "string" then return selected_ end
+    local c = Settings.GetCharacter(charId)
+    if c == nil or c.id ~= charId then return selected_ end
+    selected_ = charId
+    bpPicks_[1] = charId
+    Menu.RefreshSelection()
+    return selected_
+end
+
+--- BP 确认选择：把 6 席选角交给开局回调（onStart_ 内可读 Menu.GetBPPicks()）
+function Menu.ConfirmPick()
+    if screen_ ~= "bp" then return end
     if onStart_ then onStart_(selected_, nil) end
+end
+
+--- 与点击「开始游戏 / 确认选择」等价的入口（供自动化验证）：
+--- 主界面 → 进入 BP 选角；BP 界面 → 确认选择开始对局
+function Menu.ClickStart()
+    if screen_ == "home" then
+        Menu.EnterBP()
+    else
+        Menu.ConfirmPick()
+    end
+end
+
+---@return string[] BP 6 席选角拷贝：[1..3]=蓝方（1 是你） [4..6]=红方
+function Menu.GetBPPicks()
+    local out = {}
+    for i = 1, 6 do out[i] = bpPicks_[i] end
+    return out
+end
+
+--- 验证/调试：直接指定 BP 6 席选角（picks[1] 同步为你的当前选择）
+---@param picks table
+function Menu.SetBPPicks(picks)
+    if type(picks) ~= "table" then return end
+    if type(picks[1]) == "string" then
+        local c = Settings.GetCharacter(picks[1])
+        if c ~= nil and c.id == picks[1] then selected_ = picks[1] end
+    end
+    for i = 2, 6 do
+        if type(picks[i]) == "string" then
+            local c = Settings.GetCharacter(picks[i])
+            if c ~= nil and c.id == picks[i] then
+                bpPicks_[i] = picks[i]
+            end
+        end
+    end
+    bpPicks_[1] = selected_
+    Menu.RefreshSelection()
+end
+
+---@return table BP 选角状态快照（供验证脚本）：
+--- { screen, selected, homeVisible, bpVisible, pickCount, confirmText,
+---   slots = { [1..6] = { index, camp, isYou, charId, tone, name, hasArrow, arrowVisible } } }
+function Menu.GetBPState()
+    local slots = {}
+    for i = 1, 6 do
+        local s = bpSlots_[i]
+        if s ~= nil then
+            slots[i] = {
+                index = i,
+                camp = s.camp,
+                isYou = s.isYou,
+                charId = s.charId,
+                tone = s.toneKey,
+                name = s.nameLabel and s.nameLabel.props.text or nil,
+                hasArrow = (s.arrow ~= nil),
+                arrowVisible = (s.arrow ~= nil) and s.arrow:IsVisible(),
+            }
+        end
+    end
+    return {
+        screen = screen_,
+        selected = selected_,
+        homeVisible = homePanel_ ~= nil and homePanel_:IsVisible(),
+        bpVisible = bpPanel_ ~= nil and bpPanel_:IsVisible(),
+        pickCount = #pickCardList_,
+        confirmText = confirmButton_ ~= nil and confirmButton_.props and confirmButton_.props.text or nil,
+        picks = Menu.GetBPPicks(),
+        slots = slots,
+    }
 end
 
 function Menu.ShowModeHelp()

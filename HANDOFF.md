@@ -9,6 +9,11 @@
 
 ## 2. 现场状态（2026-12-17 更新）
 
+- **2026-12-17 深夜（精简主界面 → BP 选角，本地提交）**：
+  - 流程改为两级：主界面（Logo + 副标题 + 大号「开始游戏」+ 玩法说明/商店/设置/退出 4 个矮胶囊 + 操作提示）→ 点「开始游戏」进入 BP 选角界面（只选不Ban）→「确认选择 · 开始对局」开局。角色卡、AI 难度、模式切换都移到 BP 界面；金币胶囊在 BP 标题栏右侧。
+  - BP 界面（`scripts/ui/Menu.lua`，`screen_`: `"home"`/`"bp"`）：左右两栏「蓝方 · 我方」「红方 · 敌方」各 3 席（头像+角色名+定位）；蓝方 1 号位是你的席位，卡片顶部悬浮金色「▼ 你」箭头徽章。选角行 4 张角色卡（头像+名字+定位+特性，选中金/未选蓝）。重复选角自动换色：`PICK_TONES` 6 色 + `PickToneFor(charId, occ)`（角色基础色按 `CharacterOrder` 错开 + 第几次被选），同角色每次出现颜色都不同；AI 队友/对手选角用 `math.random` 独立随机（可重复）。`Menu.GetBPPicks()` 返回 `[1..6]`（蓝 1-3 / 红 4-6），`Standalone.StartMatch(charId, picks)` 用其分配 6 名玩家角色（`picks==nil` 仍随机）。新增 API：`GetScreen/IsBPVisible/EnterBP/BackToHome/ConfirmPick/PickChar/GetBPPicks/GetBPState/SetBPPicks/ConfirmText`；`Menu.ClickStart()` 主界面=进 BP、BP=确认开局。
+  - 紧凑适配：`ApplyDensity` 对主界面/BP 分别收紧；`SetLabelFont` 动态改字号时同步 `Label:SetHeight`（否则紧凑视口报 Layout Warning）。`Menu.SetState` 离开/回到选角回到主界面。
+  - 验证：新增 `validate_bp.lua` 26/26（0 Layout Warning，含 BP 截图）；`validate_menu` 主界面截图 0 警告；`validate_dpr_menu` 5/5 紧凑 BP 截图 0 警告；`validate_mode_shot` 联机 BP 截图；`validate_attract` 37/37（改为两次 `ClickStart`）；回归 `validate_ui_modes` 31/31、`validate_pause` 24/24、`validate_team_outline` 8/8、`validate_charge_hats` 13/13、`validate_friendly` 4/4、`validate_resilience` 11/11、`validate_settings` 10/10、`validate_safearea` 9/9、`validate_help` 3/3、`validate_pauseshot` 3/3、`validate_result_shot` 4/4、`validate_dpr` 18/18，均 0 Layout Warning。
 - **2026-12-17 晚续（角色蓝/红像素描边 / 矢量平滑冰屋 / 细节打磨，本地提交）**：
   - 阵营描边：`assets/generators/gen_team_outlines.py` 为 8 张角色/皮肤图集生成 16 张描边版 `*_Blue.png`/`*_Red.png`（1656x36，每帧 36x36 = 32x32 居中 + 2px 描边留白；蓝 `#1E60FA`、红 `#F03040`）；`Settings.CharacterSheet.OutlineSuffix/OutlinedFrameSize/OutlinedWorldSize`；`SpriteCache.TeamSheetPath/Prewarm/Size/DrawCharacterFrame(opts.camp)` 按阵营选路，`View.DrawPlayers` 传 `camp`；皮肤描边同样生效；原图集不变。
   - 矢量冰屋：`View.DrawBases` 改调 `View.DrawIgloo`（椭圆穹顶阵营色底衬 + 6 行圆角雪砖 + 雪帽 + 阵营小旗 + 阵营色糖果拱门/门洞炉火暖光/门楣积雪/雪门槛），不再绘制 12 倍放大的像素 `BlueBase/RedBase.png`（贴图保留）。
