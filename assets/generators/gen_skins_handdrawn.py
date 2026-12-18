@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
-"""gen_skins_handdrawn.py — 三款手绘像素皮肤生成器（雷子 / 茄子 / 桃子）。
+"""gen_skins_handdrawn.py — 三款像素皮肤生成器（雷子 / 茄子 / 桃子；纯换色换皮，不增删像素）。
 
-与 gen_skin_lazi_ice.py 同一套做法（非简单换色）：
+做法：
 1. 逐帧按整体剪影 IoU 对齐到第 0 帧坐标（处理跑动/攻击/跳跃帧的 1~2px 位移）；
 2. 按源图锚点色重映射为新配色（保留原明暗层次与半透明像素），靴子区域按位置单独换色；
-3. 在像素层手绘装饰（ASCII 点阵 -> 覆盖到图集；邻接透明区域的像素自动补 1px 黑描边）：
-   - 紫电雷子 Leizi_Thunder：紫电身躯、头顶闪电呆毛、腹前小闪电、金色电光靴；
-   - 赤焰茄子 Qiezi_Flame：叶萼化作赤焰火冠（左右火舌探出）、腹侧熔岩裂纹、余烬靴；
-   - 薄荷桃子 Taozi_Mint：薄荷叶冠 + 顶上樱桃与小白花、腹前薄荷旋纹糖徽、巧克力脆皮靴。
-   注：雷电/茄子的身侧电火花、飘浮火星不再烘进图集，改由 View 世界层按皮肤外置绘制（闪烁并跟随角色）。
+3. 不叠加任何图集外装饰像素（原头顶闪电呆毛/腹前小闪电/火舌/熔岩裂纹/樱桃/小白花/糖徽已移除），
+   每帧轮廓（alpha）与经典角色完全一致，只改配色：
+   - 紫电雷子 Leizi_Thunder：紫电身躯（电白高光/亮紫/主紫/深紫）+ 金色电光靴；
+   - 赤焰茄子 Qiezi_Flame：叶萼变亮黄/赤红焰色、身体熔岩红渐变、余烬靴；
+   - 薄荷桃子 Taozi_Mint：薄荷绿身体/叶冠、巧克力脆皮靴。
+   身侧闪光由 View 世界层按皮肤外置绘制（闪烁并跟随角色），不烘进图集。
 输出：assets/image/character/{Leizi_Thunder,Qiezi_Flame,Taozi_Mint}.png（均为 1472x32，46 帧 32x32）。
 
 依赖 Pillow。用法（工程根目录）：python assets/generators/gen_skins_handdrawn.py
@@ -21,24 +22,6 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 CHAR_DIR = os.path.join(ROOT, 'assets', 'image', 'character')
 FRAME = 32
 FRAMES = 46
-BLACK = (0, 0, 0, 255)
-SKIP = '. '
-
-
-def parse_art(ox, oy, text, pal):
-    """把 ASCII 点阵解析为 {(x, y): rgba}；'.' 与空格表示不绘制（保留原像素）。"""
-    out = {}
-    lines = text.strip('\n').split('\n')
-    for j, row in enumerate(lines):
-        for i, ch in enumerate(row):
-            if ch in SKIP:
-                continue
-            if ch not in pal:
-                raise ValueError('unknown art char %r at (%d,%d)' % (ch, i, j))
-            x, y = ox + i, oy + j
-            if 0 <= x < FRAME and 0 <= y < FRAME:
-                out[(x, y)] = pal[ch]
-    return out
 
 
 def _mask(frame):
@@ -78,13 +61,6 @@ def render_skin(spec, save=True):
     base_anchors = list(base_ramp.keys())
     zones = spec.get('zones', [])
 
-    art = {}
-    for ox, oy, text, pal in spec['art']:
-        for pos, rgba in parse_art(ox, oy, text, pal).items():
-            if pos in art:
-                raise ValueError('%s: art pixel overlap at %s' % (spec['dst'], pos))
-            art[pos] = rgba
-
     m0 = _mask(src.crop((0, 0, FRAME, FRAME)))
     n0 = len(m0)
     out = Image.new('RGBA', src.size, (0, 0, 0, 0))
@@ -96,7 +72,7 @@ def render_skin(spec, save=True):
         offs.append((dx, dy))
         px = fr.load()
 
-        # 1) 重映射到第 0 帧对齐坐标系：res[(bx,by)] = rgba
+        # 重映射到第 0 帧对齐坐标系：res[(bx,by)] = rgba（不新增/删除像素，alpha 原样保留）
         res = {}
         for y in range(FRAME):
             for x in range(FRAME):
@@ -122,19 +98,7 @@ def render_skin(spec, save=True):
                     nr, ng, nb = base_ramp[rgb]
                 res[(bx, by)] = (nr, ng, nb, a)
 
-        # 2) 叠加手绘点阵；邻接透明区域的装饰像素自动补 1px 黑描边
-        overlay = dict(art)
-        outline = set()
-        for (x, y) in overlay:
-            for nx, ny in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
-                if 0 <= nx < FRAME and 0 <= ny < FRAME and (nx, ny) not in overlay and (nx, ny) not in res:
-                    outline.add((nx, ny))
-        for pos in outline:
-            res[pos] = BLACK
-        for pos, rgba in overlay.items():
-            res[pos] = rgba
-
-        # 3) 平移回当前帧并写出
+        # 平移回当前帧并写出
         for (bx, by), rgba in res.items():
             x, y = bx + dx, by + dy
             if 0 <= x < FRAME and 0 <= y < FRAME:
@@ -143,41 +107,12 @@ def render_skin(spec, save=True):
     if save:
         dst = os.path.join(CHAR_DIR, spec['dst'])
         out.save(dst)
-    return out, {'offs': offs, 'artPx': len(art)}
+    return out, {'offs': offs}
 
 
 # ============================================================================
-# 1) 紫电雷子 —— 雷暴电光：紫电身躯、头顶闪电呆毛、腹前小闪电、金靴（身侧电火花由 View 外置绘制）
+# 1) 紫电雷子 —— 雷暴电光：紫电身躯 + 金色电光靴（纯换色，身侧电火花由 View 外置绘制）
 # ============================================================================
-THUNDER_PAL = {
-    'W': (244, 252, 255, 255),   # 电白核心
-    'Y': (255, 214, 64, 255),    # 亮黄
-    'y': (255, 242, 160, 255),   # 浅黄高光
-    'O': (232, 148, 24, 255),    # 橙金暗部
-}
-
-_thunder_art = [
-    # 头顶闪电呆毛（根部落在头顶 y6..7；四周自动描 1px 黑边）
-    (12, 1, """
-.....WY.
-....WYY.
-...WYYO.
-.YYWYYO.
-.....YYO
-....WYY.
-""", THUNDER_PAL),
-    # 腹前小闪电（画在紫色腹部：亮黄为主 + 1px 浅黄高光 + 橙金暗面）
-    (14, 20, """
-..YY.
-.YYY.
-YYyYO
-...YO
-..YY.
-.YO..
-""", THUNDER_PAL),
-]
-
-
 def thunder_spec():
     return {
         'src': 'Leizi.png',
@@ -203,54 +138,12 @@ def thunder_spec():
                 },
             },
         ],
-        'art': _thunder_art,
     }
 
 
 # ============================================================================
-# 2) 赤焰茄子 —— 熔岩烤茄：叶萼变赤焰火冠、腹侧熔岩裂纹、余烬靴（飘浮火星由 View 外置绘制）
+# 2) 赤焰茄子 —— 熔岩烤茄：叶萼变亮黄/赤红焰色、身体熔岩红、余烬靴（纯换色，火星由 View 外置绘制）
 # ============================================================================
-FLAME_PAL = {
-    'R': (226, 66, 32, 255),     # 烈焰红
-    'O': (250, 126, 36, 255),    # 橙焰
-    'Y': (255, 198, 58, 255),    # 亮黄
-    'C': (255, 244, 176, 255),   # 焰心奶白
-}
-
-_flame_art = [
-    # 左侧火舌（贴叶萼左缘探出）
-    (4, 1, """
-...Y...
-..YYO..
-..YCY..
-.RYCYY.
-.RYYYO.
-..RYYO.
-...OO..
-""", FLAME_PAL),
-    # 右侧火舌
-    (16, 1, """
-....Y..
-...YYO.
-..YCYY.
-.RYYYO.
-.RYYO..
-..RO...
-..O....
-""", FLAME_PAL),
-    # 腹侧熔岩裂纹（主脉锯齿状 + 右侧小分叉，亮黄 Y + 橙 O 暗面）
-    (14, 19, """
-....YO.
-...YO..
-....YO.
-...YO..
-..YO.YO
-...YO..
-..YO...
-""", FLAME_PAL),
-]
-
-
 def flame_spec():
     return {
         'src': 'Qiezi.png',
@@ -276,51 +169,12 @@ def flame_spec():
                 },
             },
         ],
-        'art': _flame_art,
     }
 
 
 # ============================================================================
-# 3) 薄荷桃子 —— 薄荷甜品：薄荷叶冠 + 樱桃 + 小白花、腹前旋纹糖徽、巧克力靴
+# 3) 薄荷桃子 —— 薄荷甜品：薄荷绿身体/叶冠、巧克力靴（纯换色）
 # ============================================================================
-MINT_PAL = {
-    'W': (255, 255, 255, 255),   # 花瓣白
-    'w': (206, 234, 226, 255),   # 花瓣暗
-    'y': (255, 204, 64, 255),    # 花心黄
-    'R': (228, 44, 62, 255),     # 樱桃红 / 糖纹红
-    'r': (255, 138, 138, 255),   # 樱桃高光
-    'd': (164, 26, 52, 255),     # 樱桃暗
-    'T': (24, 96, 86, 255),      # 糖果徽记深青描边
-}
-
-_mint_art = [
-    # 樱桃（叶冠左上，4x4 芯 + 自动描边）
-    (13, 1, """
-.rR.
-rRRd
-RRdd
-.dd.
-""", MINT_PAL),
-    # 小白花（叶冠右上，五瓣花纹：上下凹口 + 青色花心）
-    (20, 1, """
-..W.W..
-.WWWWw.
-WWWyWww
-.WWWww.
-..w.w..
-""", MINT_PAL),
-    # 腹前薄荷旋纹糖徽（6x6，白底红纹 + 深青描边）
-    (15, 20, """
-.TTTT.
-TWWRRT
-TWRRWT
-TRRWWT
-TRWWRT
-.TTTT.
-""", MINT_PAL),
-]
-
-
 def mint_spec():
     return {
         'src': 'Taozi.png',
@@ -358,7 +212,6 @@ def mint_spec():
                 },
             },
         ],
-        'art': _mint_art,
     }
 
 
@@ -369,8 +222,8 @@ def main():
     for spec in SPECS:
         img, info = render_skin(spec)
         moved = [(i, o) for i, o in enumerate(info['offs']) if o != (0, 0)]
-        print('[handdrawn] %s -> %s (%dx%d) art=%dpx shifted_frames=%s'
-              % (spec['src'], spec['dst'], img.size[0], img.size[1], info['artPx'], moved))
+        print('[handdrawn] %s -> %s (%dx%d) shifted_frames=%s'
+              % (spec['src'], spec['dst'], img.size[0], img.size[1], moved))
 
 
 if __name__ == '__main__':

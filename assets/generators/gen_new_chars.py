@@ -3,20 +3,20 @@
 
 输出（assets/image/character/，均 1472x32，46 帧 32x32，帧区间与现有角色一致）：
   Baitong.png          经典白桶（白色垃圾桶：蓝灰盖 + 回收徽记）
-  Baitong_Gold.png     黄金桶（金身 + 红宝石徽记 + 盖顶金冠）
+  Baitong_Gold.png     黄金桶（金身金盖 + 红色回收徽记 + 棕红靴，纯换色）
   Fantuan.png          经典饭团（三角饭团：海苔腰封 + 腮红）
-  Fantuan_Salmon.png   三文鱼饭团（三文鱼粉米身 + 三文鱼片/鱼籽/紫苏叶顶饰）
+  Fantuan_Salmon.png   三文鱼饭团（三文鱼粉米身 + 深绿海苔 + 赤褐小靴，纯换色）
   Mogu.png             经典蘑菇（红伞白点菌盖 + 奶油菌柄 + 胸前迷你蘑菇徽记，开盖露菌褶）
-  Mogu_Starry.png      星夜蘑菇（靛紫菌盖 + 星光黄斑点 + 月光蓝菌柄）
+  Mogu_Starry.png      星夜蘑菇（靛紫菌盖 + 星光黄斑点 + 月光蓝菌柄，纯换色）
   Buding.png           经典布丁（蛋奶梯形布丁 + 焦糖滴落 + 樱桃 + 香草花徽记）
-  Buding_Berry.png     草莓布丁（草莓粉布丁 + 草莓酱滴落 + 糖粒）
+  Buding_Berry.png     草莓布丁（草莓粉布丁 + 草莓酱滴落 + 红樱桃，纯换色）
 
-注：皮肤角色身侧的闪光/星芒不再烘进图集，改由 View 世界层按皮肤外置绘制（闪烁且跟随角色），
+注：皮肤角色与经典角色共用同一套像素骨架与轮廓（每帧 alpha 完全一致），只替换调色板，
+不叠加任何顶饰/额外像素；身侧闪光改由 View 世界层按皮肤外置绘制（闪烁且跟随角色），
 避免闪光随精灵帧闪烁或遮挡身体。
 
 做法：分层像素骨架（身体/眼腮徽记/桶盖/左手小圆环/双脚短圆脚垫）+ 46 帧姿态表（待机/
-跑/攻击/冲刺/蓄力/跑攻/跳/落/落地），逐帧合成后自动在透明外沿补 1px 黑描边；皮肤换调色板
-并叠加手绘顶饰。手/脚造型沿用原有角色（Lazi/Leizi/Qiezi/Taozi）的小圆环手（4x4，2x2 内芯
+跑/攻击/冲刺/蓄力/跑攻/跳/落/落地），逐帧合成后自动在透明外沿补 1px 黑描边；皮肤只换调色板。手/脚造型沿用原有角色（Lazi/Leizi/Qiezi/Taozi）的小圆环手（4x4，2x2 内芯
 带右上高光，贴左身缘 / 攻击跑攻时脱离飞出）与短圆脚垫（5x4 圆角小脚垫垫在身体底部两角，
 跑动/跳落时踏步抬脚或收拢）。依赖 Pillow。用法：python assets/generators/gen_new_chars.py
 生成后需重跑：gen_ui.py（头像）、gen_team_outlines.py（蓝/红阵营描边）。
@@ -408,7 +408,7 @@ def build_baitong(save=True):
 
 
 # ============================================================================
-# 黄金桶（白桶手绘皮肤：金身 + 红宝石徽记 + 盖顶金冠；身侧星芒由 View 外置绘制）
+# 黄金桶（白桶换色皮肤：金身金盖 + 红色回收徽记 + 棕红靴；不叠加金冠等额外像素，身侧星芒由 View 外置绘制）
 # ============================================================================
 GOLD_PAL = {
     '#': (0, 0, 0, 255),
@@ -432,36 +432,9 @@ GOLD_PAL = {
     'k': (38, 14, 12, 255),         # 靴子最深
 }
 
-# 金冠 / 宝石（皮肤额外小调色板）
-GOLD_EX_PAL = {
-    'Y': (255, 240, 150, 255),      # 冠亮金
-    'y': (238, 188, 56, 255),       # 冠中金
-    'o': (166, 108, 24, 255),       # 冠暗金
-    'R': (240, 72, 84, 255),        # 红宝石
-    'r': (255, 186, 190, 255),      # 红宝石高光
-    'w': (255, 255, 255, 255),      # 闪光白
-    'v': (255, 248, 196, 255),      # 闪光淡金
-}
-
-GOLD_CROWN = [
-    (12, 1, """
-Y.Y.Y.Y.Y
-YYYYYYYYY
-yyyRrRyyy
-ooooooooo
-"""),
-]
-
-def gold_extras(pose, lid_pieces, d):
-    out = []
-    for ox, oy, txt in GOLD_CROWN:
-        out.append((ox, oy, txt, d[0], d[1], GOLD_EX_PAL))
-    return out
-
-
 def build_baitong_gold(save=True):
     path = os.path.join(CHAR_DIR, 'Baitong_Gold.png') if save else None
-    return build_atlas(bin_parts(), GOLD_PAL, pose_table, gold_extras, path)
+    return build_atlas(bin_parts(), GOLD_PAL, pose_table, None, path)
 
 
 # ============================================================================
@@ -565,7 +538,7 @@ def build_fantuan(save=True):
 
 
 # ============================================================================
-# 三文鱼饭团（饭团手绘皮肤：三文鱼粉米身 + 鱼片/鱼籽/紫苏叶顶饰）
+# 三文鱼饭团（饭团换色皮肤：三文鱼粉米身 + 深绿海苔 + 赤褐小靴；不叠加鱼片/鱼籽/紫苏叶等额外像素）
 # ============================================================================
 SALMON_PAL = dict(FAN_PAL)
 SALMON_PAL.update({
@@ -583,57 +556,9 @@ SALMON_PAL.update({
     'T': (70, 32, 26, 255),         # 靴子暗部
 })
 
-SALMON_EX_PAL = {
-    'A': (255, 140, 86, 255),       # 三文鱼橙
-    'a': (255, 186, 136, 255),      # 三文鱼亮橙
-    'O': (214, 88, 52, 255),        # 三文鱼暗橙
-    'w': (255, 238, 226, 255),      # 鱼肉脂肪白纹
-    'G': (98, 190, 104, 255),       # 紫苏叶亮绿
-    'g': (56, 140, 76, 255),        # 紫苏叶暗绿
-    'R': (255, 108, 60, 255),       # 鱼籽亮橙
-    'r': (255, 176, 104, 255),      # 鱼籽高光
-}
-
-SALMON_TOPPING = [
-    # 紫苏叶（垫在鱼片左后）
-    (7, 2, """
-..GGg.
-.GGggG
-Ggg.Gg
-.g...g
-"""),
-    # 三文鱼片（横搭在饭团顶）
-    (10, 1, """
-..OOAAaaAAOO..
-.OAAwwAAwwAAO.
-OAwwAAaaAAwwAO
-OAAaaAAaaAAaaO
-.OOAAaaAAaaOO.
-..OOOAAAAOOO..
-"""),
-]
-
-SALMON_ROE = [
-    (21, 6, "Rr\nr."),
-    (23, 8, "rR\n.R"),
-    (25, 5, ".R\nRr"),
-]
-
-
-def salmon_extras(pose, lid_pieces, d):
-    out = []
-    for ox, oy, txt in SALMON_TOPPING:
-        out.append((ox, oy, txt, d[0], d[1], SALMON_EX_PAL))
-    # 鱼籽随帧轻微跳动（奇数帧右移 1px）
-    jx = 1 if (pose['dx'] + pose['dy']) % 2 else 0
-    for ox, oy, txt in SALMON_ROE:
-        out.append((ox + jx, oy, txt, d[0], d[1], SALMON_EX_PAL))
-    return out
-
-
 def build_fantuan_salmon(save=True):
     path = os.path.join(CHAR_DIR, 'Fantuan_Salmon.png') if save else None
-    return build_atlas(fan_parts(), SALMON_PAL, pose_table, salmon_extras, path)
+    return build_atlas(fan_parts(), SALMON_PAL, pose_table, None, path)
 
 
 # ============================================================================
@@ -874,25 +799,8 @@ PUD_BERRY_PAL.update({
     'g': (52, 132, 64, 255),        # 叶暗
 })
 
-PUD_BERRY_EX = {
-    'w': (255, 244, 246, 255),      # 糖霜白
-    'y': (255, 226, 136, 255),      # 奶油黄
-    'p': (255, 170, 196, 255),      # 糖珠粉
-}
-# 草莓布丁身侧的糖霜星芒已改由 View 世界层外置绘制（原 PUD_BERRY_SPARK 点阵移除），
-# 身体上的糖粒（sprink）属于本体装饰，保留在图集里。
-
-
-def pud_berry_extras(pose, lid_pieces, d):
-    out = []
-    odd = (pose['dx'] + pose['dy']) % 2
-    if odd == 0:
-        sprink = [(12, 24, 'y'), (13, 25, 'w'), (20, 24, 'p'), (21, 23, 'y')]
-    else:
-        sprink = [(12, 25, 'p'), (13, 24, 'y'), (20, 23, 'w'), (21, 24, 'p')]
-    for ox, oy, ch in sprink:
-        out.append((ox, oy, ch, d[0], d[1], PUD_BERRY_EX))
-    return out
+# 草莓布丁换色皮肤：草莓粉布丁 + 草莓酱滴落 + 红樱桃；不叠加糖粒等额外像素
+# （身侧糖霜星芒由 View 世界层外置绘制）。
 
 
 def pud_parts():
@@ -911,7 +819,7 @@ def build_buding(save=True):
 
 def build_buding_berry(save=True):
     path = os.path.join(CHAR_DIR, 'Buding_Berry.png') if save else None
-    return build_atlas(pud_parts(), PUD_BERRY_PAL, pose_table, pud_berry_extras, path)
+    return build_atlas(pud_parts(), PUD_BERRY_PAL, pose_table, None, path)
 
 
 if __name__ == '__main__':

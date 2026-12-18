@@ -1,17 +1,17 @@
 #!/usr/bin/env python3
-"""gen_skin_lazi_ice.py — 手绘像素皮肤「冰霜辣椒」图集生成器。
+"""gen_skin_lazi_ice.py — 像素皮肤「冰霜垃圾桶」图集生成器（纯换色换皮，不增删像素）。
 
-输入：assets/image/character/Lazi.png（1472x32，46 帧 32x32 原始辣椒图集）
+输入：assets/image/character/Lazi.png（1472x32，46 帧 32x32 原始垃圾桶图集）
 输出：assets/image/character/Lazi_Ice.png（同尺寸同帧序，直接覆盖使用）
 
-做法（非简单换色）：
+做法：
 1. 逐帧将主体剪影对齐到第 0 帧坐标（处理跑动/攻击/跳跃帧的整体位移）；
-2. 替换为冰雪配色：冰蓝杯身、雪白杯盖、冰青叶片、深蓝靴子；
-3. 在像素层手绘装饰：顶部三峰冰晶王冠（白高光 + 冰蓝暗面 + 自动描边）、
-   右侧冰蓝雪花徽记、杯身下部冰晶纽扣、靴口白色绒毛；
-4. 装饰只画在杯盖/杯身区域，不覆盖右侧吸管叶片；全部帧保持 1px 黑描边风格。
+2. 在原像素结构内替换为冰雪配色：冰蓝杯身、雪白杯盖、冰青吸管叶片、深蓝白口靴子；
+3. 不叠加任何图集外装饰像素（原冰晶王冠/雪花徽记/冰晶纽扣已移除），
+   每帧轮廓（alpha）与经典垃圾桶完全一致，只改配色。
 
 依赖 Pillow。用法（工程根目录）：python assets/generators/gen_skin_lazi_ice.py
+生成后需重跑：gen_ui.py（头像）、gen_team_outlines.py（蓝/红阵营描边）。
 """
 import os
 from PIL import Image
@@ -21,16 +21,6 @@ SRC = os.path.join(ROOT, 'assets', 'image', 'character', 'Lazi.png')
 DST = os.path.join(ROOT, 'assets', 'image', 'character', 'Lazi_Ice.png')
 FRAME = 32
 FRAMES = 46
-
-# 手绘装饰用色
-PAL_DRAW = {
-    'W': (255, 255, 255, 255),   # 高光白
-    'L': (223, 246, 255, 255),   # 冰晶亮面
-    'M': (143, 216, 248, 255),   # 冰晶中间色
-    'D': (75, 159, 208, 255),    # 冰晶暗面
-    'C': (127, 232, 255, 255),   # 雪花青
-    'K': (0, 0, 0, 255),         # 描边黑
-}
 
 # 原图集调色板 → 冰霜配色（按像素颜色精确映射，保留原明暗层次）
 RECOLOR = {
@@ -51,50 +41,6 @@ RECOLOR = {
     (255, 255, 255, 255): (255, 255, 255, 255),
     (253, 255, 229, 255): (255, 255, 255, 255),
 }
-
-# 手绘装饰坐标以第 0 帧 32x32 局部坐标为准，逐帧按主体位移平移
-ART = {}
-
-
-def _put(points):
-    for x, y, ch in points:
-        ART[(x, y)] = ch
-
-
-# 三峰冰晶王冠：中间高晶柱 + 左/右小冰晶
-_put([
-    (13, 0, 'W'),
-    (12, 1, 'L'), (13, 1, 'W'), (14, 1, 'M'),
-    (11, 2, 'L'), (12, 2, 'W'), (13, 2, 'W'), (14, 2, 'M'), (15, 2, 'D'),
-    (11, 3, 'L'), (12, 3, 'W'), (13, 3, 'W'), (14, 3, 'M'), (15, 3, 'D'),
-    (10, 4, 'L'), (11, 4, 'L'), (12, 4, 'W'), (13, 4, 'W'), (14, 4, 'M'), (15, 4, 'D'), (16, 4, 'D'),
-    (10, 5, 'M'), (11, 5, 'W'), (12, 5, 'W'), (13, 5, 'W'), (14, 5, 'M'), (15, 5, 'M'), (16, 5, 'D'),
-    (10, 6, 'M'), (11, 6, 'M'), (12, 6, 'W'), (13, 6, 'M'), (14, 6, 'M'), (15, 6, 'D'), (16, 6, 'D'),
-    # 左侧小冰晶
-    (8, 2, 'W'),
-    (7, 3, 'L'), (8, 3, 'W'), (9, 3, 'M'),
-    (7, 4, 'L'), (8, 4, 'W'), (9, 4, 'M'),
-    (6, 5, 'L'), (7, 5, 'W'), (8, 5, 'M'), (9, 5, 'D'),
-    (7, 6, 'L'), (8, 6, 'M'), (9, 6, 'D'),
-    # 右侧小冰晶
-    (17, 2, 'W'),
-    (16, 3, 'L'), (17, 3, 'W'), (18, 3, 'M'),
-    (16, 4, 'L'), (17, 4, 'W'), (18, 4, 'M'),
-    (16, 5, 'M'), (17, 5, 'M'), (18, 5, 'D'),
-    (16, 6, 'D'), (17, 6, 'D'),
-])
-# 杯身右侧雪花徽记
-_put([
-    (21, 13, 'C'),
-    (20, 14, 'W'), (21, 14, 'W'), (22, 14, 'C'),
-    (21, 15, 'W'),
-])
-# 杯身下部冰晶纽扣
-_put([
-    (16, 24, 'W'),
-    (15, 25, 'C'), (16, 25, 'W'), (17, 25, 'C'),
-    (16, 26, 'W'),
-])
 
 
 def _mask(frame):
@@ -125,7 +71,6 @@ def build():
         fr = base.crop((i * FRAME, 0, i * FRAME + FRAME, FRAME))
         dx, dy = _align(fr, ref_mask)
         px = fr.load()
-        res = {}
         for y in range(FRAME):
             for x in range(FRAME):
                 r, g, b, a = px[x, y]
@@ -143,29 +88,7 @@ def build():
                         c = (42, 96, 136, 255)
                 else:
                     c = RECOLOR.get(key, key)
-                res[(x, y)] = c
-
-        overlay = {}
-        for (bx, by), ch in ART.items():
-            x, y = bx + dx, by + dy
-            if not (0 <= x < FRAME and 0 <= y < FRAME):
-                continue
-            if by <= 10 and bx >= 19:
-                continue  # 不遮挡右侧叶片/吸管
-            overlay[(x, y)] = PAL_DRAW[ch]
-        # 新绘制像素若邻接透明区域，自动补 1px 黑描边（与角色原风格一致）
-        outline = set()
-        for (x, y) in overlay:
-            for nx, ny in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
-                if 0 <= nx < FRAME and 0 <= ny < FRAME and (nx, ny) not in overlay and (nx, ny) not in res:
-                    outline.add((nx, ny))
-        for (x, y) in outline:
-            res[(x, y)] = PAL_DRAW['K']
-        for (x, y), c in overlay.items():
-            res[(x, y)] = c
-
-        for (x, y), c in res.items():
-            out.putpixel((i * FRAME + x, y), c)
+                out.putpixel((i * FRAME + x, y), c)
 
     out.save(DST)
     print(f'saved {DST} {out.size}')

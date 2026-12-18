@@ -9,6 +9,10 @@
 
 ## 2. 现场状态（2026-12-18 更新）
 
+- **2026-12-18 续（付费皮肤改为纯换色换皮，本地提交）**：
+  - 按 Aseprite 目视反馈，8 款付费皮肤统一为「只改原像素配色、不叠加额外像素」，每帧轮廓（alpha）与经典角色完全一致（`alpha_diff=0`）：`gen_skin_lazi_ice.py` 删除冰晶王冠/雪花徽记/冰晶纽扣 overlay（仅留 `RECOLOR` + 靴色）；`gen_skins_handdrawn.py` 删除 `_thunder_art`（头顶闪电呆毛+腹前小闪电）、`_flame_art`（左右火舌+熔岩裂纹）、`_mint_art`（樱桃+小白花+糖徽）及 `parse_art`/overlay 逻辑；`gen_new_chars.py` 删除 `GOLD_CROWN`/`gold_extras`（金冠）、`SALMON_TOPPING`/`SALMON_ROE`/`salmon_extras`（三文鱼片/紫苏叶/鱼籽）、`pud_berry_extras`（糖粒），三个皮肤改为 `extras=None` 纯调色板；`Mogu_Starry` 原本即纯换色（重生成后字节不变）。
+  - 重生成 7 张图集（1472x32/46 帧）+16 头像+48 描边；更新 `.tmp/build_ase_all.lua` 生成全部 16 个 `.tmp/aseprite/*.aseprite`（含 9 个动画标签）并在 Aseprite 中重新打开。对照图 `.tmp/skins_after_grid.png`，旧皮肤备份 `.tmp/before_reskin/`。
+  - 验证：8 对图集逐像素 `alpha_diff=0`（仅颜色变化 62.7%–73.4%）；回归均 `COMPLETED`/`PASS`、0 errors、0 Layout Warning：`validate_ui_modes` 32/32、`validate_bp` 29/29、`validate_team_outline` 10/10、`validate_hat_skins` 15/15、`validate_skin_shot` PASS、`validate_economy` 30/30、`validate_attract` 38/38、`validate_skills` 29/29。
 - **2026-12-18（8 角色特色技能 + 外置皮肤闪光 + 入库掉帽根因修复，本地提交）**：
   - 技能字段（`Settings.Characters`，`Entities.lua`/`Sim.lua` 权威逻辑，单机/服务端/AI 共用，无新按键/同步字段）：`lazi pickupRadiusMultiplier=1.40`（`Sim.PickUpInRange` 半径倍率）；`leizi knockbackMultiplier=1.40`（`OnSnowballContact` 出手倍率）；`qiezi airJumpBoost=1.35`（空中段跳沿移动方向 `jvx` 冲刺，`Jump` 事件带 `n`）；`taozi noChargeMovePenalty=true`（`Entities.EffectiveSpeed` 蓄力不减速）；`baitong dropHalfOnHit=true`（`Entities.DropHats` 掉一半向下取整至少 1 顶）；`fantuan sprintBonus=0.14/sprintRampTime=0.9`（`CreatePlayer.sprintTime` + `EffectiveSpeed` 持续奔跑提速）；`mogu glideFallSpeed=2.0`（下落按住跳钳速）；`buding knockbackTakenMultiplier=0.30/hitBounceUp=6.0`（受击少退并向上软弹）。`Text.helpLines` 角色行更新为 8 技能版；BP 特性 `trait` 缩短到 ≤7 字避免卡片折行溢出（均衡·捞帽更远 / 蓄力快·强击退 / 最快·二段冲刺 / 掉顶·蓄力全速 / 抗晕·掉帽减半 / 疾跑·越跑越快 / 三段跳·可滑翔 / 抗晕·受击软弹）。
   - 入库掉帽根因修复：`Sim:UpdatePlayer` 进入己方基地分支在 `Entities.DropAllHats` 前把背帽逐顶移到 `pos.x + inward*0.35`，消除帽子落在判定区外变中立帽导致「入库 140+ 但低比分/门口成堆散帽/加时金帽不结算」；`Bot.lua` 无改动（试验性回库优先已回退）。

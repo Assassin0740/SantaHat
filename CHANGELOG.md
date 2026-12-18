@@ -1,5 +1,26 @@
 # 变更记录（CHANGELOG）
 
+## 2026-12-18 续（付费皮肤改为纯换色换皮：移除全部叠加装饰像素）
+
+### 改动（根据 Aseprite 中逐款目视反馈）
+- **统一原则**：8 款付费皮肤与经典角色共用同一套像素骨架与轮廓，只做原像素结构内的换色，**不再叠加任何额外像素/顶饰**；逐帧 alpha 与经典角色完全一致（`alpha_diff=0`）。
+- **各皮肤移除的叠加装饰与保留的配色**：
+  - 冰霜垃圾桶 `Lazi_Ice`：移除顶部三峰冰晶王冠、雪花徽记、冰晶纽扣（原冰晶位置偏左压盖）；保留冰蓝杯身/雪白杯盖/冰青吸管/白绒蓝靴（`gen_skin_lazi_ice.py` 删除 `PAL_DRAW`/`ART`/`overlay`，只做 `RECOLOR` + 靴子换色）。
+  - 紫电雷电 `Leizi_Thunder`：移除头顶闪电呆毛与腹前小闪电；保留紫电身躯（电白高光/亮紫/主紫/深紫）+ 金色电光靴（`gen_skins_handdrawn.py` 删除 `_thunder_art`）。
+  - 赤焰茄子 `Qiezi_Flame`：移除左右两道火舌与腹侧熔岩裂纹；保留亮黄/赤红焰色叶萼、熔岩红身躯、余烬靴（删除 `_flame_art`）。
+  - 薄荷桃子 `Taozi_Mint`：移除叶冠樱桃、小白花、腹前旋纹糖徽；保留薄荷绿身躯/叶冠、巧克力脆皮靴（删除 `_mint_art`）。
+  - 黄金桶 `Baitong_Gold`：移除盖顶金冠（原位置略歪）；保留金身/金盖/红色回收徽记/棕红靴（`gen_new_chars.py` 删除 `GOLD_EX_PAL`/`GOLD_CROWN`/`gold_extras`）。
+  - 三文鱼饭团 `Fantuan_Salmon`：移除顶部三文鱼片/紫苏叶/散落鱼籽；保留三文鱼粉米身、深绿海苔腰封、赤褐靴（删除 `SALMON_EX_PAL`/`SALMON_TOPPING`/`SALMON_ROE`/`salmon_extras`）。
+  - 草莓布丁 `Buding_Berry`：移除身体糖粒；保留草莓粉布丁、草莓酱滴落、红樱桃（删除 `PUD_BERRY_EX`/`pud_berry_extras`）。
+  - 星夜蘑菇 `Mogu_Starry`：原本即为纯换色（无叠加像素），无需改动；重生成后字节不变。
+- **重生成资源**：7 张付费皮肤图集（均 1472x32/46 帧）+ 重新生成 16 张 `assets/image/ui/skin_*.png` 头像 + 48 张 `*_Blue/_Red/_Yellow.png` 描边；重新生成 `.tmp/aseprite/` 下全部 16 个 `.aseprite` 工程（32x32 像素格、46 帧、9 个动画标签）并在 Aseprite 中重新打开。
+- **文档**：`README.md` 付费皮肤描述、`Settings.lua` 皮肤表注释、`GOAL.md` 当前状态、`HANDOFF.md` 现场状态同步为该口径。
+
+### 验证
+- 像素级核对：8 对（经典/付费）图集尺寸均 1472x32，逐像素 alpha 差异 `0`，仅颜色变化（改动像素占比 62.7%–73.4%）。
+- 对照图 `.tmp/skins_after_grid.png`（上排 8 经典、下排 8 新付费皮肤）目视：无顶饰/无多余像素、轮廓与经典一致；移除前旧图集备份 `.tmp/before_reskin/`。
+- 回归（均 `COMPLETED`/`report PASS`、0 lua/resource/engine errors、0 Layout Warning）：`validate_ui_modes` 32/32、`validate_bp` 29/29、`validate_team_outline` 10/10（48/48 描边）、`validate_hat_skins` 15/15、`validate_skin_shot` PASS（截图 `.tmp/shot_skin_shot.png` 对局内冰霜垃圾桶无顶饰）、`validate_economy` 30/30、`validate_attract` 38/38、`validate_skills` 29/29。
+
 ## 2026-12-18（8 角色特色技能 + 身侧闪光移出图集改世界层绘制 + 入库掉帽判定修复）
 
 ### 改动
