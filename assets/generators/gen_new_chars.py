@@ -6,8 +6,8 @@
   Baitong_Gold.png     黄金桶（金身金盖 + 红色回收徽记 + 棕红靴，纯换色）
   Fantuan.png          经典饭团（三角饭团：海苔腰封 + 腮红）
   Fantuan_Salmon.png   三文鱼饭团（三文鱼橙粉米身 + 深绿海苔 + 赤褐小靴，纯换色）
-  Mogu.png             经典蘑菇（红伞白点菌盖 + 奶油菌柄 + 胸前迷你蘑菇徽记，开盖露菌褶）
-  Mogu_Starry.png      星夜蘑菇（靛紫菌盖 + 星光黄斑点 + 月光蓝菌柄，纯换色）
+  Mogu.png             经典蘑菇（圆润红伞白点菌盖 + 奶油菌柄 + 大圆眼，开盖露菌褶）
+  Mogu_Starry.png      星夜蘑菇（靛紫菌盖 + 暖金星光斑点 + 月光蓝菌柄，纯换色）
   Buding.png           经典布丁（蛋奶梯形布丁 + 焦糖滴落 + 樱桃 + 香草花徽记）
   Buding_Berry.png     草莓布丁（草莓粉布丁 + 草莓酱滴落 + 红樱桃，纯换色）
 
@@ -563,95 +563,126 @@ def build_fantuan_salmon(save=True):
 
 # ============================================================================
 # 蘑菇（红伞白点蘑菇 + 奶油菌柄，星夜蘑菇皮肤）
+#   重绘：圆润饱满的穹顶菌盖（去掉原来的尖顶）+ 3 颗非对称椭圆白点 + 左上高光/右下暗部；
+#   菌柄上窄下鼓（弧形收底）+ 大圆眼（去掉腮红与胸前徽记）；掀盖露菌褶；
+#   左侧小圆环手 + 底部短圆脚垫。剪影为「圆伞盖 + 菌柄 + 双脚」，一眼可辨是蘑菇。
 # ============================================================================
 MOG_PAL = {
     '#': (0, 0, 0, 255),
-    'W': (255, 252, 242, 255),      # 菌柄奶油高光
-    'L': (250, 238, 214, 255),      # 菌柄奶油亮面 / 手脚高光
-    'B': (232, 208, 168, 255),      # 菌柄奶油暗面 / 手脚主色
-    'S': (196, 162, 118, 255),      # 菌柄深暗
-    'D': (142, 106, 72, 255),       # 菌柄最深
-    'P': (255, 168, 166, 255),      # 腮红
+    'W': (255, 252, 242, 255),      # 菌柄高光
+    'L': (250, 238, 214, 255),      # 菌柄亮面 / 手脚高光
+    'B': (232, 208, 168, 255),      # 菌柄中调 / 手脚主色
+    'S': (196, 162, 118, 255),      # 菌柄暗部
+    'D': (142, 106, 72, 255),       # 菌柄深暗
     'R': (224, 68, 64, 255),        # 菌盖红
-    'r': (172, 40, 52, 255),        # 菌盖暗红
-    'H': (255, 132, 118, 255),      # 菌盖高光
-    'C': (255, 246, 238, 255),      # 菌盖白点 / 徽记白点
+    'r': (172, 40, 52, 255),        # 菌盖暗红（右侧与盖沿暗部）
+    'H': (255, 132, 118, 255),      # 菌盖亮高光（左上）
+    'h': (255, 176, 162, 255),      # 菌盖柔和高光
+    'C': (255, 246, 238, 255),      # 奶白圆斑
     'E': (104, 28, 40, 255),        # 菌盖底暗
     'T': (248, 214, 178, 255),      # 开盖菌褶亮
     't': (198, 152, 112, 255),      # 开盖菌褶暗
-    'Y': (255, 214, 84, 255),       # 备用黄
-    'G': (102, 184, 84, 255),       # 叶绿
-    'g': (52, 128, 56, 255),        # 叶暗绿
 }
 
-# 菌柄（奶油渐变圆柱，x10..21；y22..26 鼓一圈 14 宽）
-MOG_STEM_TXT = '\n'.join(['WLLLLLLLLBBS'] * 11)          # y11..21, 12 宽
-MOG_BELLY_TXT = '\n'.join(['WLLLLLLLLLLBBS'] * 4)        # y22..25, 14 宽
-MOG_BODY = [
-    (10, 11, MOG_STEM_TXT),
-    (9, 22, MOG_BELLY_TXT),
-    (9, 26, 'WLLLLLLLLLLBBS'),
-    (10, 27, 'WLLLLLLLLBBS'),
-    # 大眼（6x6 圆角黑块）
-    (13, 14, """
+# 菌柄（奶油渐变，上窄下鼓 8→14→10 宽，弧形收底；y14..27）
+MOG_STEM_ROWS = [
+    (14, 12, 'WLLBBSSD'),
+    (15, 12, 'WLLBBSSD'),
+    (16, 11, 'WLLLBBSSSD'),
+    (17, 11, 'WLLLBBSSSD'),
+    (18, 10, 'WLLLLBBSSSSD'),
+    (19, 10, 'WLLLLBBSSSSD'),
+    (20, 10, 'WLLLLBBSSSSD'),
+    (21, 9,  'WLLLLLBBBBSSSD'),
+    (22, 9,  'WLLLLLBBBBSSSD'),
+    (23, 9,  'WLLLLLBBBBSSSD'),
+    (24, 9,  'WLLLLLBBBBSSSD'),
+    (25, 10, 'WLLLLBBSSSSD'),
+    (26, 10, 'WLLLLBBSSSSD'),
+    (27, 11, 'WLLLBBSSSD'),
+]
+# 大圆眼（6x6 圆角黑块，位于菌柄 y17..22）
+MOG_EYE = """
 .####.
 ######
 ######
 ######
 ######
 .####.
-"""),
-    (11, 19, "PP"),
-    (19, 19, "PP"),
-    # 胸前迷你蘑菇徽记（红伞白点 + 奶油柄）
-    (12, 21, """
-..RRRR..
-.RCRRCR.
-RRRRRRRR
-rrrrrrrr
-..WLLB..
-..BBBB..
-"""),
+"""
+
+# 菌盖穹顶（10 行，宽 11→24→21 的圆弧；上排平缓收圆，无尖顶）
+MOG_DOME_ROWS = [
+    (4,  10, 'HHHHRRRRRRR'),
+    (5,  8,  'hHHRRRRRRRRRRRrr'),
+    (6,  6,  'hHRRRRRRRRRRRRRRRRrr'),
+    (7,  5,  'hHRRRRRRRRRRRRRRRRRRrr'),
+    (8,  4,  'hRRRRRRRRRRRRRRRRRRRRrr'),
+    (9,  4,  'RRRRRRRRRRRRRRRRRRRRRRrr'),
+    (10, 4,  'RRRRRRRRRRRRRRRRRRRRRrrr'),
+    (11, 4,  'RRRRRRRRRRRRRRRRRRRRrrr'),
+    (12, 4,  'RRRRRRRRRRRRRRRRRRRrrrr'),
+    (13, 5,  'rrrrRRRRRRRRRRRRRRrrr'),
+]
+# 3 颗非对称圆斑：大圆斑（左上 4x4）、中圆斑（右侧 4x3）、小圆斑（左下 3x2）
+MOG_SPOT_ROWS = [
+    (6,  9,  '.CC.'),
+    (7,  9,  'CCCC'),
+    (8,  9,  'CCCC'),
+    (9,  9,  '.CC.'),
+    (8,  16, '.CC.'),
+    (9,  16, 'CCCC'),
+    (10, 16, '.CC.'),
+    (11, 11, '.C.'),
+    (12, 11, 'CCC'),
 ]
 
-# 菌盖（24 宽穹顶，x4..27；白色斑点叠加）
-MOG_DOME = [
-    '..........RRRR..........',
-    '........RRRRRRRR........',
-    '......RRHHRRRRRRrr......',
-    '.....RRHHHRRRRRRRrr.....',
-    '....RRHHHRRRRRRRRRrr....',
-    '...RRHHHRRRRRRRRRRRrr...',
-    '..RRHHHRRRRRRRRRRRRRrr..',
-    '.RRHHHRRRRRRRRRRRRRRRrr.',
-    'RRHHHRRRRRRRRRRRRRRRRRrr',
-    'rrrrrrrrrrrrrrrrrrrrrrrr',
-]
-MOG_SPOT_A = ['.CC.', 'CCCC', 'CCCC', '.CC.']
-MOG_SPOT_B = ['.CC.', 'CCCC', '.CC.']
-MOG_SPOT_C = ['CC', 'CC']
+
+def _stamp_rows(rows, dx=0, dy=0):
+    """按 (y, x, ascii) 行表写入字符像素（带越界裁剪）。"""
+    pix = {}
+    for y, x, row in rows:
+        for j, ch in enumerate(row):
+            if ch in '. ':
+                continue
+            nx, ny = x + j + dx, y + dy
+            if 0 <= nx < FRAME and 0 <= ny < FRAME:
+                pix[(nx, ny)] = ch
+    return pix
 
 
-def _mog_cap(ox, oy, gills=False):
-    pieces = [
-        raw_stamp(MOG_DOME, ox, oy),
-        raw_stamp(MOG_SPOT_A, ox + 7, oy + 3),
-        raw_stamp(MOG_SPOT_B, ox + 13, oy + 4),
-        raw_stamp(MOG_SPOT_C, ox + 9, oy + 7),
-    ]
-    if gills:
-        pieces.append(raw_stamp([
-            'TTTTTTTTTTTTTTTT',
-            'tttttttttttttttt',
-        ], ox + 4, oy + 10))
-    return compose(*pieces)
+def _txt_pixels(text, ox, oy):
+    pix = {}
+    for j, row in enumerate(text.strip('\n').split('\n')):
+        for i, ch in enumerate(row):
+            if ch not in '. ':
+                pix[(ox + i, oy + j)] = ch
+    return pix
 
 
+def _mog_cap(dx=0, dy=0):
+    return compose(_stamp_rows(MOG_DOME_ROWS + MOG_SPOT_ROWS, dx, dy))
+
+
+def _mog_gills_open(dx=0, dy=0):
+    return compose(_stamp_rows([(12, 10, 'tTTTTTTTTTTt'), (13, 11, 'tTTTTTTTTt')], dx, dy))
+
+
+def _mog_gills_peek(dx=0, dy=0):
+    return compose(_stamp_rows([(13, 10, 'tTTTTTTTTTTt')], dx, dy))
+
+
+# 菌盖姿态：闭盖 / 微掀（跑跳晃动）/ 掀开露菌褶（攻击、冲刺、跳跃、滑翔）
 MOG_LIDS = {
-    'closed': [_mog_cap(4, 2)],
-    'open': [_mog_cap(4, 0, gills=True)],
-    'tilt': [_mog_cap(6, 4)],
+    'closed': [_mog_cap(0, 0)],
+    'tilt': [_mog_cap(1, -1), _mog_gills_peek(0, 0)],
+    'open': [_mog_cap(0, -2), _mog_gills_open(0, 0)],
 }
+
+MOG_BODY = [compose(
+    _stamp_rows(MOG_STEM_ROWS),
+    _txt_pixels(MOG_EYE, 13, 17),
+)]
 
 MOG_STARRY_PAL = dict(MOG_PAL)
 MOG_STARRY_PAL.update({
@@ -660,17 +691,14 @@ MOG_STARRY_PAL.update({
     'B': (160, 176, 244, 255),      # 蓝紫中调 / 手脚主色
     'S': (110, 126, 210, 255),      # 蓝紫暗部
     'D': (68, 78, 152, 255),        # 蓝紫深暗
-    'P': (255, 170, 214, 255),      # 腮红
     'R': (58, 50, 148, 255),        # 靛紫菌盖
     'r': (32, 26, 88, 255),         # 菌盖暗紫
-    'H': (128, 122, 244, 255),      # 菌盖亮紫
-    'C': (255, 232, 130, 255),      # 星光斑点（暖黄）
+    'H': (128, 122, 244, 255),      # 菌盖亮紫高光
+    'h': (96, 88, 210, 255),        # 菌盖柔和亮紫
+    'C': (255, 232, 130, 255),      # 星光斑点（暖金）
     'E': (28, 22, 78, 255),         # 菌盖底暗
     'T': (184, 188, 255, 255),      # 开盖菌褶亮
     't': (112, 112, 212, 255),      # 开盖菌褶暗
-    'Y': (255, 236, 152, 255),      # 徽记亮黄
-    'G': (128, 226, 196, 255),      # 荧光叶绿
-    'g': (64, 152, 148, 255),       # 荧光暗绿
 })
 
 # 星夜蘑菇身侧的星芒已改由 View 世界层外置绘制（原 MOG_SPARK_A/B 点阵与 MOG_STARRY_EX 调色板移除）。
@@ -680,7 +708,7 @@ def mog_parts():
     return {
         'body': MOG_BODY,
         'lids': MOG_LIDS,
-        'armL': make_hand(9, 20),
+        'armL': make_hand(8, 20),
         'legs': make_legs(),
     }
 

@@ -1,5 +1,23 @@
 # 变更记录（CHANGELOG）
 
+## 2026-12-18 续 5（重绘蘑菇：圆润菌盖 + 干净像素造型）
+
+### 背景
+- 反馈旧蘑菇伞顶（尖顶）奇怪、造型呆板不符合像素画规律。对照用户原画 4 角色（`My project (2)/Assets/Draws/Character`）学习其手绘语言：圆润弧线、左上高光/右下暗部、少而干净的形状（不堆徽记/腮红）、小圆环手与圆脚垫、剪影可辨。
+
+### 改动（`assets/generators/gen_new_chars.py` 蘑菇段落重写）
+- **菌盖**：去掉原 4px 尖顶，改为 10 行圆弧穹顶（最宽 24px，顶排 11px 平缓收圆）；左上 `H/h` 高光弧、右侧与盖沿 `r` 暗部；3 颗非对称椭圆斑点（左上 4x4、右侧 4x3、左下 3x2，修正旧版错位斑点）。
+- **菌柄**：上窄下鼓弧形收底（8→14→10 宽），奶油渐变 `W/L/B/S/D`；去掉腮红与胸前迷你蘑菇徽记，保留 6x6 大圆眼。
+- **掀盖菌褶**：`open` 菌盖抬 2px 露 `T/t` 双层菌褶（Jump/Fall 滑翔时像小伞张开）；`tilt` 菌盖右上微抬 + 1 行菌褶探出；所有姿态含 `dy=-1` 时顶部描边仍在帧内不裁切。
+- **手/脚**：左手小圆环 `make_hand(8, 20)`、双脚 `make_legs()`，与原有角色一致。
+- **星夜蘑菇**：`MOG_STARRY_PAL` 为新增 `h` 柔和亮紫并同步 `T/t` 等键（靛紫菌盖 `58,50,148` / 暗紫 `32,26,88` / 亮紫 `128,122,244`、暖金斑点 `255,232,130`、月光蓝菌柄）。
+- 重生成 `Mogu.png` / `Mogu_Starry.png`（1472x32 / 46 帧）+ 6 张描边（`_Blue/_Red/_Yellow`）+ 2 张 `assets/image/ui/skin_mogu_{classic,starry}.png` 头像；刷新 `.tmp/aseprite/` 16 个工程。
+
+### 验证
+- 对照图 `.tmp/mogu_before_after.png`（旧/新 × 经典/星夜，彩色 + 剪影）、动作帧 `.tmp/mogu_new_poses.png`、全部 46 帧 `.tmp/mogu_frames_all.png`（副本 `My project (2)/.tmp_view/`）：圆顶、椭圆斑点、掀盖菌褶清晰，46 帧无错位/裁切。
+- 临时入口 `validate_mogu_shot.lua`（已删除）对局截图 `.tmp/shot_mogu_shot.png`：星夜蘑菇 `atlasReady=true`、金色描边正常（首跑提示 `bootstrap_incomplete`，重跑 `COMPLETED`/PASS）。
+- 回归（均 `COMPLETED`/`report PASS`、0 Layout Warning）：`validate_ui_modes` 32/32、`validate_team_outline` 10/10、`validate_hat_skins` 15/15、`validate_economy` 30/30。
+
 ## 2026-12-18 续 4（其余 5 款付费皮肤调色精修）
 
 ### 改动（仍纯换色，不增删像素）
