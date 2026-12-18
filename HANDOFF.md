@@ -9,6 +9,9 @@
 
 ## 2. 现场状态（2026-12-18 更新）
 
+- **2026-12-18 续 4（其余 5 款付费皮肤调色精修）**：
+  - 仍为纯换色不增删像素：`gen_skin_lazi_ice.py` 冰蓝提亮/雪盖更白/冰青吸管；`gen_skins_handdrawn.py` 赤焰茄子焰色更热更亮、薄荷桃子改奶绿薄荷且叶冠分层更清晰；`gen_new_chars.py` `GOLD_PAL` 亮金高光与金属层次加强、`MOG_STARRY_PAL` 星光暖金、夜紫更深、菌柄月光蓝微调。重生成 5 图集+15 描边+5 头像，刷新 `.tmp/aseprite/` 16 工程；8 对图集 `alpha_diff=0`。
+  - 验证：`validate_ui_modes` 32/32（首跑 `bootstrap_incomplete` 重跑 PASS）、`validate_team_outline` 10/10、`validate_skin_shot` PASS、`validate_economy` 30/30，均 `COMPLETED`/`report PASS`、0 Layout Warning；对照图 `My project (2)/.tmp_view/skins_other5_before_after.png`。
 - **2026-12-18 续 3（紫电雷电高光修正）**：
   - 经典雷电纯白 `(255,255,255)` 是全左侧/顶部 1px 边缘高光（每帧 16px），上一版改为饱和电光金后像黄色描边；`gen_skins_handdrawn.py` `thunder_spec` 改为淡紫电白 `(238,235,255)`，金色仅保留在电光靴与外置雷光特效。
   - 重生成 `Leizi_Thunder.png`+3 描边+`skin_leizi_thunder.png`，刷新 `.tmp/aseprite/` 16 工程；`alpha_diff=0`、`color_diff=8817`。验证：`validate_ui_modes` 32/32、`validate_team_outline` 10/10、`validate_skin_shot` PASS（均 `COMPLETED`/`report PASS`、0 Layout Warning）；对照图 `My project (2)/.tmp_view/skins_polish_3big.png`。
