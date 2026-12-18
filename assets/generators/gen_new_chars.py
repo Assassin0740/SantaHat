@@ -3,13 +3,16 @@
 
 输出（assets/image/character/，均 1472x32，46 帧 32x32，帧区间与现有角色一致）：
   Baitong.png          经典白桶（白色垃圾桶：蓝灰盖 + 回收徽记）
-  Baitong_Gold.png     黄金桶（金身 + 红宝石徽记 + 盖顶金冠 + 闪光星点）
+  Baitong_Gold.png     黄金桶（金身 + 红宝石徽记 + 盖顶金冠）
   Fantuan.png          经典饭团（三角饭团：海苔腰封 + 腮红）
   Fantuan_Salmon.png   三文鱼饭团（三文鱼粉米身 + 三文鱼片/鱼籽/紫苏叶顶饰）
   Mogu.png             经典蘑菇（红伞白点菌盖 + 奶油菌柄 + 胸前迷你蘑菇徽记，开盖露菌褶）
-  Mogu_Starry.png      星夜蘑菇（靛紫菌盖 + 星光黄斑点 + 月光蓝菌柄 + 星芒闪点）
+  Mogu_Starry.png      星夜蘑菇（靛紫菌盖 + 星光黄斑点 + 月光蓝菌柄）
   Buding.png           经典布丁（蛋奶梯形布丁 + 焦糖滴落 + 樱桃 + 香草花徽记）
-  Buding_Berry.png     草莓布丁（草莓粉布丁 + 草莓酱滴落 + 糖粒 + 糖霜星点）
+  Buding_Berry.png     草莓布丁（草莓粉布丁 + 草莓酱滴落 + 糖粒）
+
+注：皮肤角色身侧的闪光/星芒不再烘进图集，改由 View 世界层按皮肤外置绘制（闪烁且跟随角色），
+避免闪光随精灵帧闪烁或遮挡身体。
 
 做法：分层像素骨架（身体/眼腮徽记/桶盖/左手小圆环/双脚短圆脚垫）+ 46 帧姿态表（待机/
 跑/攻击/冲刺/蓄力/跑攻/跳/落/落地），逐帧合成后自动在透明外沿补 1px 黑描边；皮肤换调色板
@@ -405,7 +408,7 @@ def build_baitong(save=True):
 
 
 # ============================================================================
-# 黄金桶（白桶手绘皮肤：金身 + 红宝石徽记 + 盖顶金冠 + 闪光）
+# 黄金桶（白桶手绘皮肤：金身 + 红宝石徽记 + 盖顶金冠；身侧星芒由 View 外置绘制）
 # ============================================================================
 GOLD_PAL = {
     '#': (0, 0, 0, 255),
@@ -429,7 +432,7 @@ GOLD_PAL = {
     'k': (38, 14, 12, 255),         # 靴子最深
 }
 
-# 金冠 / 宝石 / 闪光（皮肤额外小调色板）
+# 金冠 / 宝石（皮肤额外小调色板）
 GOLD_EX_PAL = {
     'Y': (255, 240, 150, 255),      # 冠亮金
     'y': (238, 188, 56, 255),       # 冠中金
@@ -449,38 +452,9 @@ ooooooooo
 """),
 ]
 
-GOLD_SPARK_A = [
-    (2, 7, """
-.w.
-wvw
-.w.
-"""),
-    (28, 13, """
-.w.
-wvw
-.w.
-"""),
-]
-GOLD_SPARK_B = [
-    (2, 12, """
-w.w
-.v.
-w.w
-"""),
-    (28, 6, """
-.w.
-.v.
-.w.
-"""),
-]
-
-
 def gold_extras(pose, lid_pieces, d):
     out = []
     for ox, oy, txt in GOLD_CROWN:
-        out.append((ox, oy, txt, d[0], d[1], GOLD_EX_PAL))
-    sparks = GOLD_SPARK_A if (pose['dx'] + pose['dy']) % 2 == 0 else GOLD_SPARK_B
-    for ox, oy, txt in sparks:
         out.append((ox, oy, txt, d[0], d[1], GOLD_EX_PAL))
     return out
 
@@ -774,24 +748,7 @@ MOG_STARRY_PAL.update({
     'g': (64, 152, 148, 255),       # 荧光暗绿
 })
 
-MOG_STARRY_EX = {
-    'y': (255, 238, 150, 255),      # 星芒淡金
-    'w': (255, 255, 255, 255),      # 星芯白
-    'b': (150, 224, 255, 255),      # 星芒冰蓝
-}
-MOG_SPARK_PLUS = ['.y.', 'ywy', '.y.']
-MOG_SPARK_COOL = ['.b.', 'bwb', '.b.']
-MOG_SPARK_X = ['y.y', '.w.', 'y.y']
-MOG_SPARK_A = [(2, 5, MOG_SPARK_PLUS), (28, 9, MOG_SPARK_COOL), (27, 23, MOG_SPARK_PLUS)]
-MOG_SPARK_B = [(1, 11, MOG_SPARK_COOL), (28, 4, MOG_SPARK_PLUS), (3, 24, MOG_SPARK_X)]
-
-
-def mog_starry_extras(pose, lid_pieces, d):
-    out = []
-    sparks = MOG_SPARK_A if (pose['dx'] + pose['dy']) % 2 == 0 else MOG_SPARK_B
-    for ox, oy, shape in sparks:
-        out.append((ox, oy, '\n'.join(shape), d[0], d[1], MOG_STARRY_EX))
-    return out
+# 星夜蘑菇身侧的星芒已改由 View 世界层外置绘制（原 MOG_SPARK_A/B 点阵与 MOG_STARRY_EX 调色板移除）。
 
 
 def mog_parts():
@@ -810,7 +767,7 @@ def build_mogu(save=True):
 
 def build_mogu_starry(save=True):
     path = os.path.join(CHAR_DIR, 'Mogu_Starry.png') if save else None
-    return build_atlas(mog_parts(), MOG_STARRY_PAL, pose_table, mog_starry_extras, path)
+    return build_atlas(mog_parts(), MOG_STARRY_PAL, pose_table, None, path)
 
 
 # ============================================================================
@@ -922,7 +879,8 @@ PUD_BERRY_EX = {
     'y': (255, 226, 136, 255),      # 奶油黄
     'p': (255, 170, 196, 255),      # 糖珠粉
 }
-PUD_BERRY_SPARK = ['.w.', 'wyw', '.w.']
+# 草莓布丁身侧的糖霜星芒已改由 View 世界层外置绘制（原 PUD_BERRY_SPARK 点阵移除），
+# 身体上的糖粒（sprink）属于本体装饰，保留在图集里。
 
 
 def pud_berry_extras(pose, lid_pieces, d):
@@ -930,14 +888,10 @@ def pud_berry_extras(pose, lid_pieces, d):
     odd = (pose['dx'] + pose['dy']) % 2
     if odd == 0:
         sprink = [(12, 24, 'y'), (13, 25, 'w'), (20, 24, 'p'), (21, 23, 'y')]
-        sparks = [(2, 5), (28, 10)]
     else:
         sprink = [(12, 25, 'p'), (13, 24, 'y'), (20, 23, 'w'), (21, 24, 'p')]
-        sparks = [(1, 11), (28, 4)]
     for ox, oy, ch in sprink:
         out.append((ox, oy, ch, d[0], d[1], PUD_BERRY_EX))
-    for ox, oy in sparks:
-        out.append((ox, oy, '\n'.join(PUD_BERRY_SPARK), d[0], d[1], PUD_BERRY_EX))
     return out
 
 

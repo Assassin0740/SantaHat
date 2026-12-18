@@ -499,7 +499,7 @@ function View.OnEvent(ev)
             end
         end
     elseif name == "Jump" then
-        -- 起跳：脚下踢起一小撮雪 + 小环
+        -- 起跳：脚下踢起一小撮雪 + 小环；二段/三段空中跳（ev.n >= 2）再叠一圈更醒目的冰蓝像素环 + 星点
         if ev.x ~= nil then
             local fy = ev.y - 0.72
             View.Burst(ev.x, fy, 7, {
@@ -508,6 +508,14 @@ function View.OnEvent(ev)
                 shapes = { "flake", "dot", "dot" }, color = { 235, 245, 255 },
             })
             View.AddRing(ev.x, fy, { 226, 244, 255 }, 0.12, 0.7, 0.24, 120, 2)
+            if (ev.n or 1) >= 2 then
+                View.AddRing(ev.x, fy, { 196, 236, 255 }, 0.18, 1.15, 0.3, 190, 3)
+                View.Burst(ev.x, fy, 6, {
+                    speed = 2.5, up = 0.3, size = 0.058, life = 0.3,
+                    gravity = 0.4, drag = 1.8,
+                    shapes = { "star", "flake", "dot" }, color = { 214, 240, 255 },
+                })
+            end
         end
     elseif name == "Deposit" then
         if ev.x ~= nil then
@@ -1427,6 +1435,95 @@ local function DrawChargeBall(ctx, ox, oy, ratio)
     end
 end
 
+-- ----------------------------------------------------------------------------
+-- 皮肤外置闪光（原烘在角色 sprite 内的星芒 / 电火花 / 火星，改为世界层绘制）
+-- dx/dy：32px 贴图帧内相对角色中心的源像素偏移（与旧图集点阵同一点位，负 dx 为贴图左侧）；
+-- 按角色朝向镜像（screenX = sx - dx * facing），随角色位移；phase 错开使各闪光交替明灭。
+-- style："star" = 像素四角星芒（DrawFxStar）；"spark" = 菱形小亮点（rot45 为斜十字）。
+-- rate/flicker：呼吸频率 / 闪烁熄灭频率；rise：向上飘浮幅度（火星余烬）；minA：最暗透明度。
+-- ----------------------------------------------------------------------------
+local SKIN_SPARKLES = {
+    gold = {   -- 黄金桶：原 GOLD_SPARK_A/B 两点位，暖金星芒交替亮起
+        { dx = -13, dy = -8,  size = 4.4, style = "star", color = { 255, 244, 184 }, phase = 0.0 },
+        { dx = 13,  dy = -2,  size = 4.4, style = "star", color = { 255, 244, 184 }, phase = 0.6 },
+        { dx = -13, dy = -3,  size = 4.4, style = "star", color = { 255, 248, 196 }, phase = math.pi },
+        { dx = 13,  dy = -9,  size = 4.4, style = "star", color = { 255, 248, 196 }, phase = math.pi + 0.6 },
+    },
+    starry = { -- 星夜蘑菇：原 MOG_SPARK_A/B 三点位（暖黄十字 + 冰蓝星点 + 斜十字）
+        { dx = -13, dy = -10, size = 4.2, style = "star",  color = { 255, 238, 150 }, phase = 0.0 },
+        { dx = 13,  dy = -6,  size = 3.9, style = "spark", color = { 150, 224, 255 }, phase = 0.8 },
+        { dx = 12,  dy = 8,   size = 4.2, style = "star",  color = { 255, 238, 150 }, phase = 1.6 },
+        { dx = -14, dy = -4,  size = 3.9, style = "spark", color = { 150, 224, 255 }, phase = math.pi },
+        { dx = 13,  dy = -11, size = 4.2, style = "star",  color = { 255, 238, 150 }, phase = math.pi + 0.8 },
+        { dx = -12, dy = 9,   size = 3.8, style = "spark", color = { 255, 246, 204 }, phase = math.pi + 1.6, rot45 = true },
+    },
+    berry = {  -- 草莓布丁：原 PUD_BERRY_SPARK 两点位（糖霜白 + 奶油黄星芒）
+        { dx = -13, dy = -10, size = 4.0, style = "star", color = { 255, 244, 246 }, phase = 0.0 },
+        { dx = 13,  dy = -5,  size = 4.0, style = "star", color = { 255, 226, 136 }, phase = 0.7 },
+        { dx = -14, dy = -4,  size = 4.0, style = "star", color = { 255, 226, 136 }, phase = math.pi },
+        { dx = 13,  dy = -11, size = 4.0, style = "star", color = { 255, 244, 246 }, phase = math.pi + 0.7 },
+    },
+    thunder = { -- 紫电雷电：原右侧 / 右下 / 左侧三点位，电火花高频闪烁抖动
+        { dx = 9.5,  dy = -9.5, size = 4.2, style = "star",  color = { 255, 242, 160 }, phase = 0.0, rate = 9.0, flicker = 13.0, minA = 55 },
+        { dx = 11.5, dy = -5.5, size = 3.6, style = "spark", color = { 255, 214, 64 },  phase = 1.9, rate = 9.0, flicker = 11.0, minA = 55 },
+        { dx = -11.5, dy = -6.5, size = 3.8, style = "spark", color = { 255, 242, 160 }, phase = 3.7, rate = 9.0, flicker = 12.0, minA = 55 },
+    },
+    flame = {  -- 赤焰茄子：原左 / 右 / 右上三点位，火星余烬边闪边向上飘
+        { dx = -10,  dy = -5,    size = 3.8, style = "star",  color = { 255, 190, 64 },  phase = 0.0, rate = 7.0, flicker = 10.0, rise = 1.6, minA = 45 },
+        { dx = 10,   dy = -6,    size = 3.8, style = "spark", color = { 255, 170, 48 },  phase = 2.1, rate = 7.0, flicker = 11.0, rise = 1.4, minA = 45 },
+        { dx = 10.5, dy = -11.5, size = 3.3, style = "star",  color = { 255, 236, 150 }, phase = 4.0, rate = 7.5, flicker = 12.0, rise = 1.8, minA = 45 },
+    },
+}
+
+--- 皮肤外置闪光：固定在角色身侧，随呼吸明灭/浮动，并跟随角色身体位移与朝向镜像。
+--- 眩晕时整体变暗；不写进图集、不参与任何规则判定。
+---@param sparkleId string|nil 皮肤 sparkle 标识
+---@param sx number 角色屏幕中心 x
+---@param sy number 角色屏幕中心 y
+---@param facing number
+---@param stunned boolean
+local function DrawSkinSparkle(sparkleId, sx, sy, facing, stunned)
+    if sparkleId == nil then return end
+    local list = SKIN_SPARKLES[sparkleId]
+    if list == nil then return end
+    local cs = Settings.CharacterSheet
+    -- 1 源像素 = (WorldSize / FrameSize) 世界单位；换成屏幕像素以保持与角色贴图同像素格缩放
+    local pxPerSrc = (cs.WorldSize / cs.FrameSize) * View.ppu
+    local t = View.time
+    local stunK = stunned and 0.45 or 1.0
+    for i, e in ipairs(list) do
+        local rate = e.rate or 5.2
+        local tw = 0.5 + 0.5 * math.sin(t * rate + e.phase + i * 0.37)
+        local a = ((e.minA or 65) + (255 - (e.minA or 65)) * tw) * stunK
+        local jitter = 0.0
+        if e.flicker then
+            if math.sin(t * e.flicker + i * 2.1) < -0.45 then
+                a = 0
+            else
+                jitter = math.sin(t * e.flicker * 0.7 + i * 1.3)
+            end
+        end
+        if a > 4 then
+            local bob = 0.7 * math.sin(t * 3.1 + i * 2.3)
+            local rise = (e.rise or 0) * (0.5 + 0.5 * math.sin(t * 2.9 + i * 2.4)) + jitter * 0.5
+            local px = sx - (e.dx + jitter * 0.5) * facing * pxPerSrc
+            local py = sy + (e.dy + bob - rise) * pxPerSrc
+            local sz = e.size * pxPerSrc * (0.62 + 0.56 * tw)
+            local ai = math.min(255, math.floor(a))
+            if e.style == "spark" then
+                DrawFxScreen("spark", px, py, sz, {
+                    tint = { e.color[1], e.color[2], e.color[3], ai },
+                    rot = e.rot45 and (math.pi * 0.25) or 0,
+                })
+            else
+                -- 四角星芒按 90° 步进慢转，保持像素格
+                local rot = math.floor(t * 1.25 + i * 0.5) * (math.pi * 0.5)
+                DrawFxStar(px, py, sz, e.color, ai, rot)
+            end
+        end
+    end
+end
+
 ---@param ents table
 function View.DrawPlayers(ents)
     local ctx = View.ctx
@@ -1449,8 +1546,9 @@ function View.DrawPlayers(ents)
         -- 皮肤只影响本地玩家自己的贴图配色（在商店/选角装备，存本地 Profile）；
         -- 其他玩家与 AI 使用默认经典皮肤。
         local skinPath = nil
+        local skin = nil
         if View.localPlayerId ~= 0 and playerId == View.localPlayerId then
-            local skin = Settings.GetSkin(charId, Profile.GetEquippedSkinId(charId))
+            skin = Settings.GetSkin(charId, Profile.GetEquippedSkinId(charId))
             if skin ~= nil then skinPath = skin.path end
         end
 
@@ -1497,6 +1595,8 @@ function View.DrawPlayers(ents)
                 camp = camp,  -- 蓝方蓝像素描边 / 红方红像素描边
                 self = isMe,  -- 本地玩家自己用金色像素描边，混战中一眼找到自己
             })
+            -- 皮肤外置闪光（世界层，不烘在图集里）：贴在角色身旁随身体位移/镜像
+            DrawSkinSparkle(skin and skin.sparkle, sx, sy, facing, stunned)
         end
 
         -- 蓄力时手里的雪球 + 环绕雪晶 + 吸入雪雾（按下即出现，随蓄力长大转金）

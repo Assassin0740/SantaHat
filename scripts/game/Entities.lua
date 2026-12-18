@@ -98,6 +98,7 @@ function Entities.CreatePlayer(sim, opts)
         jumpBuffer = 0,          -- 跳跃缓冲剩余时间
         jumpCut = false,         -- 本次起跳是否还能靠松手压低
         facing = (opts.camp == Settings.Camp.Red) and -1 or 1,  -- 开局面向中场
+        sprintTime = 0,          -- 饭团：已持续奔跑时间（越跑越快）
 
         -- 雪球
         isCharging = false,
@@ -144,13 +145,21 @@ function Entities.MaxJumps(p)
     return 1 + p.profile.extraJumps
 end
 
---- 当前实际移动速度（含帽子减速、蓄力惩罚、角色系数）
+--- 当前实际移动速度（含帽子减速、蓄力惩罚、角色系数与饭团「越跑越快」加速）
 ---@param p table
 ---@return number
 function Entities.EffectiveSpeed(p)
     local speed = p.moveSpeed
-    if p.isCharging then
+    -- 桃子「蓄力全速」：蓄力时不受蓄力移速惩罚
+    if p.isCharging and not p.profile.noChargeMovePenalty then
         speed = speed * (1 - Settings.Snowball.ChargeMovePenalty)
+    end
+    -- 饭团「越跑越快」：按持续奔跑时间 sprintTime / sprintRampTime 线性叠加 sprintBonus
+    local bonus = p.profile.sprintBonus
+    if bonus and bonus > 0 then
+        local ramp = p.profile.sprintRampTime or 0.8
+        local k = Util.Clamp01((p.sprintTime or 0) / math.max(0.01, ramp))
+        speed = speed * (1 + bonus * k)
     end
     return speed
 end
@@ -436,6 +445,22 @@ function Entities.DropTopHat(sim, p)
     return 1
 end
 
+--- 从最上面往下掉 count 顶帽子（白桶「铁壁」受击只掉一半时用）
+---@param sim table
+---@param p table
+---@param count integer
+---@return integer dropped
+function Entities.DropHats(sim, p, count)
+    if #p.wornHats == 0 or count <= 0 then return 0 end
+    count = math.min(count, #p.wornHats)
+    for _ = 1, count do
+        local hat = table.remove(p.wornHats)
+        ReleaseHat(sim, hat, 2.0, 3.0)
+    end
+    Entities.UpdateMoveSpeed(p)
+    return count
+end
+
 -- ----------------------------------------------------------------------------
 -- 受击
 -- ----------------------------------------------------------------------------
@@ -459,6 +484,10 @@ function Entities.OnHitBySnowball(sim, p, stunTime)
     Entities.Stun(sim, p, stunTime * p.profile.stunTakenMultiplier)
     if p.profile.dropOnlyTopOnHit then
         return Entities.DropTopHat(sim, p)
+    end
+    -- 白桶「铁壁」：受击只掉一半帽子（向下取整，至少掉 1 顶）
+    if p.profile.dropHalfOnHit then
+        return Entities.DropHats(sim, p, math.max(1, #p.wornHats // 2))
     end
     return Entities.DropAllHats(sim, p)
 end

@@ -23,8 +23,8 @@ local Profile = require("core.Profile")
 local Menu = require("ui.Menu")
 local Util = require("core.Util")
 
--- 局数 = ROUNDS × 4 角色（2 轮 = 8 局，约 50000 帧）
-local ROUNDS = 2
+-- 局数 = ROUNDS × 角色数（1 轮 = 8 角色各 1 局本地席位，约 52000 帧；每局其余 5 席随机选角）
+local ROUNDS = 1
 -- 对局节奏阈值（终局基地内总帽量约 12–20 顶）：
 --   不一边倒：终局分差 ≤ 8 且败方至少 3 分；
 --   有来有回：8 局平均分差 ≤ 5，且至少 75% 的局领先易手 ≥ 2 次。

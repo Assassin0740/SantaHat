@@ -1,5 +1,25 @@
 # 变更记录（CHANGELOG）
 
+## 2026-12-18（8 角色特色技能 + 身侧闪光移出图集改世界层绘制 + 入库掉帽判定修复）
+
+### 改动
+- **8 角色特色技能（数据字段驱动，`Entities/Sim` 权威逻辑，单机/联机/AI 共用，不加按键与同步字段）**：`scripts/config/Settings.lua` `Settings.Characters` 新增 `pickupRadiusMultiplier / knockbackMultiplier / airJumpBoost / noChargeMovePenalty / dropHalfOnHit / sprintBonus+sprintRampTime / glideFallSpeed / knockbackTakenMultiplier+hitBounceUp`：
+  - 垃圾桶 `lazi`：拾取半径 ×1.4；雷电 `leizi`：雪球击退 ×1.4；茄子 `qiezi`：空中第二段/多段跳瞬间沿移动方向获得水平冲刺（`Entities.EffectiveSpeed`/`Sim.UpdatePlayer` 空中跳 `jvx`，1.35）；桃子 `taozi`：蓄力时免 −45% 移速惩罚；白桶 `baitong`：受击只掉一半帽子（`Entities.DropHats`，向下取整至少 1 顶）；饭团 `fantuan`：持续奔跑 0.9 秒内线性提速至 +14%（`CreatePlayer.sprintTime`/`EffectiveSpeed`）；蘑菇 `mogu`：下落中按住跳跃缓降（`glideFallSpeed=2.0`）；布丁 `buding`：受击只保留 30% 水平击退并固定向上软弹 `hitBounceUp=6.0`（`Sim.OnSnowballContact`）。
+  - `Jump` 事件新增 `n`（第几段跳）供表现层区分空中跳；`View.OnEvent "Jump"` 当 `n>=2` 叠冰蓝像素环与星点 Burst。`Text.helpLines` 角色行更新为 8 技能版；`validate_balance.lua` `ROUNDS=1`（8 角色×1 轮=8 局，与文档口径一致）。
+- **修复入库掉帽根因（背帽落在基地判定区外不计分）**：`scripts/game/Sim.lua` `Sim:UpdatePlayer` 进入己方基地分支，掉帽前把 `p.wornHats` 每顶移到 `pos.x + inward*0.35`（`inward` 指向基地中心）再 `Entities.DropAllHats`；此前背帽挂在身后 `+0.78`，玩家刚踏入基地判定区即掉帽，帽落在判定区外成为中立帽，导致 140+ 次入库仍低比分、门口成堆散帽、加时金帽不结算。`Bot.lua` 未改（试验性「回库优先」经诊断非根因已回退）。
+- **外置皮肤闪光（不再画进 sprite 图集）**：`Settings.Skins` 付费皮肤新增 `sparkle`（`leizi_thunder="thunder"`、`qiezi_flame="flame"`、`baitong_gold="gold"`、`mogu_starry="starry"`、`buding_berry="berry"`）；`assets/generators/gen_new_chars.py` 删除 `GOLD_SPARK_A/B`、`MOG_SPARK_*`、`PUD_BERRY_SPARK` 等外部星芒定义，`assets/generators/gen_skins_handdrawn.py` 删除电火花/火星外部点阵，重生成 `Baitong_Gold/Mogu_Starry/Buding_Berry/Leizi_Thunder/Qiezi_Flame/Taozi_Mint` 图集（均 1472x32）、16 张 `skin_*.png` 头像、48 张描边；保留本体装饰（金冠、星斑、火冠、闪电呆毛、腹前小闪电、熔岩裂纹、糖粒等）。
+  - `scripts/game/View.lua` 新增 `SKIN_SPARKLES` 与 `DrawSkinSparkle(sparkleId, sx, sy, facing, stunned)`，在 `View.DrawPlayers` 绘制本地玩家已装备付费皮肤后调用：按源像素比例（`WorldSize/FrameSize*View.ppu`）换算，`star`（`DrawFxStar` 90° 步进慢转）与 `spark`（`DrawFxScreen("spark")`）两类像素星芒；随角色位移、按朝向镜像、错相位呼吸明灭；雷电高频闪抖、茄子火星上飘、眩晕时变暗、无敌闪烁帧同步隐藏；仅本地玩家的付费皮肤生效，不改规则/不同步。
+- **新增验证脚本 `scripts/validate_skills.lua`（+`.meta`）**：本地玩家逐个切角色，清空帽子并禁刷中立帽，用 `Input.override`/直接调 `Sim` 断言 8 角色技能（29 checks）。
+- **文档**：`README.md` 角色段/操作表/`validate_skills` 表行/商店说明/外置闪光说明；`GOAL.md` 当前基线、角色特性与平衡勾选、第 5 节里程碑；`HANDOFF.md` 现场状态；本文件。
+
+### 验证（桌面 preview 运行时后台 `--nosound`；入口 `scripts/validate_*.lua`）
+- `validate_skills.lua` 900/1500/90：`COMPLETED`/`report PASS`，29 checks 0 fails、0 Layout Warning、0 lua/resource/engine errors。
+- `validate_movement.lua` 900/1800/120：`COMPLETED`/PASS，7 checks 0 fails、0 errors。
+- `validate_balance.lua` 1500/54000/420：脚本 **11/11 PASS**（比分 9:10、7:10、7:8、6:10、7:8、5:7、7:5、8:9；`maxMargin=4(minLoser=5)`、`avgMargin=1.88`、`lively=6/8(leadChanges>=2)`、最长无得分 13.2s、蓝 1 红 7；最高角色比值 `lazi 1.12(cap=1.35)`、最低 `buding 0.86`）；`report FAIL` 仅因 `engine_errors=7` 全部为预览运行时帧尖刺 `Frame time spike: 500.3–502.7ms (threshold 500ms)`（`lua_errors=0 resource_errors=0`）。
+- 外置闪光目视：5 款付费皮肤开局定格截图 `.tmp/shot_sparkle_{baitong,leizi,qiezi,mogu,buding}.png`、拼接图 `.tmp/sheet_sparkle_5.png`（星芒均在角色身侧与本体分离，图集内无内嵌）；移除前对照 `.tmp/before_sparks/`、`.tmp/cmp_sparks_f0.png`。
+- 回归（均 `result: COMPLETED`、`report PASS`、0 lua/resource/engine errors）：`validate_ui_modes` 32/32、`validate_bp` 29/29、`validate_dpr_menu` 6/6、`validate_team_outline` 10/10、`validate_hat_skins` 15/15、`validate_charge_hats` 14/14、`validate_snowball_fx` 30/30、`validate_skin_shot`/`validate_mode_shot` PASS、`validate_economy` 30/30、`validate_attract` 38/38、`validate_friendly` 5/5、`validate_pause` 25/25、`validate_sudden` PASS、`validate_result` 6 checks、`validate_result_shot` 5 checks、`validate_solo` 6800 帧 PASS，全部 0 Layout Warning。
+- 回归中发现并修复：`Settings.Characters[].trait` 文案加长后 BP 选角 8 卡特性行折成两行，触发 `Layout Warning Overflow in 'Button'`（children 135 > container 124）且末字贴底；已缩短为 ≤7 字（均衡·捞帽更远 / 蓄力快·强击退 / 最快·二段冲刺 / 掉顶·蓄力全速 / 抗晕·掉帽减半 / 疾跑·越跑越快 / 三段跳·可滑翔 / 抗晕·受击软弹），重跑 `validate_bp` 29/29 PASS、0 Layout Warning，截图 `.tmp/shot_bp.png` 8 卡特性单行完整。
+
 ## 2026-12-17 深夜续 9（角色改名：辣椒→垃圾桶、雷子→雷电 + 桌面商店整体放大）
 
 ### 改动

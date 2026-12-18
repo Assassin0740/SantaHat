@@ -1,14 +1,20 @@
 # HANDOFF — 《雪帽大作战》TapTap 制造版（SnowHatMaker）
 
-> 面向接手的 AI / 开发者。更新于 2026-12-17。
+> 面向接手的 AI / 开发者。更新于 2026-12-18。
 > 工程：`D:/Unity Project/SnowHatMaker`（TapTap 制造，UrhoX + Lua 5.4），由 Unity 工程《雪帽大作战》`D:/Unity Project/My project (2)` 移植。
 
 ## 1. 目标
 
 单机 **3v3 人机对战**（本地玩家 + 5 个 AI），全分辨率平滑渲染（矢量世界 + 高清冬夜背景 + 清晰手绘像素角色/基地/帽子/像素特效）+ 矢量圆角界面；每次改动后用 `taptap-maker preview validate` 实测回归。
 
-## 2. 现场状态（2026-12-17 更新）
+## 2. 现场状态（2026-12-18 更新）
 
+- **2026-12-18（8 角色特色技能 + 外置皮肤闪光 + 入库掉帽根因修复，本地提交）**：
+  - 技能字段（`Settings.Characters`，`Entities.lua`/`Sim.lua` 权威逻辑，单机/服务端/AI 共用，无新按键/同步字段）：`lazi pickupRadiusMultiplier=1.40`（`Sim.PickUpInRange` 半径倍率）；`leizi knockbackMultiplier=1.40`（`OnSnowballContact` 出手倍率）；`qiezi airJumpBoost=1.35`（空中段跳沿移动方向 `jvx` 冲刺，`Jump` 事件带 `n`）；`taozi noChargeMovePenalty=true`（`Entities.EffectiveSpeed` 蓄力不减速）；`baitong dropHalfOnHit=true`（`Entities.DropHats` 掉一半向下取整至少 1 顶）；`fantuan sprintBonus=0.14/sprintRampTime=0.9`（`CreatePlayer.sprintTime` + `EffectiveSpeed` 持续奔跑提速）；`mogu glideFallSpeed=2.0`（下落按住跳钳速）；`buding knockbackTakenMultiplier=0.30/hitBounceUp=6.0`（受击少退并向上软弹）。`Text.helpLines` 角色行更新为 8 技能版；BP 特性 `trait` 缩短到 ≤7 字避免卡片折行溢出（均衡·捞帽更远 / 蓄力快·强击退 / 最快·二段冲刺 / 掉顶·蓄力全速 / 抗晕·掉帽减半 / 疾跑·越跑越快 / 三段跳·可滑翔 / 抗晕·受击软弹）。
+  - 入库掉帽根因修复：`Sim:UpdatePlayer` 进入己方基地分支在 `Entities.DropAllHats` 前把背帽逐顶移到 `pos.x + inward*0.35`，消除帽子落在判定区外变中立帽导致「入库 140+ 但低比分/门口成堆散帽/加时金帽不结算」；`Bot.lua` 无改动（试验性回库优先已回退）。
+  - 外置闪光：`Settings.Skins` 付费皮肤加 `sparkle`（gold/starry/berry/thunder/flame）；`gen_new_chars.py`/`gen_skins_handdrawn.py` 删除内嵌星芒/电火花/火星并重生成 6 图集（均 1472x32）+16 头像+48 描边；`View.lua` 新增 `SKIN_SPARKLES`/`DrawSkinSparkle`（本地玩家已装备付费皮肤后调用，`DrawFxStar` 90°步进慢转 + `DrawFxScreen("spark")`，按源像素换算、随位移/朝向镜像、呼吸明灭/闪抖/火星上飘、眩晕变暗、无敌闪烁同步隐藏）；`View.OnEvent "Jump"` 当 `n>=2` 叠冰蓝像素环+星点。图集只保留本体与贴身装饰。
+  - `validate_balance.lua` `ROUNDS=1`（8 角色×1 轮=8 局）。新增 `scripts/validate_skills.lua`(+`.meta`) 29 checks。
+  - 验证：`validate_skills` 29/29 PASS（900/1500/90）；`validate_movement` 7/7 PASS（900/1800/120）；`validate_balance` 1500/54000/420 脚本 11/11 PASS（比分 9:10/7:10/7:8/6:10/7:8/5:7/7:5/8:9，`maxMargin=4(minLoser=5)`、`avgMargin=1.88`、`lively=6/8`、最长无得分 13.2s、蓝 1 红 7、最高角色比值 `lazi 1.12(cap=1.35)`、最低 `buding 0.86`），`report FAIL` 仅 7 条引擎帧尖刺 `500.3–502.7ms (threshold 500ms)`（`lua_errors=0 resource_errors=0`）。外置闪光截图 `.tmp/shot_sparkle_{baitong,leizi,qiezi,mogu,buding}.png`、拼接 `.tmp/sheet_sparkle_5.png`（星芒在身侧与本体分离）。回归均 `COMPLETED`/`PASS`、0 lua/resource/engine errors、0 Layout Warning：`validate_ui_modes` 32/32、`validate_bp` 29/29、`validate_dpr_menu` 6/6、`validate_help` 3/3、`validate_team_outline` 10/10、`validate_hat_skins` 15/15、`validate_charge_hats` 14/14、`validate_snowball_fx` 30/30、`validate_skin_shot`/`validate_mode_shot` PASS、`validate_economy` 30/30、`validate_attract` 38/38、`validate_friendly` 5/5、`validate_pause` 25/25、`validate_sudden` PASS、`validate_result` 6 checks、`validate_result_shot` 5 checks、`validate_solo` 6800 帧 PASS。
 - **2026-12-17 深夜续 9（角色改名为垃圾桶/雷电 + 桌面商店整体放大，本地提交）**：
   - 角色/皮肤显示名：`Settings.lua` 角色 `lazi` 显示名「辣椒」→「垃圾桶」、`leizi` 显示名「雷子」→「雷电」；`Settings.Skins` 名称同步为「经典垃圾桶 / 冰霜垃圾桶 / 经典雷电 / 紫电雷电」（id、价格、图集路径、帽皮路径不变）；`Text.helpLines` 角色行改「垃圾桶均衡 · 雷电蓄力重炮」；`validate_bp.lua` 断言同步（`s.name == "垃圾桶"` / `"雷电"`）。
   - 商店放大：`Menu.lua` 新增 `ShopDensityConfig` + `ApplyShopDensity`（每个视口刷新重算，不被 compact 未变提前返回跳过）：large 档（非紧凑、高 ≥760、可用宽 ≥1300）卡片最宽 1400、padding 24 / gap 10、列宽 150 / 列距 7 / 行距 12 / 列内 gap 8、头像 56（外框 68）、按钮 148x46 / 字号 12 / 内边距 3、角色名 20、标题 32、金币 22（宽 224 / 图标 30）、说明 15、提示 16、关闭按钮 180x58 / 字号 22；medium 档（可用宽 ≥1180）卡片 1240、列宽 138 / 列距 5 / 行距 10、头像 50（外框 62）、按钮 134x42 / 字号 11、角色名 18、标题 28、金币 18（宽 192 / 图标 26）、说明 14、提示 15、关闭 150x52 / 字号 20；base 档（紧凑屏/窄窗）沿用原尺寸（列宽 100 / 按钮 96x38 / 字号 9 / 头像 44 / 卡片 880），紧凑屏卡片按 96% 视口宽（不扣横向安全区）保证 8 列单排不换行（若按 availW 会挤到 768 宽换行导致 691 高溢出，已修正）。

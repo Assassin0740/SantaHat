@@ -271,6 +271,7 @@ function Sim:StartMatch(assignments)
                 p.charId = charId
                 p.profile = Settings.GetCharacter(charId)
                 p.jumpsLeft = Entities.MaxJumps(p)
+                p.sprintTime = 0
                 p.node:SetVar(Settings.VARS.CharId, Variant(charId))
                 Entities.UpdateMoveSpeed(p)
             end
@@ -308,6 +309,7 @@ function Sim:ClearEntitiesAndResetPlayers()
         -- 都处于 isGrounded=false 的空中模式（弱加速度、无转身加速，操作发飘发慢）。
         p.jumpBuffer = 0
         p.jumpCut = false
+        p.sprintTime = 0
         p.input.moveX = 0
         p.input.jumpHeld = false
         p.input.chargeHeld = false
@@ -562,6 +564,15 @@ function Sim:UpdatePlayer(p, dt)
     local v = p.body.linearVelocity
     if controllable then
         local h = Util.Clamp(p.input.moveX, -1, 1)
+        -- 饭团「越跑越快」：贴地持续朝输入方向奔跑累积 sprintTime，停下 / 反向 / 腾空则回落
+        if p.profile.sprintBonus then
+            local ramp = p.profile.sprintRampTime or 0.8
+            if p.isGrounded and math.abs(h) > 0.5 and h * v.x > 0.3 then
+                p.sprintTime = math.min(ramp, (p.sprintTime or 0) + dt)
+            else
+                p.sprintTime = math.max(0, (p.sprintTime or 0) - dt * 2.0)
+            end
+        end
         local target = h * Entities.EffectiveSpeed(p)
         local accel
         if not p.isGrounded then
@@ -587,7 +598,14 @@ function Sim:UpdatePlayer(p, dt)
 
         if p.jumpBuffer > 0 and p.jumpsLeft > 0 then
             local cur = p.body.linearVelocity
-            p.body.linearVelocity = Vector2(cur.x, P.PlayerJumpSpeed)
+            local airJump = not p.isGrounded
+            local jvx = cur.x
+            -- 茄子「二段跳冲刺」：空中跳（非地面起跳）瞬间沿当前移动输入方向给一次水平冲刺
+            local boost = p.profile.airJumpBoost
+            if airJump and boost and boost > 0 and math.abs(h) > 0.01 then
+                jvx = h * Entities.EffectiveSpeed(p) * boost
+            end
+            p.body.linearVelocity = Vector2(jvx, P.PlayerJumpSpeed)
             p.body.awake = true
             p.jumpsLeft = p.jumpsLeft - 1
             p.isGrounded = false
@@ -595,7 +613,11 @@ function Sim:UpdatePlayer(p, dt)
             p.jumpBuffer = 0
             p.jumpCut = true
             local jp = p.node.position2D
-            self:Emit("Jump", { playerId = p.id, x = jp.x, y = jp.y })
+            -- n = 第几段跳（1 地面起跳，2+ 空中跳）：表现层据此给空中跳加强画特效
+            self:Emit("Jump", {
+                playerId = p.id, x = jp.x, y = jp.y,
+                n = Entities.MaxJumps(p) - p.jumpsLeft,
+            })
         end
 
         -- 可变跳高：上升途中松开跳跃键就把上升速度压低，小跳更跟手
@@ -608,6 +630,15 @@ function Sim:UpdatePlayer(p, dt)
                 p.jumpCut = false
             end
         end
+
+        -- 蘑菇「伞盖滑翔」：下落中按住跳跃键时把下落速度限制在 glideFallSpeed（松手恢复正常下落）
+        local glide = p.profile.glideFallSpeed
+        if glide and glide > 0 and jump and not p.isGrounded then
+            local cur = p.body.linearVelocity
+            if cur.y < -glide then
+                p.body.linearVelocity = Vector2(cur.x, -glide)
+            end
+        end
     else
         -- 眩晕 / 非对局阶段：平滑刹停。眩晕时减速很慢，让击退能滑出一段
         local decel = p.isStunned and P.StunDecel or P.GroundDecel
@@ -615,6 +646,7 @@ function Sim:UpdatePlayer(p, dt)
         p.jumpHeldPrev = false
         p.jumpBuffer = 0
         p.jumpCut = false
+        p.sprintTime = 0
     end
 
     -- 范围拾取
@@ -628,6 +660,14 @@ function Sim:UpdatePlayer(p, dt)
     if controllable and #p.wornHats > 0 then
         local pos = p.node.position2D
         if World.BaseCampAt(pos.x, pos.y) == p.camp then
+            -- 入库前先把身侧挂着的帽子收拢到玩家所在位置（朝基地内侧偏 0.35）再松开：
+            -- 背帽挂在身后 +0.78 处（LockHats），若刚踏进基地判定区就原地松手，帽子会落在
+            -- 判定区外变回中立帽，导致入库不计分、基地门口堆散帽拖成长僵局（加时金帽同理）
+            local base = World.GetBase(p.camp)
+            local inward = (base ~= nil and pos.x > (base.minX + base.maxX) * 0.5) and -1 or 1
+            for _, hat in ipairs(p.wornHats) do
+                hat.node:SetPosition2D(pos.x + inward * 0.35, pos.y)
+            end
             local n = Entities.DropAllHats(self, p)
             p.stats.deposited = p.stats.deposited + n
             self:Emit("Deposit", { playerId = p.id, dropped = n, x = pos.x, y = pos.y })
@@ -655,7 +695,8 @@ end
 ---@param p table
 function Sim:PickUpInRange(p)
     local px, py = p.node.position2D.x, p.node.position2D.y
-    local r = Settings.Carry.PickUpRadius
+    -- 垃圾桶「顺手捞帽」：拾取范围按角色系数放大（默认 1.0）
+    local r = Settings.Carry.PickUpRadius * (p.profile.pickupRadiusMultiplier or 1.0)
     local r2 = r * r
     local best, bestD = nil, r2
     for _, hat in pairs(Entities.Hats) do
@@ -755,10 +796,17 @@ function Sim:OnSnowballContact(ball, otherNode)
         if owner then owner.stats.hits = owner.stats.hits + 1 end
 
         -- 击退：沿雪球飞行方向把人打飞
+        -- 雷电「重炮击退」：出手方 knockbackMultiplier ×1.4；
+        -- 布丁「软弹」：受击方 knockbackTakenMultiplier 只留 30% 水平击退，并固定向上软弹 hitBounceUp
         local bv = ball.body.linearVelocity
         local len = math.sqrt(bv.x * bv.x + bv.y * bv.y)
         local kx = len > 0.01 and (bv.x / len) or (target.facing * -1)
-        target.body.linearVelocity = Vector2(kx * H.Knockback, H.KnockbackUp)
+        local km = (owner and owner.profile.knockbackMultiplier) or 1.0
+        local tk = target.profile.knockbackTakenMultiplier or 1.0
+        local ky = H.KnockbackUp * km * tk
+        local bounce = target.profile.hitBounceUp
+        if bounce and bounce > 0 then ky = bounce end
+        target.body.linearVelocity = Vector2(kx * H.Knockback * km * tk, ky)
         target.body.awake = true
 
         local tp = target.node.position2D
