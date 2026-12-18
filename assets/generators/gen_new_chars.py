@@ -373,8 +373,9 @@ def build_atlas(parts, pal, pose_fn, extras_fn=None, save_path=None):
             for (eo, eoy, txt, dx2, dy2, epal) in extras_fn(pose, parts['lids'][pose['lid']], (dx, dy)):
                 ep = epal or pal
                 blit(parse(txt, eo, eoy, ep), dx2, dy2)
-        # 6) 外沿自动 1px 黑描边（先基于原始实体像素收集描边点，再统一写入，避免描边像素二次扩散）
-        solid = set(comp.keys())
+        # 6) 外沿自动 1px 黑描边（先基于非黑实体像素收集描边点，再统一写入，避免描边像素二次扩散；
+        #    模板自带的 '#'（小圆环手/脚垫的 1px 描边）不作为种子，避免在已有描边外再描一圈）
+        solid = set(pos for pos, c in comp.items() if c != BLACK)
         outline = []
         for y in range(FRAME):
             for x in range(FRAME):

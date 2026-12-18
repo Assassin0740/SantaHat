@@ -9,6 +9,10 @@
 
 ## 2. 现场状态（2026-12-18 更新）
 
+- **2026-12-18 续 6（修复新增角色手/脚双重描边）**：
+  - 根因：`HAND_SHAPE`/`PAD_SHAPE` 模板自带 `#` 1px 描边，`build_atlas` 又把全部实体（含 `#`）当描边种子 → 手/脚在模板黑边外再描一圈，局部 2px。修复：`solid = {pos for pos, c in comp.items() if c != BLACK}`（模板自带 `#` 不再二次描边，彩色外沿照常自动补边）。
+  - 重生成 `Baitong/Fantuan/Mogu/Buding` 及 4 款皮肤共 8 图集 + 24 描边 + 8 头像，刷新 `.tmp/aseprite/` 16 工程；原画 4 角色未动。
+  - 验证：`.tmp/handfeet_before_after.png`、`.tmp/study_handfeet_fixed.png`、`.tmp/mogu_frames_all_fixed.png`、`.tmp/handfeet_fixed_others.png`（副本 `My project (2)/.tmp_view/`）；回归 `validate_ui_modes` 32/32、`validate_team_outline` 10/10、`validate_hat_skins` 15/15、`validate_economy` 30/30、`validate_skin_shot` PASS，均 `COMPLETED`/PASS、0 Layout Warning。
 - **2026-12-18 续 5（重绘蘑菇：圆润菌盖 + 干净像素造型）**：
   - 对照用户原画 4 角色（`My project (2)/Assets/Draws/Character`）重写 `gen_new_chars.py` 蘑菇段落：去掉尖顶改 10 行圆弧穹顶（宽 11→24→21、左上 `H/h` 高光、右下 `r` 暗部）；3 颗非对称椭圆斑点（4x4/4x3/3x2 修正旧版偏移）；菌柄上窄下鼓 8→14→10 宽 + 奶油渐变，去掉腮红与胸前徽记，保留 6x6 大圆眼；`open` 盖抬 2px 露 `T/t` 双层菌褶、`tilt` 盖右上微抬 + 1 行菌褶探出；`make_hand(8,20)` + `make_legs()`；`MOG_STARRY_PAL` 新增 `h` 柔和亮紫并同步 `T/t`。重生成 `Mogu`/`Mogu_Starry` 图集 + 6 描边 + 2 头像，刷新 `.tmp/aseprite/` 16 工程。
   - 验证：对照 `.tmp/mogu_before_after.png`、动作帧 `.tmp/mogu_new_poses.png`、46 帧 `.tmp/mogu_frames_all.png`（副本 `My project (2)/.tmp_view/`）；临时入口对局截图 `.tmp/shot_mogu_shot.png`（星夜蘑菇 `atlasReady=true`、金描边正常，首跑 `bootstrap_incomplete` 重跑 PASS）；回归 `validate_ui_modes` 32/32、`validate_team_outline` 10/10、`validate_hat_skins` 15/15、`validate_economy` 30/30，均 `COMPLETED`/PASS、0 Layout Warning。

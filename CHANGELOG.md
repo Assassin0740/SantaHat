@@ -1,5 +1,18 @@
 # 变更记录（CHANGELOG）
 
+## 2026-12-18 续 6（修复新增角色手/脚双重描边）
+
+### 根因
+- `gen_new_chars.py` 的 `HAND_SHAPE`（小圆环手）与 `PAD_SHAPE`（短圆脚垫）模板自带 `#` 1px 描边；`build_atlas` 的外沿描边把全部实体像素（含 `#`）当作种子，在模板已有的黑边外又描了一圈，导致手、脚局部出现 2px 粗边/双重描边（蘑菇、白桶、饭团、布丁 4 个角色及其皮肤均受影响；用户原画无此问题）。
+
+### 修复
+- `assets/generators/gen_new_chars.py` `build_atlas`：描边种子改为仅非黑实体像素 `solid = {pos for pos, c in comp.items() if c != BLACK}`；模板自带的 1px 黑环/黑边不再触发二次描边，身体/菌盖等彩色外沿仍自动补 1px 黑描边。
+- 重生成 8 张新增角色/皮肤图集（`Baitong`/`Baitong_Gold`/`Fantuan`/`Fantuan_Salmon`/`Mogu`/`Mogu_Starry`/`Buding`/`Buding_Berry`，均 1472x32）+ 24 张描边（`*_Blue/_Red/_Yellow.png`）+ 8 张 `assets/image/ui/skin_*.png` 头像；刷新 `.tmp/aseprite/` 16 个工程。原型 4 角色（`Lazi/Leizi/Qiezi/Taozi`）不受影响、未改动。
+
+### 验证
+- 对比图 `.tmp/handfeet_before_after.png`（下半身 10x，修复前双重描边 vs 修复后单层 1px）、`.tmp/study_handfeet_fixed.png`（8 张新增图集 9x）、动作帧 `.tmp/mogu_frames_all_fixed.png`、`.tmp/handfeet_fixed_others.png`（副本 `My project (2)/.tmp_view/`）：手环与脚垫描边均为单层 1px，跑动/挥击/跳跃各姿势无重描、缺口或错位。
+- 回归（均 `COMPLETED`/`report PASS`、0 Layout Warning）：`validate_ui_modes` 32/32、`validate_team_outline` 10/10、`validate_hat_skins` 15/15、`validate_economy` 30/30、`validate_skin_shot` PASS。
+
 ## 2026-12-18 续 5（重绘蘑菇：圆润菌盖 + 干净像素造型）
 
 ### 背景
