@@ -367,3 +367,78 @@ git push github main           # 若上一步 rebase 改写了已推过的提交
 - 截图原件不入库（在 `C:/Users/<用户名>/.taptap-maker/.../screenshot.png` 或 `.tmp/`）；需要给团队看时复制到 `D:/Unity Project/My project (2)/.tmp_view/` 并在文档里写文件名。
 - 不修改 `urhox-libs/`、不提交 `.tmp/` 与 `.maker-preview/`、不删 `.codebuddy`/`.maker*` 等环境目录；不 force push；push 前确认。
 - 任何拿不准的规则设计，先回到 `GOAL.md`（上线级验收标准）与 `README.md`（玩法总览）对齐，再动手。
+
+---
+
+## 5. 接手提示词（直接整段复制给接手的 AI / 人）
+
+```text
+你是《雪帽大作战》（TapTap 制造，UrhoX + Lua 5.4）的新接手开发者，请按下面要求继续推进，不要重复造轮子，也不要说空话，每步都给实测结果。
+
+【仓库与位置】
+- 本机工程：D:/Unity Project/SnowHatMaker（Git 分支 main）
+- GitHub：https://github.com/Assassin0740/SantaHat.git
+- TapTap 制造仓库是 git remote 名 origin（URL 含临时 token，禁止外泄/写进文档/发到聊天）
+- 截图/临时展示目录：D:/Unity Project/My project (2)/.tmp_view/（不提交）
+- 最近提交：82a57d2（商店滚动大卡/幸运转盘/钻石、新手体验局、1~6号入场、像素世界重绘、去跳板）
+
+【开工前先读（按顺序）】
+1) TEAM_GUIDE.md（CLI、下载清单、美术规范、分工与玩法优化方向）
+2) HANDOFF.md 第 2 节「现场状态」最新一条（续 11）与第 3 节 CLI/工具、第 4 节 Git 推送
+3) README.md（玩法/角色/系统/操作总览）
+4) CHANGELOG.md 顶部「续 11」与「续 10」（改动细节与实测数字）
+5) NEWBIE_GUIDE.md / GOAL.md（体验口径与上线验收目标）
+6) AGENTS.md（AI 编码入口，本地生成不入库）
+
+【环境与命令】
+- Node 22（本机 taptap-maker 在 C:/Users/廖中钰/.workbuddy/binaries/node/versions/22.23.4-6/taptap-maker）；换机用 npm i -g @taptap/maker@0.0.43 或 npx -y --package @taptap/maker@0.0.43 taptap-maker ...
+- 本地预览：taptap-maker preview start --target-dir "D:/Unity Project/SnowHatMaker"；刷新 preview refresh；打不开用 console open --target-dir "..."
+- 验证模板（所有改动必须跑）：
+  taptap-maker preview validate --target-dir "D:/Unity Project/SnowHatMaker" --mode both --network --entry validate_xxx.lua --screenshot-frame 1000 --validate-frames 1080 --validate-timeout 60 --validate-spike-threshold 500 --json > .tmp/val_xxx.json
+- 硬性规则：.project/settings.json 的 multiplayer.enabled 保持 true，validate 必须带 --network；--entry 只写脚本名（不要带 scripts/ 前缀）；截图必须 --mode both 且 shot>=1000、frames>=shot+3；结果要 COMPLETED / report PASS / fails=0 / layout_warns=0 / lua_errors=0 / resource_errors=0 / engine_errors=0
+- 不做真机/模拟器实测（不跑 MuMu/真机，不打开 preview 给人看）；如用后台脚本跑验证，结果写 .tmp/，截图看整体后再汇报
+- 不要修改 urhox-libs/；临时文件只放 .tmp/；不要运行 taptap-maker build（除非明确要做联机测试/发布，它会把当前代码构建并自动提交同步 origin）
+
+【当前已完成基线（续 11，不要回退）】
+- 商店：滚动大卡 + 双页签「角色皮肤/幸运转盘」；桌面 1920x1080 卡片 1360x920、3 列（item 432/立绘 228/按钮 54），手机 DPR=3（基准 905x509）卡片 767x455、3 列（item 242/立绘 117/按钮 44）；无「完成对局获得金币…」文案
+- 顶栏两档：桌面 avatar 52/徽章 126x40/图标 22/字号 16；手机 40/102x34/18/14（DetectMobilePlatform 判 Android/iOS/HarmonyOS；测试可 Menu.SetMobileOverride(true/false/nil)）
+- 钻石：每局必得 1（胜利再 +1，单局上限 4）；幸运转盘单抽 2 钻、十连 18 钻，8 扇区权重和 103（30金币24/1钻16/60金币14/皮肤6/20金币26/3钻5/80金币9/5钻3），皮肤优先未拥有付费款、集齐折 120 金币；纯本地 Profile，不走网络
+- 新手：首次点「开始体验一局」直接开局（StartMatch(charId,picks,tutorial=true)），局内 4 步提示（tutSteal→tutCarry→tutThrow→tutDefend，最长 26s 或对局结束）
+- 入场演出：开局 1..6 号按 蓝1/2/3→红1/2/3 依次入场，duration=max(2.6,CountdownTime)=3.0、stepTime≈0.42、enterDur=0.44，像素序号徽章+星光/拖尾/落地尘（Settings.IntroFx），镜头 FollowCamera 紧跟，入场 followSpeed=140
+- 像素世界：BackdropPixel.png(480x270)/GroundPixel.png(96x30 平铺)/PlatformPixel.png(112x30) 最近邻；未就绪回退旧背景
+- 中间跳板已移除（Settings/World/Sim/Entities/View 全删；validate_movement 路线为二段跳上平台）
+- 角色 10 个、皮肤 19 款（9 付费纯换色 + 外置闪光 + 9/10 有专属帽皮）；金币公式：参与10+胜利20+入库3/顶+抢帽1/顶+命中1/次，上限 120
+
+【开工第一步（必须先做）】
+1) git status 确认工作区干净、git log -1 看是否 82a57d2 或其后续提交
+2) 立即跑一遍基线验证确认环境正常：
+   validate_intro.lua、validate_shop_wheel.lua、validate_shop_mobile.lua、validate_economy.lua、validate_movement.lua（参数用上面模板，shot=1000/frames=1080/timeout=60）
+   再按改动范围选跑 validate_ui_modes / validate_bp / validate_help / validate_dpr_menu / validate_solo / validate_pause / validate_skills / validate_hat_skins / validate_team_outline / validate_attract / validate_resilience / validate_touch / validate_input / validate_balance
+3) 有失败先修到全绿再改新需求；把实测数字报给用户
+
+【模块地图（改哪看哪）】
+- 数值/配置：scripts/config/Settings.lua（Economy/Wheel/Skins/Characters/Textures/IntroFx/PixelFx）；文案：scripts/config/Text.lua
+- 存档/经济逻辑：scripts/core/Profile.lua；资源加载：scripts/core/SpriteCache.lua（新贴图必须 Prewarm，否则永不就绪）
+- 玩法权威：scripts/game/Entities.lua、Sim.lua（单机/联机共用）；AI：Bot.lua
+- 渲染纯表现层：scripts/game/View.lua（像素世界、入场演出 StartIntro/GetIntroState/GetIntroFocusX/FollowCamera、外置闪光 DrawSkinSparkle）
+- 界面：scripts/ui/Menu.lua（主界面/BP/商店/转盘/帮助/匹配；ApplyDensity/ApplyShopDensity/ApplyTopBars）；HUD：scripts/ui/Hud.lua（教程提示/结算）
+- 单机宿主：scripts/network/Standalone.lua；联机：network/Server.lua、Client.lua、Shared.lua（协议 v3）、Matchmaking.lua
+- 美术生成器：assets/generators/gen_*.py（Python+Pillow，幂等，自动写 .meta）；像素规范见 TEAM_GUIDE.md 第 3 节
+- 验证脚本：scripts/validate_*.lua，每个带同名 .meta；新增脚本/生成器/图片都要补 .meta 才能入库
+
+【已知坑（务必避开）】
+- Lua 单个函数/文件顶层 local 上限 200：Menu.lua 已约 192，加 local 前先数；View.lua 的 IntroOffsetFor 用前向声明 local IntroOffsetFor（定义在文件后部），不要再写成 local function
+- UI 库 flexWrap 网格会误报 children 宽度溢出：网格容器设 allowOverflow=true；标签给 SetLabelFont 后不要再设固定 height，用 whiteSpace="nowrap"+flexShrink=0
+- 验证截图帧太早（<1000）会截到 bootstrap 黑屏；shot 后至少再跑 3 帧
+- 日志/输出目录：.tmp/log_*.txt、.tmp/val_*.json、.tmp/shot_*.png；看截图前把图片复制到 D:/Unity Project/My project (2)/.tmp_view/ 再用 ![](.tmp_view/xxx.png) 展示
+- 美术改图后要重跑 gen_team_outlines.py（描边）、gen_ui.py（头像）、必要时 gen_hats.py；付费皮肤必须纯换色（逐像素 alpha 与经典一致），外置闪光不烘进图集
+- 改动任何共享行为都要同步更新对应 validate 断言（不要为了让测试过而放宽断言，要改到真实行为正确）
+
+【交付纪律】
+- 每次改动流程：小步改 → 跑相关 validate（report PASS、0 警告、0 错误）→ 看截图 → 更新 CHANGELOG.md 顶部 + HANDOFF.md 第 2 节 + GOAL.md 当前基线 → git commit
+- 推送：git push origin main；若被 non-fast-forward 拒绝，先 git fetch origin && git rebase origin/main 再 push；之后 git push github main（rebase 后用 --force-with-lease，绝不直接 --force）。push 前如用户未明确授权，先问。
+- 汇报口径：简体中文、结论先行、附实测数字/截图文件名；不说「应该可以」，只说跑过什么、结果是什么
+- 用户风格：节奏快、讨厌空话和拖延，直接给结果与可复制命令
+
+【用户明确要求时立即执行，不要反问已能从文档确认的信息】
+```
