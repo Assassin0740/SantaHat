@@ -29,7 +29,7 @@ SHEETS = [
     'Fantuan.png', 'Fantuan_Salmon.png',
     'Mogu.png', 'Mogu_Starry.png',
     'Buding.png', 'Buding_Berry.png',
-    'Denglong.png', 'Denglong_Jade.png',
+    'Denglong.png',
     'Xueren.png', 'Xueren_Moon.png',
 ]
 

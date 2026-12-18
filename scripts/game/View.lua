@@ -1473,12 +1473,6 @@ local SKIN_SPARKLES = {
         { dx = 10,   dy = -6,    size = 3.8, style = "spark", color = { 255, 170, 48 },  phase = 2.1, rate = 7.0, flicker = 11.0, rise = 1.4, minA = 45 },
         { dx = 10.5, dy = -11.5, size = 3.3, style = "star",  color = { 255, 236, 150 }, phase = 4.0, rate = 7.5, flicker = 12.0, rise = 1.8, minA = 45 },
     },
-    jade = {   -- 碧玉灯笼：碧绿与暖金交错的玉光星芒（左右交替明灭）
-        { dx = -13, dy = -9,  size = 4.1, style = "star",  color = { 190, 255, 224 }, phase = 0.0 },
-        { dx = 13,  dy = -4,  size = 4.1, style = "star",  color = { 255, 228, 136 }, phase = 0.7 },
-        { dx = -13, dy = -3,  size = 3.8, style = "spark", color = { 128, 240, 196 }, phase = math.pi },
-        { dx = 13,  dy = -10, size = 3.8, style = "spark", color = { 214, 255, 232 }, phase = math.pi + 0.7, rot45 = true },
-    },
     moon = {   -- 月夜雪人：月金四角星与冷白月尘星点（更慢的呼吸）
         { dx = -13, dy = -10, size = 4.2, style = "star",  color = { 255, 236, 160 }, phase = 0.0, rate = 4.2 },
         { dx = 13,  dy = -6,  size = 3.8, style = "spark", color = { 204, 224, 255 }, phase = 1.0, rate = 4.2 },

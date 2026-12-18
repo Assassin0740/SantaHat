@@ -253,11 +253,11 @@ Settings.Economy = {
     MaxReward = 120,     -- 单局奖励上限（防止异常数值膨胀）
 }
 
--- 皮肤表：每个角色 1 个经典（免费）+ 1 个皮肤（金币购买），共 10 角色 20 款。
--- 10 款付费皮肤均为原像素结构内的换色皮肤（冰霜垃圾桶 / 紫电雷电 / 赤焰茄子 / 薄荷桃子 / 黄金桶 / 三文鱼饭团 / 星夜蘑菇 / 草莓布丁 / 碧玉灯笼 / 月夜雪人），
+-- 皮肤表：每个角色 1 个经典（免费）+ 付费皮肤（金币购买），共 10 角色 19 款（灯笼暂无付费款）。
+-- 9 款付费皮肤均为原像素结构内的换色皮肤（冰霜垃圾桶 / 紫电雷电 / 赤焰茄子 / 薄荷桃子 / 黄金桶 / 三文鱼饭团 / 星夜蘑菇 / 草莓布丁 / 月夜雪人），
 -- 与经典角色共用同一像素骨架与逐帧轮廓，只改配色、不叠加额外像素。
 -- 只改贴图，不改碰撞、动画帧区间与角色数值；图集仍为 1472x32 46 帧。
--- sparkle：角色身侧的外置闪光样式（gold/starry/berry/thunder/flame/jade/moon），由 View.lua 世界层按皮肤
+-- sparkle：角色身侧的外置闪光样式（gold/starry/berry/thunder/flame/moon），由 View.lua 世界层按皮肤
 -- 绘制并跟随角色闪烁，不再烘进角色图集。
 -- hatPath：该皮肤对应的圣诞帽外观（经典皮肤共用经典红帽 Hat.png；付费皮肤附带专属主题帽皮，
 -- 由 assets/generators/gen_hats.py 生成，38x38 与默认帽同尺寸）。本地玩家背着帽子时按当前角色已装备皮肤选帽皮，
@@ -320,10 +320,6 @@ Settings.Skins = {
     { id = "denglong_classic", charId = "denglong", name = "经典灯笼", price = 0,
       path = "image/character/Denglong.png",
       hatPath = "image/game/Hat.png" },
-    { id = "denglong_jade",  charId = "denglong", name = "碧玉灯笼", price = 80,
-      path = "image/character/Denglong_Jade.png",
-      hatPath = "image/game/Hat_Jade.png",
-      sparkle = "jade" },
     { id = "xueren_classic", charId = "xueren", name = "经典雪人", price = 0,
       path = "image/character/Xueren.png",
       hatPath = "image/game/Hat.png" },

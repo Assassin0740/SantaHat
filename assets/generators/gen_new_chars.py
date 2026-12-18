@@ -855,7 +855,7 @@ def build_buding_berry(save=True):
 
 
 # ============================================================================
-# 灯笼（红灯笼 + 金盖金穗，碧玉灯笼皮肤）
+# 灯笼（红灯笼 + 金盖金穗）
 #   圆肚红灯笼（左亮右暗弧面）+ 金色顶盖/底盖 + 底部金穗 + 6x6 大圆眼；
 #   顶盖由 lids 驱动：闭盖 / 微抬（跑跳）/ 掀盖露暖光（攻击、冲刺、跳跃、滑翔）。
 # ============================================================================
@@ -958,18 +958,6 @@ DENG_LIDS = {
     'open': [_deng_cap(0, -2), _deng_glow(0, 0)],
 }
 
-DENG_JADE_PAL = dict(DENG_PAL)
-DENG_JADE_PAL.update({
-    'H': (206, 255, 232, 255),      # 碧玉高光
-    'L': (128, 240, 196, 255),      # 碧玉亮面 / 手脚高光
-    'R': (52, 192, 146, 255),       # 碧玉主色 / 手脚主色
-    'r': (26, 140, 110, 255),       # 碧玉暗部
-    'D': (14, 92, 80, 255),         # 碧玉最深
-    'T': (214, 255, 226, 255),      # 掀盖碧光
-    't': (110, 206, 160, 255),      # 掀盖碧光边缘
-})
-
-
 def deng_parts():
     return {
         'body': DENG_BODY,
@@ -982,11 +970,6 @@ def deng_parts():
 def build_denglong(save=True):
     path = os.path.join(CHAR_DIR, 'Denglong.png') if save else None
     return build_atlas(deng_parts(), DENG_PAL, pose_table, None, path)
-
-
-def build_denglong_jade(save=True):
-    path = os.path.join(CHAR_DIR, 'Denglong_Jade.png') if save else None
-    return build_atlas(deng_parts(), DENG_JADE_PAL, pose_table, None, path)
 
 
 # ============================================================================
@@ -1123,7 +1106,6 @@ if __name__ == '__main__':
                      ('Buding', build_buding),
                      ('Buding_Berry', build_buding_berry),
                      ('Denglong', build_denglong),
-                     ('Denglong_Jade', build_denglong_jade),
                      ('Xueren', build_xueren),
                      ('Xueren_Moon', build_xueren_moon)):
         img = fn()

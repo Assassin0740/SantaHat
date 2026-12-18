@@ -108,17 +108,23 @@ Check("persist_skins", loaded.ownedSkins["lazi_ice"] == true and loaded.ownedSki
     string.format("coins=%d lazi=%s leizi=%s", loaded.coins,
         tostring(loaded.equippedSkins["lazi"]), tostring(loaded.equippedSkins["leizi"])))
 
--- 皮肤配置表完整性
-Check("skin_table_count", #Settings.Skins == #Settings.CharacterOrder * 2, "count=" .. #Settings.Skins)
-local perChar = true
+-- 皮肤配置表完整性（10 角色：各 1 经典免费 + 付费皮肤 9 款，灯笼暂无付费款）
+local perChar, classicN = true, 0
 for _, charId in ipairs(Settings.CharacterOrder) do
     local list = Settings.SkinsFor(charId)
-    if #list ~= 2 or list[1].price ~= 0 or list[1].charId ~= charId
-        or list[2].charId ~= charId or list[2].price <= 0 then
+    if #list < 1 or list[1].price ~= 0 or list[1].charId ~= charId then
         perChar = false
     end
+    for i = 2, #list do
+        if list[i].charId ~= charId or list[i].price <= 0 then
+            perChar = false
+        end
+    end
+    classicN = classicN + 1
 end
-Check("skin_per_char", perChar, "每角色 1 经典免费 + 1 付费皮肤")
+Check("skin_table_count", #Settings.Skins == 19 and classicN == #Settings.CharacterOrder,
+    "count=" .. #Settings.Skins .. " classic=" .. classicN)
+Check("skin_per_char", perChar, "每角色 1 经典免费 + 其余为付费皮肤")
 local pathsOk = true
 local seen = {}
 for _, s in ipairs(Settings.Skins) do

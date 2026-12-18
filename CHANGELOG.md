@@ -1,5 +1,17 @@
 # 变更记录（CHANGELOG）
 
+## 2026-12-18 续 10（移除碧玉灯笼皮肤，10 角色 19 款皮肤）
+
+### 改动
+- 按反馈删除 `denglong_jade`（碧玉灯笼，80 金币）：`Settings.lua` 删除该皮肤项（`Skins` 20 → 19：10 经典 + 9 付费，注释同步；`CharacterOrder` 仍 10 角色，灯笼 `denglong` 保留经典款）；`View.lua` 删除 `SKIN_SPARKLES.jade`；`gen_new_chars.py` 删除 `DENG_JADE_PAL`、`build_denglong_jade` 及生成清单项；`gen_hats.py` 删除 `Hat_Jade.png` 输出/规格与 `LANTERN` 徽记（现 10 张帽皮）；`gen_team_outlines.py` 删除 `Denglong_Jade.png`（19 图集×3 = 57 张描边）；`gen_ui.py` 删除 `denglong_jade` 头像（19 头像 + 金币）。
+- 删除资源：`assets/image/character/Denglong_Jade{,_Blue,_Red,_Yellow}.png`(+`.meta`)、`assets/image/game/Hat_Jade.png`(+`.meta`)、`assets/image/ui/skin_denglong_jade.png`(+`.meta`)、`.tmp/aseprite/Denglong_Jade.aseprite`。
+- 重跑 `gen_new_chars.py`（11 张图集）、`gen_hats.py`、`gen_team_outlines.py`（57 描边）、`gen_ui.py`（19 头像）、`.tmp/build_ase_all.lua`（DONE ok=19 fail=0）。
+- `validate_economy.lua` 皮肤配置检查改为动态口径（`#Settings.Skins == 19`、每角色至少 1 经典免费、其余为付费）；`validate_hat_skins.lua` 注释改 19 款/9 付费/10 张并修正详情文案（`paid=9 uniquePaths=9 totalPaths=10`）。
+
+### 验证（均 `COMPLETED`/`report PASS`、0 Layout Warning）
+- `validate_economy` 30/30（`count=19 classic=10`、`19 个不同图集路径`）、`validate_hat_skins` 15/15（`skins=19 paid=9 uniquePaths=9 totalPaths=10`）、`validate_ui_modes` 32/32、`validate_team_outline` 10/10（57/57 描边）、`validate_skills` 35/35、`validate_attract` 38 checks（`RESULT pass=37 fail=0`、`ui_images_ready 20/20`）。
+- 商店截图 `My project (2)/.tmp_view/shot_ui_modes_19skins.png`：1920x1080 商店 10 角色列单排无溢出，灯笼列仅「经典灯笼」按钮，其余 9 列经典+付费完整；`newchars_sheet.png`、`newchars_poses.png`、`newhats_sheet.png` 已重生成（无碧玉灯笼/碧玉帽）。
+
 ## 2026-12-18 续 9（手环贴回身体左缘，对齐原画 4 角色）
 
 ### 问题

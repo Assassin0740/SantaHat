@@ -34,7 +34,6 @@ SKINS = [
     ('buding_classic', 'Buding.png'),
     ('buding_berry', 'Buding_Berry.png'),
     ('denglong_classic', 'Denglong.png'),
-    ('denglong_jade', 'Denglong_Jade.png'),
     ('xueren_classic', 'Xueren.png'),
     ('xueren_moon', 'Xueren_Moon.png'),
 ]

@@ -9,6 +9,10 @@
 
 ## 2. 现场状态（2026-12-18 更新）
 
+- **2026-12-18 续 10（移除碧玉灯笼皮肤，10 角色 19 款皮肤，本地提交）**：
+  - 按反馈删除 `denglong_jade`（碧玉灯笼 80 金币）：`Settings.lua` `Skins` 20→19（10 经典 + 9 付费；灯笼仅经典款，`CharacterOrder` 仍 10）、`View.lua` 删 `SKIN_SPARKLES.jade`、`gen_new_chars.py` 删 `DENG_JADE_PAL`/`build_denglong_jade`、`gen_hats.py` 删 `Hat_Jade.png` 与 `LANTERN`（现 10 张帽皮）、`gen_team_outlines.py` 删 `Denglong_Jade.png`（57 描边）、`gen_ui.py` 删 `denglong_jade` 头像（19 头像）。删除 `Denglong_Jade*.png`(+meta)、`Hat_Jade.png`(+meta)、`skin_denglong_jade.png`(+meta)、`.tmp/aseprite/Denglong_Jade.aseprite`；重跑生成器与 aseprite（ok=19）。
+  - 测试脚本：`validate_economy.lua` 皮肤表检查改为动态口径（19 款、每角色 1 经典免费 + 可选付费）；`validate_hat_skins.lua` 注释/详情文案修正（`paid=9 uniquePaths=9 totalPaths=10`）。
+  - 验证（均 `COMPLETED`/`report PASS`、0 Layout Warning）：`validate_economy` 30/30、`validate_hat_skins` 15/15、`validate_ui_modes` 32/32、`validate_team_outline` 10/10、`validate_skills` 35/35、`validate_attract` 38 checks（37/0、`ui_images_ready 20/20`）；商店截图 `My project (2)/.tmp_view/shot_ui_modes_19skins.png`（10 列单排，灯笼列仅经典按钮）；`newchars_sheet.png`/`newchars_poses.png`/`newhats_sheet.png` 已重生成。
 - **2026-12-18 续 9（手环贴回身体左缘，对齐原画 4 角色，本地提交）**：
   - 问题：续 7 把手环整体挪到身体轮廓外侧（突出 3px），手像悬在身体旁、离得太远；原画 Taozi/Lazi/Leizi/Qiezi 的手环是压在身体左缘上（只突出约 1px），甩手帧在左上肩外侧。
   - 改动（`gen_new_chars.py`）：`make_hand` `down (bx,by)`、`back (bx,by-1)`、`fwd (bx+1,by+1)`、`up (bx,by-4)`、`swing (bx-2,16)`；手环基准 x 右移 2px：白桶 `make_hand(8,19)`、饭团 `make_hand(3,19)`、蘑菇 `make_hand(7,21)`、布丁 `make_hand(5,19)`、灯笼 `make_hand(3,18,'R','L')`、雪人 `make_hand(3,18)`（左缘均比身体左描边多 1px、右半压在轮廓与身体内）。重生成 12 图集 + 60 描边 + 12 头像，刷新 `.tmp/aseprite/` 20 工程（ok=20 fail=0）；6 对经典/皮肤 `alpha_diff=0`。

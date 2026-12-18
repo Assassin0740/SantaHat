@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""gen_hats.py — 圣诞帽像素贴图生成器（经典红帽 + 10 款角色皮肤专属帽皮）。
+"""gen_hats.py — 圣诞帽像素贴图生成器（经典红帽 + 9 款角色皮肤专属帽皮）。
 
 输出（assets/image/game/，均 38x38 单帧 RGBA，对应 Settings.Textures.Hat 世界尺寸 38/45）：
   Hat.png          经典圣诞帽（红帽 + 白绒帽檐/白毛球 + 冬青叶红果徽记；所有经典皮肤共用）
@@ -11,7 +11,6 @@
   Hat_Salmon.png   三文鱼圣诞帽（三文鱼粉帽白脂纹 + 鱼片徽记 + 紫苏叶）← 三文鱼饭团 fantuan_salmon
   Hat_Starry.png   星夜圣诞帽（靛蓝帽 + 四芒星徽记 + 散落星点 + 金毛球）← 星夜蘑菇 mogu_starry
   Hat_Berry.png    草莓圣诞帽（草莓粉帽 + 草莓徽记 + 糖籽 + 奶油毛球）  ← 草莓布丁 buding_berry
-  Hat_Jade.png     碧玉圣诞帽（碧玉帽 + 红金灯笼徽记 + 金毛球/玉光）      ← 碧玉灯笼 denglong_jade
   Hat_Moon.png     月夜圣诞帽（夜蓝帽 + 金月牙徽记 + 星点 + 月金毛球）    ← 月夜雪人 xueren_moon
 
 做法：38x38 像素网格上用程序化几何（圆/椭圆叠加）塑形同款圆润剪影：帽身（圆顶 + 贝塞尔垂尾）
@@ -42,7 +41,6 @@ OUTPUTS = [
     ('salmon', 'Hat_Salmon.png'),
     ('starry', 'Hat_Starry.png'),
     ('berry', 'Hat_Berry.png'),
-    ('jade', 'Hat_Jade.png'),
     ('moon', 'Hat_Moon.png'),
 ]
 
@@ -405,17 +403,6 @@ PYPPPPYPP
 ...PPP...
 """
 
-LANTERN = """
-..yYYYY..
-.YRRRRRY.
-YRRWRRRRY
-YRRRRRRRY
-YRRrRRRRY
-YRRrRRRRY
-YRRRRRRRY
-.YRRRRRY.
-..yYYYY..
-"""
 MOON = """
 ...YYYY..
 ..YYWYY..
@@ -519,17 +506,6 @@ THEMES = {
         pattern=lambda x, y: (255, 234, 154, 255) if ((x * 3 + y * 7) % 13 == 0 and 4 <= x <= 27 and 5 <= y <= 24) else None,
         extra=[(7, 12, (255, 236, 136, 255)), (24, 14, (255, 236, 136, 255)), (25, 15, (255, 248, 220, 255)),
                (22, 20, (255, 236, 136, 255))],
-    ),
-    'jade': dict(
-        cap_hi=(214, 255, 236), cap_light=(132, 240, 196), cap_base=(52, 190, 148),
-        cap_dark=(26, 138, 110), cap_deep=(12, 86, 78),
-        fur_hi=(255, 255, 255), fur_base=(246, 255, 250), fur_shade=(196, 236, 222), fur_deep=(160, 212, 194),
-        pom_hi=(255, 252, 214), pom_base=(255, 228, 116), pom_shade=(228, 166, 48), pom_deep=(162, 98, 20),
-        emblem=LANTERN, emblem_at=(13, 11), emblem_outline=(12, 74, 64, 255),
-        emblem_pal={'Y': (255, 236, 150, 255), 'y': (208, 140, 40, 255), 'R': (242, 78, 66, 255),
-                    'r': (170, 40, 48, 255), 'W': (255, 178, 150, 255)},
-        extra=[(6, 20, (214, 255, 236, 255)), (7, 19, (132, 240, 196, 255)), (25, 13, (255, 236, 150, 255)),
-               (24, 12, (214, 255, 236, 255)), (9, 16, (190, 255, 224, 255)), (22, 20, (255, 236, 150, 255))],
     ),
     'moon': dict(
         cap_hi=(176, 188, 255), cap_light=(112, 126, 240), cap_base=(68, 76, 198),
