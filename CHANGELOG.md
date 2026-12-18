@@ -1,5 +1,20 @@
 # 变更记录（CHANGELOG）
 
+## 2026-12-18 续 7（修复新增角色手环「往身体里缩」）
+
+### 根因
+- 新角色左手小圆环手（4x4 `HAND_SHAPE`）此前贴在身体几何内部（如白桶 `make_hand(9,19)`、饭团 `make_hand(6,19)`、蘑菇 `make_hand(8,20)`、布丁 `make_hand(7,19)`），手环的 1px 黑边与身体左侧描边重叠、手环内芯替换了身体左缘像素，视觉上手像嵌进身体、身体左边出现缺口/凹口（「手旁边往里面缩了一下」）。
+
+### 修复（`assets/generators/gen_new_chars.py`）
+- 手环移到身体左侧外侧，使其右缘黑边与身体左描边（auto-outline 生成的 1px 黑边）重合而非侵入身体：
+  - `make_hand` 的 `'fwd'` 由 `hand_at(bx + 1, by + 1)` 改为 `hand_at(bx, by + 1)`（跑动前摆不再右移压进身体）；
+  - `BIN_ARMS_L = make_hand(6, 19)`（原 9,19）、`FAN_ARMS_L = make_hand(1, 19)`（原 6,19）、`mog_parts()` `'armL': make_hand(5, 21)`（原 8,20）、`pud_parts()` `'armL': make_hand(3, 19)`（原 7,19）。
+- 重生成 8 张图集（`Baitong`/`Baitong_Gold`/`Fantuan`/`Fantuan_Salmon`/`Mogu`/`Mogu_Starry`/`Buding`/`Buding_Berry`，均 1472x32）+ 24 张描边（`*_Blue/_Red/_Yellow.png`）+ 8 张 `assets/image/ui/skin_*.png` 头像；刷新 `.tmp/aseprite/` 16 个工程；原画 4 角色未改动。
+
+### 验证
+- 对照图 `.tmp/hand_zoom_compare.png`（局部放大）、`.tmp/hand_outside_frames.png`（关键帧 9x，副本 `My project (2)/.tmp_view/`）：手环挂在身体左外侧（如蘑菇行 21 `......###oooo###`），待机/跑动/挥击/跳跃姿态均无内嵌、缺口与重描。
+- 回归（均 `COMPLETED`/`report PASS`、0 Layout Warning）：`validate_ui_modes` 32/32、`validate_team_outline` 10/10、`validate_hat_skins` 15/15、`validate_economy` 30/30、`validate_skin_shot` PASS。
+
 ## 2026-12-18 续 6（修复新增角色手/脚双重描边）
 
 ### 根因

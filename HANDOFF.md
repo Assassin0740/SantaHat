@@ -9,6 +9,10 @@
 
 ## 2. 现场状态（2026-12-18 更新）
 
+- **2026-12-18 续 7（修复新增角色手环「往身体里缩」）**：
+  - 根因：左手小圆环手贴在身体几何内部（白桶 `make_hand(9,19)` / 饭团 `6,19` / 蘑菇 `8,20` / 布丁 `7,19`），手环黑边与身体左描边重叠、内芯替换身体左缘像素，出现缺口/凹口。
+  - 修复（`gen_new_chars.py`）：手环移到身体左侧外侧（`BIN_ARMS_L = make_hand(6,19)`、`FAN_ARMS_L = make_hand(1,19)`、蘑菇 `make_hand(5,21)`、布丁 `make_hand(3,19)`），`make_hand` `'fwd'` 改为 `hand_at(bx, by + 1)`；重生成 8 图集 + 24 描边 + 8 头像，刷新 `.tmp/aseprite/` 16 工程。
+  - 验证：对照 `.tmp/hand_zoom_compare.png`、`.tmp/hand_outside_frames.png`（副本 `My project (2)/.tmp_view/`）；回归 `validate_ui_modes` 32/32、`validate_team_outline` 10/10、`validate_hat_skins` 15/15、`validate_economy` 30/30、`validate_skin_shot` PASS，均 `COMPLETED`/PASS、0 Layout Warning。
 - **2026-12-18 续 6（修复新增角色手/脚双重描边）**：
   - 根因：`HAND_SHAPE`/`PAD_SHAPE` 模板自带 `#` 1px 描边，`build_atlas` 又把全部实体（含 `#`）当描边种子 → 手/脚在模板黑边外再描一圈，局部 2px。修复：`solid = {pos for pos, c in comp.items() if c != BLACK}`（模板自带 `#` 不再二次描边，彩色外沿照常自动补边）。
   - 重生成 `Baitong/Fantuan/Mogu/Buding` 及 4 款皮肤共 8 图集 + 24 描边 + 8 头像，刷新 `.tmp/aseprite/` 16 工程；原画 4 角色未动。

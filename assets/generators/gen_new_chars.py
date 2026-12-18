@@ -199,7 +199,7 @@ def make_hand(bx, by, m='B', h='L'):
     return {
         'down': compose(hand_at(bx, by, m, h)),
         'back': compose(hand_at(bx - 1, by - 1, m, h)),
-        'fwd': compose(hand_at(bx + 1, by + 1, m, h)),
+        'fwd': compose(hand_at(bx, by + 1, m, h)),
         'up': compose(hand_at(bx, by - 4, m, h)),
         'swing': compose(hand_at(2, 14, m, h)),
     }
@@ -329,8 +329,8 @@ xXXXXXXXXXXXXx
     ],
 }
 
-# 小圆环手贴在桶身左缘（身体左侧 x10..12 高光列，环跨 x9..12 / y19..22，避开回收徽记）
-BIN_ARMS_L = make_hand(9, 19)
+# 小圆环手挂在桶身左缘外侧（右缘黑边与桶身左描边 x9 重合：环跨 x6..9 / y19..22，不往桶身里抠）
+BIN_ARMS_L = make_hand(6, 19)
 # 原有角色无右手块，仅保留空表（build_atlas 支持缺省 armR）
 BIN_ARMS_R = {}
 BIN_LEGS = make_legs()
@@ -518,8 +518,8 @@ FAN_LIDS = {
     'tilt': [],
 }
 
-# 小圆环手贴在饭团左缘（身体 x5 起，环跨 x6..9 / y19..22，避开海苔腰封）
-FAN_ARMS_L = make_hand(6, 19)
+# 小圆环手挂在饭团左缘外侧（右缘黑边与身体左描边 x4 重合：环跨 x1..4 / y19..22，避开海苔腰封）
+FAN_ARMS_L = make_hand(1, 19)
 FAN_ARMS_R = {}
 FAN_LEGS = make_legs()
 
@@ -709,7 +709,7 @@ def mog_parts():
     return {
         'body': MOG_BODY,
         'lids': MOG_LIDS,
-        'armL': make_hand(8, 20),
+        'armL': make_hand(5, 21),
         'legs': make_legs(),
     }
 
@@ -836,7 +836,7 @@ def pud_parts():
     return {
         'body': PUD_BODY,
         'lids': PUD_LIDS,
-        'armL': make_hand(7, 19),
+        'armL': make_hand(3, 19),
         'legs': make_legs(),
     }
 
