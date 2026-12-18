@@ -9,6 +9,9 @@
 
 ## 2. 现场状态（2026-12-18 更新）
 
+- **2026-12-18 续 3（紫电雷电高光修正）**：
+  - 经典雷电纯白 `(255,255,255)` 是全左侧/顶部 1px 边缘高光（每帧 16px），上一版改为饱和电光金后像黄色描边；`gen_skins_handdrawn.py` `thunder_spec` 改为淡紫电白 `(238,235,255)`，金色仅保留在电光靴与外置雷光特效。
+  - 重生成 `Leizi_Thunder.png`+3 描边+`skin_leizi_thunder.png`，刷新 `.tmp/aseprite/` 16 工程；`alpha_diff=0`、`color_diff=8817`。验证：`validate_ui_modes` 32/32、`validate_team_outline` 10/10、`validate_skin_shot` PASS（均 `COMPLETED`/`report PASS`、0 Layout Warning）；对照图 `My project (2)/.tmp_view/skins_polish_3big.png`。
 - **2026-12-18 续 2（付费皮肤调色精修，纯换色）**：
   - `gen_new_chars.py`：`SALMON_PAL` 改更暖更饱和的三文鱼橙粉、`PUD_BERRY_PAL` 改为更深草莓粉；`gen_skins_handdrawn.py` `thunder_spec` 白色高光/电光斩改电光金 `(255,232,120)`；其余 5 款皮肤不变。重生成 `Fantuan_Salmon`/`Buding_Berry`/`Leizi_Thunder` 3 图集 + 3 头像 + 9 描边，重跑 `.tmp/build_ase_all.lua` 刷新全部 16 个 `.tmp/aseprite/*.aseprite`；仍为纯调色板换色、不叠加像素，8 对图集逐像素 `alpha_diff=0`。
   - 验证：`validate_skin_shot` PASS（`.tmp/shot_skin_shot.png` 冰霜垃圾桶 `atlasReady=true`）、`validate_ui_modes` 32/32、`validate_economy` 30/30、`validate_team_outline` 10/10、`validate_hat_skins` 15/15，均 `COMPLETED`/`report PASS`、0 Layout Warning；对照图 `.tmp/skins_polish_sheet.png`。

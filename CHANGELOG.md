@@ -1,5 +1,16 @@
 # 变更记录（CHANGELOG）
 
+## 2026-12-18 续 3（修正紫电雷电高光：纯金改淡紫电白）
+
+### 原因与改动
+- 经典雷电的 16 个纯白像素 `(255,255,255)` 是角色左侧与顶部的整条边缘高光（每帧沿左轮廓分布，并非独立电光），上一版把整条高光改为饱和电光金 `(255,232,120)`，在 1px 边缘上形成黄色描边感，观感奇怪。
+- `assets/generators/gen_skins_handdrawn.py` `thunder_spec` 将 `(255,255,255)` 高光改为淡紫电白 `(238,235,255)`，紫色身躯过渡自然；金色只保留在电光靴与身侧外置雷光特效（`View.DrawSkinSparkle`）。
+- 重生成 `Leizi_Thunder.png` + 3 张描边（`_Blue/_Red/_Yellow`）+ `skin_leizi_thunder.png` 头像；刷新 `.tmp/aseprite/` 全部 16 个工程；`Leizi`/`Leizi_Thunder` 逐像素核对 `alpha_diff=0`、`color_diff=8817`（仅颜色变化）。
+
+### 验证
+- 对照图 `.tmp/skins_polish_3big.png`、`.tmp/skins_polish_compare.png`（副本 `My project (2)/.tmp_view/`）目视：紫电高光为淡紫电白、无黄色边缘。
+- 回归（均 `COMPLETED`/`report PASS`、0 Layout Warning）：`validate_ui_modes` 32/32、`validate_team_outline` 10/10、`validate_skin_shot` PASS。
+
 ## 2026-12-18 续 2（付费皮肤调色精修：纯换色前提下的配色增强）
 
 ### 改动
