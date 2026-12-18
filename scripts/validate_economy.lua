@@ -17,8 +17,9 @@ Profile.ResetProgress()
 
 local E = Settings.Economy
 Check("reset_clean", Profile.GetCoins() == 0 and Profile.Records().totalEarned == 0
+    and Profile.GetDiamonds() == 0 and Profile.Records().wheelSpins == 0
     and Profile.IsSkinOwned("lazi_classic") == true and Profile.IsSkinOwned("lazi_ice") == false,
-    string.format("coins=%d earned=%d", Profile.GetCoins(), Profile.Records().totalEarned))
+    string.format("coins=%d earned=%d diamonds=%d", Profile.GetCoins(), Profile.Records().totalEarned, Profile.GetDiamonds()))
 Check("config_values", E.MatchBase == 10 and E.WinBonus == 20 and E.PerDeposit == 3
     and E.PerSteal == 1 and E.PerHit == 1 and E.MaxReward == 120,
     string.format("base=%d win=%d dep=%d steal=%d hit=%d max=%d",
@@ -38,6 +39,13 @@ Check("calc_cap", c4 == E.MaxReward, "coins=" .. c4)
 local c5 = Profile.CalcReward({ won = false, deposited = -5, stolen = "x", hits = nil })
 Check("calc_clamped", c5 == E.MatchBase, "coins=" .. c5)
 
+-- 钻石奖励：每局必得（参与 +1，胜利再 +1）
+local dLose = Profile.CalcDiamondReward({ won = false })
+local dWin = Profile.CalcDiamondReward({ won = true })
+Check("diamond_reward", dLose == E.DiamondBase and dWin == E.DiamondBase + E.DiamondWinBonus
+    and E.DiamondBase == 1 and E.DiamondWinBonus == 1,
+    string.format("lose=%d win=%d", dLose, dWin))
+
 -- RecordMatch：叠加金币并写档
 local rec = Profile.RecordMatch({ won = true, deposited = 2, stolen = 1, hits = 3, charId = "lazi" })
 Check("record_coins", rec.coinsEarned == 40 and rec.coins == 40 and Profile.GetCoins() == 40,
@@ -47,13 +55,18 @@ Check("record_breakdown", rec.reward ~= nil and rec.reward.base == 10 and rec.re
     rec.reward and string.format("base=%d win=%d dep=%d steal=%d hit=%d",
         rec.reward.base, rec.reward.win, rec.reward.deposit, rec.reward.steal, rec.reward.hit) or "nil")
 local r1 = Profile.Records()
-Check("record_stats", r1.games == 1 and r1.wins == 1 and r1.totalEarned == 40 and r1.totalDeposited == 2,
-    string.format("games=%d wins=%d earned=%d", r1.games, r1.wins, r1.totalEarned))
+Check("record_stats", r1.games == 1 and r1.wins == 1 and r1.totalEarned == 40 and r1.totalDeposited == 2
+    and r1.diamonds == 2 and r1.totalDiamonds == 2,
+    string.format("games=%d wins=%d earned=%d diamonds=%d", r1.games, r1.wins, r1.totalEarned, r1.diamonds))
+Check("record_diamonds", rec.diamondsEarned == 2 and rec.diamonds == 2 and rec.totalDiamonds == 2
+    and Profile.GetDiamonds() == 2,
+    string.format("earned=%d total=%d", rec.diamondsEarned, rec.totalDiamonds))
 
 -- 持久化：重新读盘
 local loaded = Profile.Reload()
-Check("persist_coins", loaded.coins == 40 and loaded.totalEarned == 40,
-    string.format("coins=%d earned=%d", loaded.coins, loaded.totalEarned))
+Check("persist_coins", loaded.coins == 40 and loaded.totalEarned == 40
+    and (loaded.diamonds or 0) == 2 and (loaded.totalDiamonds or 0) == 2,
+    string.format("coins=%d earned=%d diamonds=%d", loaded.coins, loaded.totalEarned, loaded.diamonds or 0))
 
 -- 商店：金币不足 / 未拥有不能装备 / 未知皮肤
 local ok, reason = Profile.BuySkin("lazi_ice")
@@ -135,16 +148,91 @@ for _, s in ipairs(Settings.Skins) do
 end
 Check("skin_paths_unique", pathsOk, #Settings.Skins .. " 个不同图集路径")
 
+-- 幸运转盘（纯逻辑：权重、消耗、皮肤奖、重复折算、存档）
+local W = Settings.Wheel
+Check("wheel_config", W.Cost == 2 and W.Cost10 == 18 and #W.Prizes == 8 and W.SkinDuplicateCoins == 120,
+    string.format("cost=%d cost10=%d prizes=%d", W.Cost, W.Cost10, #W.Prizes))
+local weightSum = 0
+for _, pz in ipairs(W.Prizes) do weightSum = weightSum + pz.weight end
+Check("wheel_weights", weightSum == 103, "sum=" .. weightSum)
+
+Profile.AddDiamonds(20, true)
+local dBefore, cBefore = Profile.GetDiamonds(), Profile.GetCoins()
+Profile.SetWheelRandom(function() return 0.0 end)
+local wres, wreason = Profile.SpinWheel(1)
+Check("wheel_spin1_coins", wres ~= nil and wreason == "ok" and wres.prize.index == 1
+    and wres.prize.kind == "coins" and wres.prize.segment == 0 and wres.prize.angle == 22.5
+    and wres.coinsWon == 30 and Profile.GetCoins() == cBefore + 30 and Profile.GetDiamonds() == dBefore - 2
+    and Profile.Records().wheelSpins == 1,
+    string.format("coins=%d diamonds=%d spins=%d", Profile.GetCoins(), Profile.GetDiamonds(), Profile.Records().wheelSpins))
+
+-- 十连抽全中「皮肤」扇区（0.55 * 103 = 56.65 落在权重 [54,60)）：先拿完剩余未拥有的付费皮肤，集齐后折算 120 金币/次
+local paidTotal, ownedBefore = 0, 0
+for _, sk in ipairs(Settings.Skins) do
+    if sk.price > 0 then
+        paidTotal = paidTotal + 1
+        if Profile.IsSkinOwned(sk.id) then ownedBefore = ownedBefore + 1 end
+    end
+end
+local unownedBefore = paidTotal - ownedBefore
+Profile.SetWheelRandom(function() return 0.55 end)
+local dBefore10, cBefore10 = Profile.GetDiamonds(), Profile.GetCoins()
+local w10, wr10 = Profile.SpinWheel(10)
+local skinsGot, dupCount, dupCoins = 0, 0, 0
+if w10 then
+    for _, r in ipairs(w10.results) do
+        if r.duplicate then dupCount = dupCount + 1; dupCoins = dupCoins + (r.coins or 0)
+        elseif r.skinId ~= nil then skinsGot = skinsGot + 1 end
+    end
+end
+local ownedPaid = 0
+for _, sk in ipairs(Settings.Skins) do
+    if sk.price > 0 and Profile.IsSkinOwned(sk.id) then ownedPaid = ownedPaid + 1 end
+end
+local expectDup = 10 - unownedBefore
+Check("wheel_spin10_skins", w10 ~= nil and wr10 == "ok" and w10.count == 10 and w10.cost == 18
+    and skinsGot == unownedBefore and dupCount == expectDup and dupCoins == expectDup * 120
+    and w10.coinsWon == expectDup * 120
+    and ownedPaid == paidTotal and Profile.GetDiamonds() == dBefore10 - 18
+    and Profile.GetCoins() == cBefore10 + expectDup * 120 and Profile.Records().wheelSpins == 11,
+    string.format("skins=%d(unowned=%d) dup=%d dupCoins=%d ownedPaid=%d/%d coins=%d diamonds=%d",
+        skinsGot, unownedBefore, dupCount, dupCoins, ownedPaid, paidTotal, Profile.GetCoins(), Profile.GetDiamonds()))
+
+-- 0.9 * 103 = 92.7 落在 [91,100) → 80 金币扇区；用光剩余 2 钻石后不足
+Profile.SetWheelRandom(function() return 0.9 end)
+local cBefore80 = Profile.GetCoins()
+local wCoins80 = Profile.SpinWheel(1)
+Check("wheel_spin1_coins80", wCoins80 ~= nil and wCoins80.prize.index == 7 and wCoins80.coinsWon == 80
+    and Profile.GetCoins() == cBefore80 + 80 and Profile.GetDiamonds() == 0
+    and Profile.Records().wheelSpins == 12,
+    wCoins80 and ("index=" .. tostring(wCoins80.prize.index) .. " coinsWon=" .. tostring(wCoins80.coinsWon)
+        .. " diamonds=" .. tostring(Profile.GetDiamonds())) or "nil")
+local wInsuf, rInsuf = Profile.SpinWheel(1)
+Check("wheel_insufficient", wInsuf == nil and rInsuf == "insufficient"
+    and Profile.GetDiamonds() == 0 and Profile.Records().wheelSpins == 12,
+    string.format("reason=%s diamonds=%d", tostring(rInsuf), Profile.GetDiamonds()))
+
+-- 0.98 * 103 = 100.94 落在 [99,102) → 5 钻石扇区
+Profile.SetWheelRandom(function() return 0.98 end)
+Profile.AddDiamonds(2, true)
+local wDia = Profile.SpinWheel(1)
+Check("wheel_spin1_diamond5", wDia ~= nil and wDia.prize.index == 8 and wDia.diamondsWon == 5
+    and Profile.GetDiamonds() == 5 and Profile.Records().wheelSpins == 13,
+    wDia and ("index=" .. tostring(wDia.prize.index) .. " diamonds=" .. tostring(Profile.GetDiamonds())) or "nil")
+Profile.SetWheelRandom(nil)
+
 -- ResetProgress 只清金币/皮肤，不动音量/引导/战绩
 Profile.SetVolume(55)
 Profile.SetTutorialSeen(true)
 Profile.ResetProgress()
 local after = Profile.Reload()
-Check("reset_progress_keeps_settings", after.coins == 0 and next(after.ownedSkins) == nil
+Check("reset_progress_keeps_settings", after.coins == 0 and (after.diamonds or 0) == 0
+    and (after.totalDiamonds or 0) == 0 and (after.wheelSpins or 0) == 0
+    and next(after.ownedSkins) == nil
     and next(after.equippedSkins) == nil and after.volume == 55 and after.tutorialSeen == true
     and after.games == 1 and after.wins == 1,
-    string.format("coins=%d games=%d volume=%d tutorial=%s", after.coins, after.games,
-        after.volume, tostring(after.tutorialSeen)))
+    string.format("coins=%d diamonds=%d spins=%d games=%d volume=%d tutorial=%s", after.coins,
+        after.diamonds or 0, after.wheelSpins or 0, after.games, after.volume, tostring(after.tutorialSeen)))
 Profile.SetVolume(70)
 
 print(string.format("[ECON] RESULT pass=%d fail=%d", pass, fail))

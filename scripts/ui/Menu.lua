@@ -119,26 +119,21 @@ local viewportGen_ = nil
 local homePanel_ = nil
 local homeCard_ = nil
 local homeLogo_ = nil
-local homeSubtitle_ = nil
-local homeTopBar_ = nil
 local homeAvatarBox_ = nil
 local homePortrait_ = nil
 local homeNameLabel_ = nil
 local homeCharLabel_ = nil
 local homeCoinBadge_ = nil
 local homeCoinsLabel_ = nil
+local homeDiamondLabel_ = nil
+local homeDiamondBadge_ = nil
+local homeCurrencyRow_ = nil
 local homeModeTag_ = nil
-local homeCenter_ = nil
-local homeControls_ = nil
 local secondaryButtons_ = {}
 local bpPanel_ = nil
 local bpCard_ = nil
-local bpHeader_ = nil
 local bpTagLabel_ = nil
-local bpTeamsRow_ = nil
-local bpPickHeader_ = nil
 local bpPickRow_ = nil
-local bpFooterRow_ = nil
 local bpSlots_ = {}          -- [1..6] BP 席位展示卡（1=蓝1 你、2..3 蓝方队友、4..6 红方）
 local bpSlotGroups_ = {}     -- camp -> 席位列表容器
 local bpTeamLabels_ = {}     -- camp -> 队伍标题 Label
@@ -190,20 +185,48 @@ local mmVisible_ = false
 local mmStatus_ = nil
 local shopPanel_ = nil
 local shopCard_ = nil
-local shopColsRow_ = nil
+local shopHeader_ = nil
 local shopCoinsLabel_ = nil
-local shopDescLabel_ = nil
+local shopDiamondsLabel_ = nil
 local shopMsgLabel_ = nil
 local shopTitleLabel_ = nil
 local shopCoinIcon_ = nil
+local shopDiamondIcon_ = nil
 local shopCloseButton_ = nil
-local shopCols_ = {}            -- 商店角色列 Panel（ApplyShopDensity 用）
-local shopNameLabels_ = {}      -- 商店角色名列标题
-local shopItemPanels_ = {}      -- 商店每个皮肤（头像 + 按钮）容器
+local shopTabRow_ = nil
+local shopTabButtons_ = {}
+local shopTab_ = "skins"        -- "skins" 皮肤列表 / "wheel" 幸运转盘
+local shopSkinPage_ = nil
+local shopWheelPage_ = nil
+local shopHintLabel_ = nil
+local shopScroll_ = nil
+local shopGrid_ = nil
+local shopCards_ = {}           -- 每个皮肤一张大卡：{ skinId, charId, skin, card, nameLabel, roleLabel, box, inner, btn }
 local shopMsg_ = ""
 local shopLastResult_ = ""
 local shopVisible_ = false
 local skinButtons_ = {}
+-- 转盘控件与状态
+local wheelStage_ = nil
+local wheelImage_ = nil
+local wheelPointer_ = nil
+local wheelSpinButton_ = nil
+local wheelSpin10Button_ = nil
+local wheelResultLabel_ = nil
+local wheelLegendLabel_ = nil
+local wheelCostLabel_ = nil
+local wheelRot_ = 0
+local wheelMsg_ = ""
+local wheelLastResult_ = nil
+local shopCoinPill_ = nil        -- 商店标题栏金币胶囊
+local shopDiamondPill_ = nil     -- 商店标题栏钻石胶囊
+local bpCoinBadge_ = nil         -- BP 标题栏金币徽章
+local bpDiamondLabel_ = nil      -- BP 标题栏钻石数字
+local bpDiamondBadge_ = nil      -- BP 标题栏钻石徽章
+local bpCurrencyRow_ = nil       -- BP 标题栏货币行
+local shopLayout_ = nil          -- 最近一次商店布局计算值（供测试读取）
+local lastDensity_ = nil         -- 最近一次密度档位 { compact, mobile }（供测试读取）
+local mobileOverride_ = nil      -- 测试钩子：强制手机(true)/电脑(false) 布局
 
 local onStart_ = nil
 local onRestart_ = nil
@@ -240,6 +263,8 @@ local exitVisible_ = false
 local mode_ = "solo"      -- "solo" 人机对战 / "online" 联机匹配
 local online_ = false     -- 联机客户端：隐藏本地暂停按钮/禁用暂停
 local coins_ = 0
+local diamonds_ = 0
+local IsNativeMobile_ = nil  -- 运行时判定是否手机平台（Android/iOS/HarmonyOS）
 
 -- ----------------------------------------------------------------------------
 -- 初始化
@@ -290,7 +315,12 @@ function Menu.Init(onStart, onRestart, onDifficulty, initialDifficulty, opts)
     shopVisible_ = false
     shopMsg_ = ""
     shopLastResult_ = ""
+    shopTab_ = "skins"
+    wheelMsg_ = ""
+    wheelLastResult_ = nil
+    wheelRot_ = 0
     coins_ = Profile.GetCoins()
+    diamonds_ = Profile.GetDiamonds()
 
     UI.Init({
         fonts = {
@@ -339,16 +369,47 @@ function Menu.Shutdown()
     mmHintLabel_ = nil
     shopPanel_ = nil
     shopCard_ = nil
-    shopColsRow_ = nil
+    shopHeader_ = nil
     shopCoinsLabel_ = nil
-    shopDescLabel_ = nil
+    shopDiamondsLabel_ = nil
     shopMsgLabel_ = nil
     shopTitleLabel_ = nil
     shopCoinIcon_ = nil
+    shopDiamondIcon_ = nil
     shopCloseButton_ = nil
-    shopCols_ = {}
-    shopNameLabels_ = {}
-    shopItemPanels_ = {}
+    shopTabRow_ = nil
+    shopTabButtons_ = {}
+    shopSkinPage_ = nil
+    shopWheelPage_ = nil
+    shopHintLabel_ = nil
+    shopScroll_ = nil
+    shopGrid_ = nil
+    shopCards_ = {}
+    shopCoinPill_ = nil
+    shopDiamondPill_ = nil
+    wheelStage_ = nil
+    wheelImage_ = nil
+    wheelPointer_ = nil
+    wheelSpinButton_ = nil
+    wheelSpin10Button_ = nil
+    wheelResultLabel_ = nil
+    wheelLegendLabel_ = nil
+    wheelCostLabel_ = nil
+    homeCoinsLabel_ = nil
+    homeDiamondLabel_ = nil
+    homeCoinBadge_ = nil
+    homeDiamondBadge_ = nil
+    homeCurrencyRow_ = nil
+    bpCoinBadge_ = nil
+    bpDiamondLabel_ = nil
+    bpDiamondBadge_ = nil
+    bpCurrencyRow_ = nil
+    shopLayout_ = nil
+    lastDensity_ = nil
+    shopTab_ = "skins"
+    wheelMsg_ = ""
+    wheelLastResult_ = nil
+    wheelRot_ = 0
     skinButtons_ = {}
     charButtons_ = {}
     charPortraits_ = {}
@@ -372,8 +433,6 @@ function Menu.Shutdown()
     homePanel_ = nil
     homeCard_ = nil
     homeLogo_ = nil
-    homeSubtitle_ = nil
-    homeTopBar_ = nil
     homeAvatarBox_ = nil
     homePortrait_ = nil
     homeNameLabel_ = nil
@@ -381,17 +440,11 @@ function Menu.Shutdown()
     homeCoinBadge_ = nil
     homeCoinsLabel_ = nil
     homeModeTag_ = nil
-    homeCenter_ = nil
-    homeControls_ = nil
     secondaryButtons_ = {}
     bpPanel_ = nil
     bpCard_ = nil
-    bpHeader_ = nil
     bpTagLabel_ = nil
-    bpTeamsRow_ = nil
-    bpPickHeader_ = nil
     bpPickRow_ = nil
-    bpFooterRow_ = nil
     bpSlots_ = {}
     bpSlotGroups_ = {}
     bpTeamLabels_ = {}
@@ -462,14 +515,31 @@ function Menu.RefreshShopButtons()
     end
 end
 
---- 刷新金币显示（商店按钮 / 商店面板 / 首页与 BP 金币徽章 / 皮肤按钮状态）
+--- 刷新转盘按钮文案（钻石不足时仍可点击并提示差额）
+local function RefreshWheelButtons()
+    if wheelSpinButton_ and wheelSpinButton_.SetText then
+        wheelSpinButton_:SetText(string.format(Text.shopWheelSpinFormat, Settings.Wheel.Cost))
+    end
+    if wheelSpin10Button_ and wheelSpin10Button_.SetText then
+        wheelSpin10Button_:SetText(string.format(Text.shopWheelSpin10Format, Settings.Wheel.Cost10))
+    end
+end
+
+--- 刷新金币 / 钻石显示（商店按钮 / 商店面板 / 首页与 BP 徽章 / 皮肤按钮 / 转盘按钮）
 function Menu.RefreshCoins()
     coins_ = Profile.GetCoins()
+    diamonds_ = Profile.GetDiamonds()
     if coinsLabel_ then
         coinsLabel_:SetText(tostring(coins_))
     end
     if homeCoinsLabel_ then
         homeCoinsLabel_:SetText(tostring(coins_))
+    end
+    if bpDiamondLabel_ then
+        bpDiamondLabel_:SetText(tostring(diamonds_))
+    end
+    if homeDiamondLabel_ then
+        homeDiamondLabel_:SetText(tostring(diamonds_))
     end
     if shopButton_ then
         shopButton_:SetText(string.format(Text.shopButtonFormat, coins_))
@@ -477,6 +547,13 @@ function Menu.RefreshCoins()
     if shopCoinsLabel_ then
         shopCoinsLabel_:SetText(string.format(Text.shopCoinsFormat, coins_))
     end
+    if shopDiamondsLabel_ then
+        shopDiamondsLabel_:SetText(string.format(Text.shopDiamondsFormat, diamonds_))
+    end
+    if wheelCostLabel_ then
+        wheelCostLabel_:SetText(string.format(Text.shopDiamondsFormat, diamonds_))
+    end
+    RefreshWheelButtons()
     Menu.RefreshShopButtons()
     return coins_
 end
@@ -522,6 +599,73 @@ function Menu.SkinAction(skinId)
     Menu.RefreshCoins()
     Menu.RefreshSelection()
     return (result == "bought" or result == "equipped"), result, shopMsg_
+end
+
+--- 幸运转盘抽奖（与点击转盘按钮等价；供 UI 与自动化验证调用）
+---@param count? integer 1 单抽 / 10 十连
+---@return boolean ok
+---@return string result "ok"|"insufficient"
+---@return string message
+function Menu.SpinWheel(count)
+    local res, reason = Profile.SpinWheel(count)
+    if res == nil then
+        local cost = (count == 10) and Settings.Wheel.Cost10 or Settings.Wheel.Cost
+        local need = math.max(0, cost - Profile.GetDiamonds())
+        wheelMsg_ = string.format(Text.shopInsufficientDiamondsFormat, need)
+        shopLastResult_ = "insufficient_diamonds"
+        if wheelResultLabel_ then wheelResultLabel_:SetText(wheelMsg_) end
+        Menu.RefreshCoins()
+        return false, "insufficient", wheelMsg_
+    end
+    local main = res.prize
+    -- 指针固定正上方：把中奖扇区中心转到顶部。新角度必须满足 (扇区角 + 旋转角) ≡ 0 (mod 360)，
+    -- 且比当前再顺时针多转至少 2 圈（旋转角递减）
+    local targetAngle = main.angle or 0
+    local base = -targetAngle
+    local m = math.floor((wheelRot_ - 720 - base) / 360)
+    wheelRot_ = base + 360 * m
+    if wheelImage_ then wheelImage_:SetProp("rotate", wheelRot_) end
+    wheelLastResult_ = res
+    shopLastResult_ = "wheel_ok"
+    if res.count == 10 then
+        local skins, coinsWon, diamondsWon = 0, 0, 0
+        for _, r in ipairs(res.results) do
+            if r.skinId ~= nil then skins = skins + 1 end
+            coinsWon = coinsWon + (r.coins or 0)
+            diamondsWon = diamondsWon + (r.diamonds or 0)
+        end
+        wheelMsg_ = string.format(Text.shopWheel10Format, skins, coinsWon, diamondsWon)
+    elseif main.kind == "skin" and main.skinId ~= nil then
+        wheelMsg_ = string.format(Text.shopWheelSkinFormat, main.skinName or "?")
+    elseif main.kind == "coins" then
+        wheelMsg_ = string.format(Text.shopWheelCoinsFormat, main.coins or 0)
+    elseif main.kind == "diamonds" then
+        wheelMsg_ = string.format(Text.shopWheelDiamondsFormat, main.diamonds or 0)
+    else
+        wheelMsg_ = main.label or ""
+    end
+    if wheelResultLabel_ then wheelResultLabel_:SetText(wheelMsg_) end
+    if shopMsgLabel_ then shopMsgLabel_:SetText(wheelMsg_) end
+    Menu.RefreshCoins()
+    Menu.RefreshSelection()
+    return true, "ok", wheelMsg_
+end
+
+--- 切换商店列表（"skins" 皮肤列表 / "wheel" 幸运转盘）
+---@param tab string
+function Menu.SetShopTab(tab)
+    local t = (tab == "wheel") and "wheel" or "skins"
+    shopTab_ = t
+    shopMsg_ = ""
+    shopLastResult_ = ""
+    if shopMsgLabel_ then shopMsgLabel_:SetText("") end
+    if shopSkinPage_ then shopSkinPage_:SetVisible(t == "skins") end
+    if shopWheelPage_ then shopWheelPage_:SetVisible(t == "wheel") end
+    for key, btn in pairs(shopTabButtons_) do
+        ApplyToneToButton(btn, key == t and BTN_TONES.gold or BTN_TONES.blue)
+    end
+    if wheelResultLabel_ then wheelResultLabel_:SetText(wheelMsg_) end
+    return shopTab_
 end
 
 -- ----------------------------------------------------------------------------
@@ -627,7 +771,14 @@ end
 ---@param label table 显示金币数字的 Label（调用方保留引用以便 RefreshCoins 更新）
 ---@return table
 local function CoinBadge(label)
-    return UI.Panel {
+    local icon = UI.Panel {
+        width = 22,
+        height = 22,
+        backgroundImage = Settings.UI.CoinImage,
+        backgroundFit = "contain",
+        flexShrink = 0,
+    }
+    local badge = UI.Panel {
         id = "coinBadge",
         flexDirection = "row",
         alignItems = "center",
@@ -636,6 +787,7 @@ local function CoinBadge(label)
         paddingLeft = 10,
         paddingRight = 10,
         width = 126,
+        minWidth = 126,
         height = 40,
         flexShrink = 0,
         backgroundGradient = { direction = "to-bottom",
@@ -648,17 +800,64 @@ local function CoinBadge(label)
             { x = 0, y = 5, blur = 10, spread = 0, color = { 4, 18, 64, 70 } },
             { x = 0, y = 2, blur = 5, spread = 0, color = { 255, 255, 255, 170 }, inset = true },
         },
-        children = {
-            UI.Panel {
-                width = 22,
-                height = 22,
-                backgroundImage = Settings.UI.CoinImage,
-                backgroundFit = "contain",
-                flexShrink = 0,
-            },
-            label,
-        },
+        children = { icon, label },
     }
+    badge.icon_ = icon
+    return badge
+end
+
+--- 通用货币徽章胶囊（金币=暖黄渐变 / 钻石=冰蓝渐变；主界面、BP 标题栏、商店共用）
+---@param imagePath string
+---@param label table
+---@param kind string "coin"|"diamond"
+---@param props? table 覆盖尺寸
+---@return table
+local function CurrencyBadge(imagePath, label, kind, props)
+    props = props or {}
+    local from, to, rim
+    if kind == "diamond" then
+        from, to, rim = { 200, 248, 255, 255 }, { 72, 170, 255, 255 }, { 18, 86, 190, 255 }
+    else
+        from, to, rim = { 255, 244, 168, 255 }, { 255, 184, 38, 255 }, { 186, 96, 0, 255 }
+    end
+    local iconSize = props.iconSize or 22
+    local w = props.width
+    local icon = UI.Panel {
+        width = iconSize,
+        height = iconSize,
+        backgroundImage = imagePath,
+        backgroundFit = "contain",
+        flexShrink = 0,
+    }
+    local badge = UI.Panel {
+        flexDirection = "row",
+        alignItems = "center",
+        justifyContent = "flex-start",
+        gap = props.gap or 6,
+        paddingLeft = props.paddingLeft or 10,
+        paddingRight = props.paddingRight or 10,
+        width = w,
+        minWidth = w,
+        height = props.height or 40,
+        flexShrink = 0,
+        backgroundGradient = { direction = "to-bottom", from = from, to = to },
+        borderRadius = 999,
+        borderWidth = props.borderWidth or 2.5,
+        borderColor = rim,
+        boxShadow = {
+            { x = 0, y = 3, blur = 0, spread = 0, color = { 12, 40, 96, 140 } },
+            { x = 0, y = 5, blur = 10, spread = 0, color = { 4, 18, 64, 70 } },
+            { x = 0, y = 2, blur = 5, spread = 0, color = { 255, 255, 255, 170 }, inset = true },
+        },
+        children = { icon, label },
+    }
+    badge.icon_ = icon
+    return badge
+end
+
+--- 钻石徽章胶囊（主界面右上角与 BP 标题栏用）
+local function DiamondBadge(label)
+    return CurrencyBadge(Settings.UI.DiamondImage, label, "diamond", { width = 126, height = 40 })
 end
 
 --- 选角卡：上头像 + 角色名 + 定位 + 特性（选中金 / 未选蓝，点击即选择角色）
@@ -1035,7 +1234,7 @@ function Menu.Build()
     }
 
     -- 双方席位：蓝方（我方，1 号位是你）在左，红方（敌方）在右
-    bpTeamsRow_ = UI.Panel {
+    local bpTeamsRow_ = UI.Panel {
         id = "bpTeamsRow",
         flexDirection = "row",
         gap = 10,
@@ -1046,7 +1245,7 @@ function Menu.Build()
         },
     }
 
-    bpPickHeader_ = UI.Panel {
+    local bpPickHeader_ = UI.Panel {
         id = "bpPickHeader",
         flexDirection = "row",
         alignItems = "center",
@@ -1139,7 +1338,7 @@ function Menu.Build()
     if difficultyButton_ ~= nil then footerChildren[#footerChildren + 1] = difficultyButton_ end
     footerChildren[#footerChildren + 1] = modeButton_
     footerChildren[#footerChildren + 1] = confirmButton_
-    bpFooterRow_ = UI.Panel {
+    local bpFooterRow_ = UI.Panel {
         id = "bpFooter",
         flexDirection = "row",
         alignItems = "center",
@@ -1166,7 +1365,25 @@ function Menu.Build()
         fontColor = BTN_TONES.gold.text,
         textAlign = "left",
     }
-    local coinBadge = CoinBadge(coinsLabel_)
+    bpCoinBadge_ = CoinBadge(coinsLabel_)
+    bpDiamondLabel_ = UI.Label {
+        text = tostring(Profile.GetDiamonds()),
+        fontSize = 16,
+        width = 60,
+        height = 26,
+        fontWeight = "bold",
+        fontColor = { 12, 48, 120, 255 },
+        textAlign = "left",
+    }
+    bpDiamondBadge_ = DiamondBadge(bpDiamondLabel_)
+    bpCurrencyRow_ = UI.Panel {
+        id = "bpCurrencyRow",
+        flexDirection = "row",
+        alignItems = "center",
+        gap = 6,
+        flexShrink = 0,
+        children = { bpCoinBadge_, bpDiamondBadge_ },
+    }
     bpTagLabel_ = UI.Label {
         text = Text.bpTag,
         fontSize = 11,
@@ -1183,7 +1400,7 @@ function Menu.Build()
         borderWidth = 2,
         borderColor = { 200, 120, 20, 255 },
     }
-    bpHeader_ = UI.Panel {
+    local bpHeader_ = UI.Panel {
         id = "bpHeader",
         flexDirection = "row",
         alignItems = "center",
@@ -1208,7 +1425,7 @@ function Menu.Build()
                     bpTagLabel_,
                 },
             },
-            coinBadge,
+            bpCurrencyRow_,
         },
     }
     bpCard_ = UI.Panel(CardPanel {
@@ -1276,8 +1493,27 @@ function Menu.Build()
         fontColor = BTN_TONES.gold.text,
         textAlign = "left",
     }
+    homeDiamondLabel_ = UI.Label {
+        text = tostring(Profile.GetDiamonds()),
+        fontSize = 16,
+        width = 60,
+        height = 26,
+        fontWeight = "bold",
+        fontColor = { 12, 48, 120, 255 },
+        textAlign = "left",
+    }
     homeCoinBadge_ = CoinBadge(homeCoinsLabel_)
-    homeTopBar_ = UI.Panel {
+    homeDiamondBadge_ = DiamondBadge(homeDiamondLabel_)
+    homeCurrencyRow_ = UI.Panel {
+        id = "homeCurrencyRow",
+        flexDirection = "row",
+        alignItems = "center",
+        gap = 8,
+        flexShrink = 0,
+        pointerEvents = "none",
+        children = { homeCoinBadge_, homeDiamondBadge_ },
+    }
+    local homeTopBar_ = UI.Panel {
         id = "homeTopBar",
         flexDirection = "row",
         alignItems = "center",
@@ -1305,7 +1541,7 @@ function Menu.Build()
                     },
                 },
             },
-            homeCoinBadge_,
+            homeCurrencyRow_,
         },
     }
 
@@ -1349,7 +1585,7 @@ function Menu.Build()
             Menu.ClickStart()
         end,
     }))
-    homeSubtitle_ = UI.Label {
+    local homeSubtitle_ = UI.Label {
         id = "homeSubtitle",
         text = Text.subtitle,
         fontSize = 13,
@@ -1358,7 +1594,7 @@ function Menu.Build()
         textAlign = "center",
         whiteSpace = "nowrap",
     }
-    homeControls_ = UI.Label {
+    local homeControls_ = UI.Label {
         id = "homeControls",
         text = Text.controlsShort,
         fontSize = 11,
@@ -1388,7 +1624,7 @@ function Menu.Build()
         },
         children = { homeLogo_, homeModeTag_, startButton_, homeSubtitle_, homeControls_ },
     }
-    homeCenter_ = UI.Panel {
+    local homeCenter_ = UI.Panel {
         id = "homeCenter",
         flex = 1,
         width = "100%",
@@ -1789,12 +2025,18 @@ function Menu.Build()
         helpChildren[#helpChildren + 1] = lbl
     end
     helpOkButton_ = UI.Button(SmoothButton("green", {
+        id = "helpOkButton",
         text = Text.gotIt,
         variant = "primary",
         fontSize = 18,
         marginTop = 4,
         onClick = function()
+            local wasTutorial = (helpWasTutorial_ == true)
             Menu.HideHelp()
+            -- 新手首局：点「开始体验一局」直接开局（跳过 BP 选角，其余席位随机），边玩边学
+            if wasTutorial and onStart_ then
+                onStart_(selected_, true, true)
+            end
         end,
     }))
     helpChildren[#helpChildren + 1] = helpOkButton_
@@ -1943,88 +2185,65 @@ function Menu.Build()
         },
     }
 
-    -- 皮肤商店面板（每个角色一列 × 经典/皮肤两个按钮；基准尺寸 10 列，桌面宽屏由 ApplyShopDensity 整体放大并随角色数自适应列宽）
+    -- 商店面板：标题 + 金币/钻石 + 关闭；下方切换列表（皮肤商店大卡滑动列表 / 幸运转盘）
     shopCoinsLabel_ = UI.Label {
         text = string.format(Text.shopCoinsFormat, Profile.GetCoins()),
         fontSize = 16,
-        width = 160,
         height = 28,
         fontWeight = "bold",
-        fontColor = BROWN_DARK,
-        textAlign = "center",
-    }
-    shopDescLabel_ = UI.Label {
-        text = string.format(Text.shopDesc,
-            Settings.Economy.MatchBase, Settings.Economy.WinBonus,
-            Settings.Economy.PerDeposit, Settings.Economy.PerSteal,
-            Settings.Economy.PerHit),
-        fontSize = 12,
-        fontColor = BROWN_TEXT,
+        fontColor = { 104, 44, 0, 255 },
         textAlign = "left",
-        whiteSpace = "normal",
-        maxWidth = "100%",
+        whiteSpace = "nowrap",
     }
-    shopCols_ = {}
-    shopNameLabels_ = {}
-    shopItemPanels_ = {}
-    skinPortraits_ = {}
-    skinPortraitInners_ = {}
-    skinButtons_ = {}
-    local shopCols = {}
-    for _, charId in ipairs(Settings.CharacterOrder) do
-        local c = Settings.GetCharacter(charId)
-        local nameLabel = UI.Label {
-            text = c.displayName,
-            fontSize = 15,
-            fontWeight = "bold",
-            fontColor = BROWN_DARK,
-            textAlign = "center",
-        }
-        shopNameLabels_[#shopNameLabels_ + 1] = nameLabel
-        local colChildren = { nameLabel }
-        for _, skin in ipairs(Settings.SkinsFor(charId)) do
-            local box, inner = PortraitBox(Settings.SkinPortraitPath(skin.id), 44)
-            skinPortraits_[skin.id] = box
-            skinPortraitInners_[skin.id] = inner
-            local btn = UI.Button(SmoothButton("blue", {
-                text = SkinButtonText(skin),
-                variant = "secondary",
-                fontSize = 9,
-                height = 38,
-                width = 96,
-                paddingHorizontal = 1,
-                onClick = function()
-                    Menu.SkinAction(skin.id)
-                end,
-            }))
-            skinButtons_[skin.id] = btn
-            local item = UI.Panel {
-                gap = 3,
-                alignItems = "center",
-                children = { box, btn },
-            }
-            shopItemPanels_[#shopItemPanels_ + 1] = item
-            colChildren[#colChildren + 1] = item
-        end
-        local col = UI.Panel {
-            width = 100,
-            gap = 5,
-            alignItems = "stretch",
-            children = colChildren,
-        }
-        shopCols_[#shopCols_ + 1] = col
-        shopCols[#shopCols + 1] = col
-    end
-    shopColsRow_ = UI.Panel {
-        id = "shopColsRow",
-        flexDirection = "row",
-        flexWrap = "wrap",
-        gap = 4,
-        rowGap = 8,
-        alignItems = "flex-start",
-        justifyContent = "center",
-        children = shopCols,
+    shopDiamondsLabel_ = UI.Label {
+        text = string.format(Text.shopDiamondsFormat, Profile.GetDiamonds()),
+        fontSize = 16,
+        height = 28,
+        fontWeight = "bold",
+        fontColor = { 12, 48, 120, 255 },
+        textAlign = "left",
+        whiteSpace = "nowrap",
     }
+    shopCoinIcon_ = UI.Panel {
+        width = 24, height = 24,
+        backgroundImage = Settings.UI.CoinImage,
+        backgroundFit = "contain",
+        flexShrink = 0,
+    }
+    shopDiamondIcon_ = UI.Panel {
+        width = 24, height = 24,
+        backgroundImage = Settings.UI.DiamondImage,
+        backgroundFit = "contain",
+        flexShrink = 0,
+    }
+    local shopCoinPill = UI.Panel {
+        id = "shopCoinPill",
+        allowOverflow = true,
+        flexDirection = "row", alignItems = "center", gap = 6,
+        paddingHorizontal = 12, height = 40, borderRadius = 999,
+        backgroundGradient = { direction = "to-bottom", from = { 255, 244, 168, 255 }, to = { 255, 184, 38, 255 } },
+        borderWidth = 2.5, borderColor = { 186, 96, 0, 255 },
+        boxShadow = {
+            { x = 0, y = 3, blur = 0, spread = 0, color = { 12, 40, 96, 140 } },
+            { x = 0, y = 2, blur = 5, spread = 0, color = { 255, 255, 255, 170 }, inset = true },
+        },
+        children = { shopCoinIcon_, shopCoinsLabel_ },
+    }
+    local shopDiamondPill = UI.Panel {
+        id = "shopDiamondPill",
+        allowOverflow = true,
+        flexDirection = "row", alignItems = "center", gap = 6,
+        paddingHorizontal = 12, height = 40, borderRadius = 999,
+        backgroundGradient = { direction = "to-bottom", from = { 200, 248, 255, 255 }, to = { 72, 170, 255, 255 } },
+        borderWidth = 2.5, borderColor = { 18, 86, 190, 255 },
+        boxShadow = {
+            { x = 0, y = 3, blur = 0, spread = 0, color = { 12, 40, 96, 140 } },
+            { x = 0, y = 2, blur = 5, spread = 0, color = { 255, 255, 255, 170 }, inset = true },
+        },
+        children = { shopDiamondIcon_, shopDiamondsLabel_ },
+    }
+    shopCoinPill_ = shopCoinPill
+    shopDiamondPill_ = shopDiamondPill
     shopMsgLabel_ = UI.Label {
         text = "",
         fontSize = 13,
@@ -2036,19 +2255,14 @@ function Menu.Build()
     }
     shopTitleLabel_ = UI.Label {
         text = Text.shopTitle,
-        fontSize = 26,
+        fontSize = 28,
         fontWeight = "bold",
         fontColor = BROWN_DARK,
-        textAlign = "center",
-    }
-    shopCoinIcon_ = UI.Panel {
-        width = 24,
-        height = 24,
-        backgroundImage = Settings.UI.CoinImage,
-        backgroundFit = "contain",
-        flexShrink = 0,
+        textAlign = "left",
+        whiteSpace = "nowrap",
     }
     shopCloseButton_ = UI.Button(SmoothButton("blue", {
+        id = "shopCloseButton",
         text = Text.shopClose,
         variant = "primary",
         fontSize = 18,
@@ -2059,35 +2273,286 @@ function Menu.Build()
             Menu.HideShop()
         end,
     }))
-    shopCard_ = UI.Panel(CardPanel {
-        width = "96%",
-        maxWidth = 880,
-        padding = 18,
+    shopHeader_ = UI.Panel {
+        id = "shopHeader",
+        flexDirection = "row",
+        alignItems = "center",
+        justifyContent = "space-between",
         gap = 8,
-        alignItems = "stretch",
+        width = "100%",
         children = {
             shopTitleLabel_,
+            UI.Panel { flex = 1, minWidth = 0, pointerEvents = "none" },
             UI.Panel {
-                flexDirection = "row",
-                alignItems = "center",
-                justifyContent = "center",
-                gap = 5,
-                children = {
-                    shopCoinIcon_,
-                    shopCoinsLabel_,
-                },
+                flexDirection = "row", alignItems = "center", gap = 8, flexShrink = 0,
+                children = { shopCoinPill, shopDiamondPill },
             },
-            shopDescLabel_,
-            shopColsRow_,
+            shopCloseButton_,
+        },
+    }
+
+    -- 列表切换标签：皮肤商店 / 幸运转盘
+    shopTabButtons_ = {}
+    local shopTabSkins = UI.Button(SmoothButton("gold", {
+        id = "shopTabSkins",
+        text = Text.shopTabSkins,
+        variant = "secondary",
+        fontSize = 18,
+        height = 52,
+        flex = 1,
+        minWidth = 0,
+        borderWidth = 3,
+        onClick = function() Menu.SetShopTab("skins") end,
+    }))
+    local shopTabWheel = UI.Button(SmoothButton("blue", {
+        id = "shopTabWheel",
+        text = Text.shopTabWheel,
+        variant = "secondary",
+        fontSize = 18,
+        height = 52,
+        flex = 1,
+        minWidth = 0,
+        borderWidth = 3,
+        onClick = function() Menu.SetShopTab("wheel") end,
+    }))
+    shopTabButtons_.skins = shopTabSkins
+    shopTabButtons_.wheel = shopTabWheel
+    shopTabRow_ = UI.Panel {
+        id = "shopTabRow",
+        flexDirection = "row",
+        alignItems = "center",
+        gap = 10,
+        width = "100%",
+        children = { shopTabSkins, shopTabWheel },
+    }
+
+    -- 皮肤列表：可上下滑动的大卡网格（每张卡 = 大立绘 + 名字 + 大按钮）
+    shopCards_ = {}
+    skinButtons_ = {}
+    skinPortraits_ = {}
+    skinPortraitInners_ = {}
+    local cardList = {}
+    for _, charId in ipairs(Settings.CharacterOrder) do
+        local c = Settings.GetCharacter(charId)
+        for _, skin in ipairs(Settings.SkinsFor(charId)) do
+            local box, inner = PortraitBox(Settings.SkinPortraitPath(skin.id), 120)
+            skinPortraits_[skin.id] = box
+            skinPortraitInners_[skin.id] = inner
+            local nameLabel = UI.Label {
+                text = skin.name,
+                fontSize = 20,
+                fontWeight = "bold",
+                fontColor = BROWN_DARK,
+                textAlign = "center",
+                whiteSpace = "nowrap",
+            }
+            local roleLabel = UI.Label {
+                text = c.displayName .. " · " .. c.role,
+                fontSize = 12,
+                fontWeight = "bold",
+                fontColor = BROWN_SOFT,
+                textAlign = "center",
+                whiteSpace = "nowrap",
+            }
+            local btn = UI.Button(SmoothButton("blue", {
+                text = SkinButtonText(skin),
+                variant = "secondary",
+                fontSize = 16,
+                height = 54,
+                width = 190,
+                paddingHorizontal = 10,
+                borderWidth = 3,
+                onClick = function()
+                    Menu.SkinAction(skin.id)
+                end,
+            }))
+            skinButtons_[skin.id] = btn
+            local card = UI.Panel {
+                id = "shopCard_" .. skin.id,
+                width = 240,
+                padding = 12,
+                gap = 8,
+                alignItems = "center",
+                borderRadius = 24,
+                borderWidth = 3,
+                borderColor = { 120, 190, 255, 220 },
+                backgroundGradient = { direction = "to-bottom",
+                    from = { 255, 255, 255, 250 }, to = { 224, 242, 255, 250 } },
+                boxShadow = {
+                    { x = 0, y = 6, blur = 0, spread = 0, color = { 16, 62, 168, 120 } },
+                    { x = 0, y = 10, blur = 18, spread = 0, color = { 4, 16, 60, 70 } },
+                    { x = 0, y = 3, blur = 8, spread = 0, color = { 255, 255, 255, 200 }, inset = true },
+                },
+                children = { nameLabel, roleLabel, box, btn },
+            }
+            local entry = {
+                skinId = skin.id, charId = charId, skin = skin,
+                card = card, nameLabel = nameLabel, roleLabel = roleLabel,
+                box = box, inner = inner, btn = btn,
+            }
+            shopCards_[#shopCards_ + 1] = entry
+            cardList[#cardList + 1] = card
+        end
+    end
+    shopGrid_ = UI.Panel {
+        id = "shopGrid",
+        width = "100%",
+        flexDirection = "row",
+        flexWrap = "wrap",
+        allowOverflow = true,
+        justifyContent = "center",
+        alignItems = "flex-start",
+        gap = 14,
+        rowGap = 14,
+        paddingBottom = 10,
+        children = cardList,
+    }
+    shopScroll_ = UI.ScrollView {
+        id = "shopScroll",
+        width = "100%",
+        flexGrow = 1,
+        flexBasis = 0,
+        scrollY = true,
+        scrollX = false,
+        showScrollbar = true,
+        bounces = true,
+        children = { shopGrid_ },
+    }
+    shopHintLabel_ = UI.Label {
+        text = Text.shopScrollHint,
+        fontSize = 12,
+        fontWeight = "bold",
+        fontColor = BROWN_SOFT,
+        textAlign = "center",
+    }
+    shopSkinPage_ = UI.Panel {
+        id = "shopSkinPage",
+        width = "100%",
+        height = 420,
+        flexGrow = 0,
+        flexBasis = 420,
+        gap = 4,
+        alignItems = "stretch",
+        children = { shopHintLabel_, shopScroll_ },
+    }
+
+    -- 幸运转盘页：像素转盘 + 指针 + 抽奖按钮 + 结果/奖池说明
+    wheelImage_ = UI.Panel {
+        width = 240,
+        height = 240,
+        backgroundImage = Settings.UI.WheelImage,
+        backgroundFit = "contain",
+        pointerEvents = "none",
+    }
+    wheelPointer_ = UI.Panel {
+        position = "absolute",
+        width = 48,
+        height = 72,
+        left = 96,
+        top = -24,
+        backgroundImage = Settings.UI.WheelPointerImage,
+        backgroundFit = "contain",
+        pointerEvents = "none",
+    }
+    wheelStage_ = UI.Panel {
+        id = "wheelStage",
+        width = 240,
+        height = 240,
+        alignItems = "center",
+        justifyContent = "center",
+        children = { wheelImage_, wheelPointer_ },
+    }
+    local legendParts = {}
+    for _, pz in ipairs(Settings.Wheel.Prizes) do
+        legendParts[#legendParts + 1] = pz.label
+    end
+    wheelLegendLabel_ = UI.Label {
+        text = "奖池：" .. table.concat(legendParts, " · "),
+        fontSize = 13,
+        fontColor = BROWN_TEXT,
+        textAlign = "center",
+        whiteSpace = "normal",
+        maxWidth = "100%",
+    }
+    wheelResultLabel_ = UI.Label {
+        text = "",
+        fontSize = 18,
+        fontWeight = "bold",
+        fontColor = BROWN_DARK,
+        textAlign = "center",
+        whiteSpace = "normal",
+        maxWidth = "100%",
+        height = 32,
+    }
+    wheelCostLabel_ = UI.Label {
+        text = string.format(Text.shopDiamondsFormat, Profile.GetDiamonds()),
+        fontSize = 15,
+        fontWeight = "bold",
+        fontColor = { 12, 48, 120, 255 },
+        textAlign = "center",
+    }
+    wheelSpinButton_ = UI.Button(SmoothButton("gold", {
+        id = "wheelSpinBtn",
+        text = string.format(Text.shopWheelSpinFormat, Settings.Wheel.Cost),
+        variant = "secondary",
+        fontSize = 18,
+        height = 54,
+        flex = 1,
+        minWidth = 0,
+        paddingHorizontal = 8,
+        borderWidth = 3,
+        onClick = function() Menu.SpinWheel(1) end,
+    }))
+    wheelSpin10Button_ = UI.Button(SmoothButton("purple", {
+        id = "wheelSpin10Btn",
+        text = string.format(Text.shopWheelSpin10Format, Settings.Wheel.Cost10),
+        variant = "secondary",
+        fontSize = 18,
+        height = 54,
+        flex = 1,
+        minWidth = 0,
+        paddingHorizontal = 8,
+        borderWidth = 3,
+        onClick = function() Menu.SpinWheel(10) end,
+    }))
+    shopWheelPage_ = UI.Panel {
+        id = "shopWheelPage",
+        visible = false,
+        width = "100%",
+        height = 420,
+        flexGrow = 0,
+        flexBasis = 420,
+        gap = 8,
+        alignItems = "center",
+        justifyContent = "center",
+        children = {
+            wheelStage_,
+            wheelResultLabel_,
+            UI.Panel {
+                flexDirection = "row", gap = 10, width = "100%", maxWidth = 560,
+                alignItems = "center",
+                children = { wheelSpinButton_, wheelSpin10Button_ },
+            },
+            wheelCostLabel_,
+            wheelLegendLabel_,
+        },
+    }
+
+    shopCard_ = UI.Panel(CardPanel {
+        id = "shopCard",
+        width = "92%",
+        maxWidth = 1360,
+        height = "90%",
+        maxHeight = 920,
+        padding = 18,
+        gap = 10,
+        alignItems = "stretch",
+        children = {
+            shopHeader_,
+            shopTabRow_,
+            shopSkinPage_,
+            shopWheelPage_,
             shopMsgLabel_,
-            UI.Panel {
-                flexDirection = "row",
-                justifyContent = "center",
-                alignItems = "center",
-                children = {
-                    shopCloseButton_,
-                },
-            },
         },
     })
     shopPanel_ = UI.Panel {
@@ -2210,139 +2675,319 @@ local function HomeStartFontSize()
     return 30
 end
 
---- 商店布局档位：桌面宽屏放大（10 列单排经 ApplyShopDensity 收窄后仍不溢出），中等桌面略收一档，紧凑屏/窄窗沿用基准尺寸
----@param compact boolean
+--- 商店布局档位：按视口宽高与手机/电脑档位计算大卡尺寸、网格列数、立绘大小、转盘尺寸
+---@param compact boolean 矮屏（手机基准视口 / 小窗口）
+---@param isMobile boolean 手机平台
+---@param vw number
 ---@param vh number
----@param availW number
+---@param availW number 扣除安全区后的可用宽
+---@param availH number 扣除安全区后的可用高
 ---@return table
-local function ShopDensityConfig(compact, vh, availW)
-    if not compact and vh >= 760 and availW >= 1300 then
-        return { tier = "large",
-            colW = 150, colGap = 7, rowGap = 12, colInnerGap = 8, itemGap = 5,
-            portrait = 56, btnW = 148, btnH = 46, btnFont = 12, btnPadH = 3,
-            nameFont = 20, cardPad = 24, cardGap = 10, cardMaxW = 1400,
-            titleFont = 32, coinsFont = 22, coinsW = 224, coinIcon = 30,
-            descFont = 15, msgFont = 16,
-            closeFont = 22, closeH = 58, closeW = 180, closePadH = 22 }
-    end
-    if not compact and availW >= 1180 then
-        return { tier = "medium",
-            colW = 138, colGap = 5, rowGap = 10, colInnerGap = 7, itemGap = 4,
-            portrait = 50, btnW = 134, btnH = 42, btnFont = 11, btnPadH = 2,
-            nameFont = 18, cardPad = 18, cardGap = 8, cardMaxW = 1240,
-            titleFont = 28, coinsFont = 18, coinsW = 192, coinIcon = 26,
-            descFont = 14, msgFont = 15,
-            closeFont = 20, closeH = 52, closeW = 150, closePadH = 16 }
-    end
-    return { tier = "base",
-        colW = 100, colGap = 4, rowGap = 8, colInnerGap = 5, itemGap = 3,
-        portrait = 44, btnW = 96, btnH = 38, btnFont = 9, btnPadH = 1,
-        nameFont = 15, cardPad = compact and 12 or 16, cardGap = compact and 4 or 6, cardMaxW = 880,
-        titleFont = 26, coinsFont = 16, coinsW = 160, coinIcon = 24,
-        descFont = 12, msgFont = 13,
-        closeFont = 18, closeH = 48, closeW = 120, closePadH = 12 }
+local function ShopDensityConfig(compact, isMobile, vw, vh, availW, availH)
+    local pad = compact and 10 or 18
+    local gap = compact and 6 or 10
+    local headerH = compact and 42 or 52
+    local tabH = compact and 40 or 50
+    local msgH = compact and 18 or 22
+    local cardW = math.min(1360, math.floor(availW))
+    if cardW < 240 then cardW = 240 end
+    local cardH = math.min(920, math.floor(availH))
+    if cardH < 260 then cardH = 260 end
+    local innerW = cardW - pad * 2
+    local innerH = cardH - pad * 2
+    local pageH = innerH - headerH - tabH - msgH - gap * 3
+    if pageH < 120 then pageH = 120 end
+
+    -- 立绘约占屏幕高度 1/4（手机基准屏约 1/4 屏高；桌面上限 260 避免过大）
+    local portrait = math.floor(vh * 0.23 + 0.5)
+    local pMin = compact and 88 or 112
+    local pMax = compact and 140 or 260
+    if portrait < pMin then portrait = pMin elseif portrait > pMax then portrait = pMax end
+
+    local gridGap = compact and 10 or 14
+    local cardPad = compact and 8 or 12
+    local targetCard = portrait + cardPad * 2 + (compact and 34 or 72)
+    local cols = math.floor((innerW + gridGap) / (targetCard + gridGap))
+    local colMax = compact and 3 or 4
+    local colMin = 2
+    if cols < colMin then cols = colMin elseif cols > colMax then cols = colMax end
+    if innerW < 150 * 2 + gridGap then cols = 1 end
+    local itemW = math.floor((innerW - (cols - 1) * gridGap) / cols)
+    if itemW < 120 then itemW = 120 end
+    local maxPortrait = itemW - cardPad * 2 - 12
+    if portrait > maxPortrait then portrait = math.max(48, maxPortrait) end
+
+    local nameFont = compact and 15 or 20
+    local roleFont = compact and 10 or 12
+    local btnH = compact and 44 or 54
+    local btnFont = compact and 14 or 17
+    local btnW = math.max(90, itemW - cardPad * 2)
+
+    local pillH = compact and 32 or 38
+    local pillIcon = compact and 18 or 22
+    local pillFont = compact and 13 or 15
+    local pillPad = compact and 8 or 12
+    local pillGap = compact and 4 or 6
+    local titleFont = compact and 19 or 26
+    local closeH = compact and 36 or 46
+    local closeW = compact and 78 or 120
+    local closeFont = compact and 14 or 18
+    local closePad = compact and 6 or 12
+    local msgFont = compact and 12 or 14
+    local tabFont = compact and 15 or 18
+    local tabGap = compact and 8 or 10
+
+    -- 转盘页：转盘 + 结果 + 按钮 + 钻石余额 + 奖池说明，按可用高度缩放
+    local wheelResultH = compact and 24 or 32
+    local wheelBtnH = compact and 44 or 54
+    local wheelBtnFont = compact and 14 or 18
+    local wheelCostH = compact and 18 or 22
+    local wheelCostFont = compact and 13 or 15
+    local wheelLegendFont = compact and 10 or 13
+    local wheelLegendH = compact and 34 or 42
+    local wheelGap = compact and 5 or 8
+    local stageMax = compact and 300 or 360
+    local stage = pageH - (wheelResultH + wheelBtnH + wheelCostH + wheelLegendH + wheelGap * 4)
+    if stage > stageMax then stage = stageMax end
+    if stage < 120 then stage = 120 end
+    if stage > innerW - 20 then stage = math.max(80, innerW - 20) end
+    local ptrW = math.max(26, math.floor(48 * stage / 240 + 0.5))
+    local ptrH = math.max(38, math.floor(72 * stage / 240 + 0.5))
+
+    return {
+        tier = compact and "compact" or "desktop",
+        compact = compact, mobile = isMobile == true,
+        vw = vw, vh = vh,
+        pad = pad, gap = gap, headerH = headerH, tabH = tabH, tabFont = tabFont, tabGap = tabGap,
+        msgH = msgH, msgFont = msgFont,
+        cardW = cardW, cardH = cardH, pageH = pageH,
+        portrait = portrait, boxSize = portrait + 12,
+        boxRadius = math.max(10, math.floor((portrait + 12) * 0.34)),
+        innerRadius = math.max(6, math.floor(portrait * 0.26)),
+        cols = cols, gridGap = gridGap, itemW = itemW, cardPad = cardPad,
+        nameFont = nameFont, roleFont = roleFont,
+        btnW = btnW, btnH = btnH, btnFont = btnFont,
+        pillH = pillH, pillIcon = pillIcon, pillFont = pillFont, pillPad = pillPad, pillGap = pillGap,
+        titleFont = titleFont, closeH = closeH, closeW = closeW, closeFont = closeFont, closePad = closePad,
+        wheelStage = stage, wheelResultH = wheelResultH, wheelBtnH = wheelBtnH, wheelBtnFont = wheelBtnFont,
+        wheelCostH = wheelCostH, wheelCostFont = wheelCostFont,
+        wheelLegendFont = wheelLegendFont, wheelGap = wheelGap,
+        wheelPtrW = ptrW, wheelPtrH = ptrH,
+        wheelPtrLeft = math.floor((stage - ptrW) / 2),
+        wheelPtrTop = -math.floor(ptrH / 3),
+    }
 end
 
---- 按视口套用商店尺寸：卡片/头像/角色名/按钮/金币/说明/关闭按钮随档位缩放；
---- 角色数多于 8 时按卡片内宽自动收窄列宽/按钮/头像/字号，窄屏也保持全部角色单排不换行（不增加纵向高度）
+--- 按视口套用商店尺寸：卡片 / 头部货币胶囊 / 切换标签 / 网格大卡 / 立绘 / 按钮 / 转盘随档位缩放
 ---@param compact boolean
+---@param isMobile boolean
 ---@param vw number
 ---@param vh number
 ---@param availW number
-local function ApplyShopDensity(compact, vw, vh, availW)
+---@param availH number
+local function ApplyShopDensity(compact, isMobile, vw, vh, availW, availH)
     if shopCard_ == nil then return end
-    local cfg = ShopDensityConfig(compact, vh, availW)
-    local cardW
-    if compact then
-        -- 紧凑屏沿用 96% 视口宽（安全区只在纵向收紧），否则多列会被挤到换行并纵向溢出
-        cardW = math.min(cfg.cardMaxW, math.floor(vw * 0.96))
-    else
-        cardW = math.min(cfg.cardMaxW, availW)
-    end
-    if cardW < 1 then cardW = 1 end
-    local colCount = #shopCols_
-    if colCount > 8 then
-        -- 单排 n 列：按内宽均分列宽，再按列宽比例同步收缩按钮/头像/字号（保持与 8 列版相同的视觉密度）
-        local innerW = cardW - 2 * cfg.cardPad
-        local gap = cfg.tier == "base" and 3 or cfg.colGap
-        local colW = math.floor((innerW - (colCount - 1) * gap) / colCount)
-        if colW < 40 then colW = 40 end
-        local k = colW / cfg.colW
-        cfg.colGap = gap
-        cfg.colW = colW
-        cfg.btnW = math.max(40, math.min(cfg.btnW, colW - 2))
-        cfg.btnFont = math.max(7, math.floor(cfg.btnFont * k + 0.5))
-        cfg.btnPadH = 0
-        cfg.nameFont = math.max(10, math.floor(cfg.nameFont * k + 0.5))
-        cfg.portrait = math.max(24, math.floor(cfg.portrait * k))
-    end
-    shopCard_:SetProp("width", cardW)
-    shopCard_:SetProp("maxWidth", cardW)
-    shopCard_:SetProp("padding", cfg.cardPad)
-    shopCard_:SetProp("gap", cfg.cardGap)
+    local cfg = ShopDensityConfig(compact, isMobile, vw, vh, availW, availH)
+    shopLayout_ = cfg
+
+    shopCard_:SetProp("width", cfg.cardW)
+    shopCard_:SetProp("maxWidth", cfg.cardW)
+    shopCard_:SetProp("height", cfg.cardH)
+    shopCard_:SetProp("maxHeight", cfg.cardH)
+    shopCard_:SetProp("padding", cfg.pad)
+    shopCard_:SetProp("gap", cfg.gap)
+
+    if shopHeader_ then shopHeader_:SetProp("height", cfg.headerH) end
     if shopTitleLabel_ then SetLabelFont(shopTitleLabel_, cfg.titleFont) end
-    if shopCoinsLabel_ then
-        SetLabelFont(shopCoinsLabel_, cfg.coinsFont)
-        shopCoinsLabel_:SetProp("width", cfg.coinsW)
+    for _, pill in ipairs({ shopCoinPill_, shopDiamondPill_ }) do
+        if pill then
+            pill:SetProp("height", cfg.pillH)
+            pill:SetProp("paddingHorizontal", cfg.pillPad)
+            pill:SetProp("gap", cfg.pillGap)
+        end
     end
-    if shopCoinIcon_ then
-        shopCoinIcon_:SetProp("width", cfg.coinIcon)
-        shopCoinIcon_:SetProp("height", cfg.coinIcon)
+    for _, icon in ipairs({ shopCoinIcon_, shopDiamondIcon_ }) do
+        if icon then
+            icon:SetProp("width", cfg.pillIcon)
+            icon:SetProp("height", cfg.pillIcon)
+        end
     end
-    -- 说明/提示为多行自动换行，只改字号不锁定高度
-    if shopDescLabel_ then shopDescLabel_:SetProp("fontSize", cfg.descFont) end
-    if shopMsgLabel_ then shopMsgLabel_:SetProp("fontSize", cfg.msgFont) end
+    for _, lbl in ipairs({ shopCoinsLabel_, shopDiamondsLabel_ }) do
+        if lbl then
+            SetLabelFont(lbl, cfg.pillFont)
+            lbl:SetProp("flexShrink", 0)
+        end
+    end
     if shopCloseButton_ then
         shopCloseButton_:SetProp("fontSize", cfg.closeFont)
         shopCloseButton_:SetProp("height", cfg.closeH)
         shopCloseButton_:SetProp("width", cfg.closeW)
-        shopCloseButton_:SetProp("paddingHorizontal", cfg.closePadH)
+        shopCloseButton_:SetProp("paddingHorizontal", cfg.closePad)
     end
-    if shopColsRow_ then
-        shopColsRow_:SetProp("gap", cfg.colGap)
-        shopColsRow_:SetProp("rowGap", cfg.rowGap)
+
+    if shopTabRow_ then shopTabRow_:SetProp("gap", cfg.tabGap) end
+    for _, btn in pairs(shopTabButtons_) do
+        btn:SetProp("height", cfg.tabH)
+        btn:SetProp("fontSize", cfg.tabFont)
     end
-    for _, col in ipairs(shopCols_) do
-        col:SetProp("width", cfg.colW)
-        col:SetProp("gap", cfg.colInnerGap)
+
+    if shopHintLabel_ then SetLabelFont(shopHintLabel_, cfg.compact and 11 or 12) end
+    if shopSkinPage_ then
+        shopSkinPage_:SetProp("flexGrow", 0)
+        shopSkinPage_:SetProp("flexBasis", cfg.pageH)
+        shopSkinPage_:SetProp("height", cfg.pageH)
     end
-    for _, lbl in ipairs(shopNameLabels_) do
-        SetLabelFont(lbl, cfg.nameFont)
+    if shopWheelPage_ then
+        shopWheelPage_:SetProp("flexGrow", 0)
+        shopWheelPage_:SetProp("flexBasis", cfg.pageH)
+        shopWheelPage_:SetProp("height", cfg.pageH)
+        shopWheelPage_:SetProp("gap", cfg.wheelGap)
     end
-    for _, item in ipairs(shopItemPanels_) do
-        item:SetProp("gap", cfg.itemGap)
+    if shopGrid_ then
+        shopGrid_:SetProp("gap", cfg.gridGap)
+        shopGrid_:SetProp("rowGap", cfg.gridGap)
     end
-    local boxSize = cfg.portrait + 12
-    local boxRadius = math.max(10, math.floor(boxSize * 0.34))
-    local innerRadius = math.max(6, math.floor(cfg.portrait * 0.26))
-    for skinId, box in pairs(skinPortraits_) do
-        box:SetProp("width", boxSize)
-        box:SetProp("height", boxSize)
-        box:SetProp("borderRadius", boxRadius)
-        local inner = skinPortraitInners_[skinId]
-        if inner then
-            inner:SetProp("width", cfg.portrait)
-            inner:SetProp("height", cfg.portrait)
-            inner:SetProp("borderRadius", innerRadius)
-        end
-        local btn = skinButtons_[skinId]
+    for _, entry in ipairs(shopCards_ or {}) do
+        entry.card:SetProp("width", cfg.itemW)
+        entry.card:SetProp("padding", cfg.cardPad)
+        entry.card:SetProp("gap", cfg.compact and 4 or 6)
+        entry.card:SetProp("borderRadius", cfg.compact and 18 or 24)
+        SetLabelFont(entry.nameLabel, cfg.nameFont)
+        SetLabelFont(entry.roleLabel, cfg.roleFont)
+        entry.box:SetProp("width", cfg.boxSize)
+        entry.box:SetProp("height", cfg.boxSize)
+        entry.box:SetProp("borderRadius", cfg.boxRadius)
+        entry.inner:SetProp("width", cfg.portrait)
+        entry.inner:SetProp("height", cfg.portrait)
+        entry.inner:SetProp("borderRadius", cfg.innerRadius)
+        entry.btn:SetProp("width", cfg.btnW)
+        entry.btn:SetProp("height", cfg.btnH)
+        entry.btn:SetProp("fontSize", cfg.btnFont)
+        entry.btn:SetProp("paddingHorizontal", cfg.compact and 4 or 8)
+        entry.btn:SetProp("borderRadius", cfg.compact and 16 or 20)
+    end
+
+    if wheelStage_ then
+        wheelStage_:SetProp("width", cfg.wheelStage)
+        wheelStage_:SetProp("height", cfg.wheelStage)
+    end
+    if wheelImage_ then
+        wheelImage_:SetProp("width", cfg.wheelStage)
+        wheelImage_:SetProp("height", cfg.wheelStage)
+    end
+    if wheelPointer_ then
+        wheelPointer_:SetProp("width", cfg.wheelPtrW)
+        wheelPointer_:SetProp("height", cfg.wheelPtrH)
+        wheelPointer_:SetProp("left", cfg.wheelPtrLeft)
+        wheelPointer_:SetProp("top", cfg.wheelPtrTop)
+    end
+    for _, btn in ipairs({ wheelSpinButton_, wheelSpin10Button_ }) do
         if btn then
-            btn:SetProp("width", cfg.btnW)
-            btn:SetProp("height", cfg.btnH)
-            btn:SetProp("fontSize", cfg.btnFont)
-            btn:SetProp("paddingHorizontal", cfg.btnPadH)
+            btn:SetProp("height", cfg.wheelBtnH)
+            btn:SetProp("fontSize", cfg.wheelBtnFont)
+            btn:SetProp("paddingHorizontal", cfg.compact and 4 or 8)
         end
     end
+    if wheelResultLabel_ then
+        SetLabelFont(wheelResultLabel_, cfg.compact and 14 or 18)
+        wheelResultLabel_:SetProp("height", cfg.wheelResultH)
+    end
+    if wheelCostLabel_ then
+        SetLabelFont(wheelCostLabel_, cfg.wheelCostFont)
+        wheelCostLabel_:SetProp("height", cfg.wheelCostH)
+    end
+    if wheelLegendLabel_ then SetLabelFont(wheelLegendLabel_, cfg.wheelLegendFont) end
+    if shopMsgLabel_ then
+        SetLabelFont(shopMsgLabel_, cfg.msgFont)
+        shopMsgLabel_:SetProp("height", cfg.msgH)
+    end
+end
+
+--- 手机/电脑顶部信息区（左上玩家信息 + 右上金币/钻石徽章）尺寸区分
+---@param compact boolean
+---@param isMobile boolean
+local function ApplyTopBars(compact, isMobile)
+    local avatar, portrait, avatarR, portraitR, nameFont, charFont
+    local bw, bh, bi, bg, bp, bfont, lw, lh, rowGap
+    if isMobile then
+        avatar, portrait, avatarR, portraitR = 40, 27, 12, 8
+        nameFont, charFont = 15, 9
+        bw, bh, bi, bg, bp, bfont, lw, lh, rowGap = 102, 34, 18, 4, 7, 14, 48, 22, 5
+    elseif compact then
+        avatar, portrait, avatarR, portraitR = 44, 31, 14, 9
+        nameFont, charFont = 17, 10
+        bw, bh, bi, bg, bp, bfont, lw, lh, rowGap = 114, 36, 20, 5, 9, 15, 54, 24, 6
+    else
+        avatar, portrait, avatarR, portraitR = 52, 38, 18, 12
+        nameFont, charFont = 20, 12
+        bw, bh, bi, bg, bp, bfont, lw, lh, rowGap = 126, 40, 22, 6, 10, 16, 60, 26, 8
+    end
+
+    if homeAvatarBox_ then
+        homeAvatarBox_:SetProp("width", avatar)
+        homeAvatarBox_:SetProp("height", avatar)
+        homeAvatarBox_:SetProp("borderRadius", avatarR)
+    end
+    if homePortrait_ then
+        homePortrait_:SetProp("width", portrait)
+        homePortrait_:SetProp("height", portrait)
+        homePortrait_:SetProp("borderRadius", portraitR)
+    end
+    if homeNameLabel_ then SetLabelFont(homeNameLabel_, nameFont) end
+    if homeCharLabel_ then SetLabelFont(homeCharLabel_, charFont) end
+    if homeCurrencyRow_ then homeCurrencyRow_:SetProp("gap", rowGap) end
+    if bpCurrencyRow_ then bpCurrencyRow_:SetProp("gap", rowGap) end
+
+    local function styleBadge(badge, icon, label)
+        if badge then
+            badge:SetProp("width", bw)
+            badge:SetProp("minWidth", bw)
+            badge:SetProp("height", bh)
+            badge:SetProp("gap", bg)
+            badge:SetProp("paddingLeft", bp)
+            badge:SetProp("paddingRight", bp)
+        end
+        if icon then
+            icon:SetProp("width", bi)
+            icon:SetProp("height", bi)
+        end
+        if label then
+            SetLabelFont(label, bfont)
+            label:SetProp("width", lw)
+            label:SetProp("height", lh)
+        end
+    end
+    styleBadge(homeCoinBadge_, homeCoinBadge_ and homeCoinBadge_.icon_, homeCoinsLabel_)
+    styleBadge(homeDiamondBadge_, homeDiamondBadge_ and homeDiamondBadge_.icon_, homeDiamondLabel_)
+    styleBadge(bpCoinBadge_, bpCoinBadge_ and bpCoinBadge_.icon_, coinsLabel_)
+    styleBadge(bpDiamondBadge_, bpDiamondBadge_ and bpDiamondBadge_.icon_, bpDiamondLabel_)
 end
 
 --- 矮屏（高 DPR 手机基准视口高约 480–530）收紧主界面 / BP 选角 / 说明面板的间距与内边距，
 --- 避免面板纵向溢出；BP 席位与选角卡同步收紧尺寸以保证一屏可见。
+local function DetectMobilePlatform()
+    if GetPlatform == nil then return false end
+    local ok, p = pcall(GetPlatform)
+    if not ok then return false end
+    return p == "Android" or p == "iOS" or p == "HarmonyOS"
+end
+
 ApplyDensity = function()
     if homeCard_ == nil or bpCard_ == nil then return end
     local vw, vh = Viewport.Refresh()
     local compact = vh < 640
+    if mobileOverride_ ~= nil then
+        IsNativeMobile_ = mobileOverride_ == true
+    else
+        IsNativeMobile_ = DetectMobilePlatform()
+    end
+    local isMobile = IsNativeMobile_ == true
     local ins = SafeArea.UIInsets()
-    local availW = vw - (ins.left or 0) - (ins.right or 0) - 24
+    local insL, insR = ins.left or 0, ins.right or 0
+    local insT, insB = ins.top or 0, ins.bottom or 0
+    local availW = vw - insL - insR - 24
+    local availH = vh - math.max(insT, insB) * 2 - 16
+    lastDensity_ = { compact = compact, mobile = isMobile, vw = vw, vh = vh }
     if homeCard_.SetProp then
         homeCard_:SetProp("maxWidth", math.min(440, math.max(300, availW)))
     end
@@ -2351,13 +2996,14 @@ ApplyDensity = function()
     end
     -- 主界面顶部玩家栏 / 底部快捷坞让进刘海与手势条安全区
     if homePanel_ ~= nil and homePanel_.SetProp then
-        homePanel_:SetProp("paddingTop", 12 + (ins.top or 0))
-        homePanel_:SetProp("paddingBottom", 14 + (ins.bottom or 0))
-        homePanel_:SetProp("paddingLeft", 16 + (ins.left or 0))
-        homePanel_:SetProp("paddingRight", 16 + (ins.right or 0))
+        homePanel_:SetProp("paddingTop", 12 + insT)
+        homePanel_:SetProp("paddingBottom", 14 + insB)
+        homePanel_:SetProp("paddingLeft", 16 + insL)
+        homePanel_:SetProp("paddingRight", 16 + insR)
     end
-    -- 商店尺寸随视口宽高独立计算（compact 未变时也要随宽度档位重算）
-    ApplyShopDensity(compact, vw, vh, availW)
+    -- 顶部信息区（手机/电脑按钮大小不同）与商店尺寸随视口独立计算（compact 未变时也要随宽度重算）
+    ApplyTopBars(compact, isMobile)
+    ApplyShopDensity(compact, isMobile, vw, vh, availW, availH)
     if compactApplied_ == compact then return end
     compactApplied_ = compact
 
@@ -2374,18 +3020,6 @@ ApplyDensity = function()
         startButton_:SetProp("height", compact and 50 or 72)
         startButton_:SetProp("fontSize", HomeStartFontSize())
     end
-    if homeAvatarBox_ then
-        homeAvatarBox_:SetProp("width", compact and 42 or 52)
-        homeAvatarBox_:SetProp("height", compact and 42 or 52)
-        homeAvatarBox_:SetProp("borderRadius", compact and 14 or 18)
-    end
-    if homePortrait_ then
-        homePortrait_:SetProp("width", compact and 30 or 38)
-        homePortrait_:SetProp("height", compact and 30 or 38)
-        homePortrait_:SetProp("borderRadius", compact and 9 or 12)
-    end
-    if homeNameLabel_ then SetLabelFont(homeNameLabel_, compact and 16 or 20) end
-    if homeCharLabel_ then SetLabelFont(homeCharLabel_, compact and 10 or 12) end
     if actionRow_ then
         actionRow_:SetProp("padding", compact and 5 or 7)
         actionRow_:SetProp("gap", compact and 5 or 8)
@@ -2871,9 +3505,11 @@ end
 
 function Menu.ShowShop()
     shopVisible_ = true
-    shopMsg_ = ""
-    shopLastResult_ = ""
-    if shopMsgLabel_ then shopMsgLabel_:SetText("") end
+    wheelMsg_ = ""
+    wheelLastResult_ = nil
+    if wheelResultLabel_ then wheelResultLabel_:SetText("") end
+    Menu.SetShopTab("skins")
+    if shopScroll_ and shopScroll_.ScrollToTop then shopScroll_:ScrollToTop() end
     Menu.RefreshCoins()
     if shopPanel_ then shopPanel_:SetVisible(true) end
 end
@@ -2926,12 +3562,135 @@ function Menu.GetShopState()
             equipped = Profile.GetEquippedSkinId(s.charId) == s.id,
         }
     end
+    local scrollY, contentH, viewH, canScroll = 0, 0, 0, false
+    if shopScroll_ then
+        if shopScroll_.GetScroll then
+            local _, sy = shopScroll_:GetScroll()
+            scrollY = sy or 0
+        end
+        if shopScroll_.GetContentSize then
+            local _, ch = shopScroll_:GetContentSize()
+            contentH = ch or 0
+        end
+        if shopScroll_.GetLayout then
+            local l = shopScroll_:GetLayout()
+            viewH = (l and l.h) or 0
+        end
+        canScroll = contentH > viewH + 1
+    end
+    local layout = shopLayout_
     return {
         visible = shopVisible_,
         coins = Profile.GetCoins(),
+        diamonds = Profile.GetDiamonds(),
         message = shopMsg_ or "",
         lastResult = shopLastResult_ or "",
+        tab = shopTab_,
         skins = skins,
+        scrollY = scrollY,
+        contentHeight = contentH,
+        viewHeight = viewH,
+        canScroll = canScroll,
+        cardCount = #(shopCards_ or {}),
+        mobile = IsNativeMobile_ == true,
+        compact = lastDensity_ ~= nil and lastDensity_.compact == true,
+        columns = layout and layout.cols or 0,
+        itemWidth = layout and layout.itemW or 0,
+        portrait = layout and layout.portrait or 0,
+        cardWidth = layout and layout.cardW or 0,
+        cardHeight = layout and layout.cardH or 0,
+        buttonHeight = layout and layout.btnH or 0,
+        titleFont = layout and layout.titleFont or 0,
+        wheelStage = layout and layout.wheelStage or 0,
+    }
+end
+
+---@return string
+function Menu.GetShopTab()
+    return shopTab_
+end
+
+---@return table
+function Menu.GetWheelState()
+    local recs = Profile.Records()
+    local prizes = {}
+    for i, p in ipairs(Settings.Wheel.Prizes) do
+        prizes[i] = { id = p.id, kind = p.kind, amount = p.amount, weight = p.weight, label = p.label }
+    end
+    local last = nil
+    if wheelLastResult_ ~= nil then
+        local results = {}
+        for i, r in ipairs(wheelLastResult_.results or {}) do
+            results[i] = {
+                index = r.index, segment = r.segment, prizeId = r.prizeId, kind = r.kind,
+                label = r.label, amount = r.amount, angle = r.angle,
+                skinId = r.skinId, skinName = r.skinName, charId = r.charId,
+                coins = r.coins, diamonds = r.diamonds, duplicate = r.duplicate,
+            }
+        end
+        last = {
+            count = wheelLastResult_.count, cost = wheelLastResult_.cost,
+            prize = results[#results], results = results,
+            coinsWon = wheelLastResult_.coinsWon, diamondsWon = wheelLastResult_.diamondsWon,
+        }
+    end
+    return {
+        visible = shopVisible_ and shopTab_ == "wheel",
+        tab = shopTab_,
+        cost = Settings.Wheel.Cost,
+        cost10 = Settings.Wheel.Cost10,
+        diamondBalance = Profile.GetDiamonds(),
+        coinBalance = Profile.GetCoins(),
+        spins = recs.wheelSpins or 0,
+        rotation = wheelRot_,
+        message = wheelMsg_ or "",
+        lastResult = last,
+        prizes = prizes,
+        stageSize = shopLayout_ and shopLayout_.wheelStage or 0,
+    }
+end
+
+--- 测试钩子：强制顶部信息区按手机/电脑档位布局（nil 恢复自动检测）
+---@param v boolean|nil
+function Menu.SetMobileOverride(v)
+    mobileOverride_ = v
+    ApplyDensity()
+end
+
+---@return boolean
+function Menu.IsMobileLayout()
+    return IsNativeMobile_ == true
+end
+
+--- 顶部信息区当前尺寸（供自动化验证手机/电脑差异）
+---@return table
+function Menu.GetTopBarState()
+    local function prop(w, k)
+        if w == nil or w.props == nil then return nil end
+        return w.props[k]
+    end
+    local layout = shopLayout_
+    return {
+        mobile = IsNativeMobile_ == true,
+        compact = lastDensity_ ~= nil and lastDensity_.compact == true,
+        avatar = prop(homeAvatarBox_, "width"),
+        portrait = prop(homePortrait_, "width"),
+        nameFont = prop(homeNameLabel_, "fontSize"),
+        badgeWidth = prop(homeCoinBadge_, "width"),
+        badgeHeight = prop(homeCoinBadge_, "height"),
+        badgeIcon = homeCoinBadge_ and prop(homeCoinBadge_.icon_, "width") or nil,
+        badgeFont = prop(homeCoinsLabel_, "fontSize"),
+        badgeLabelWidth = prop(homeCoinsLabel_, "width"),
+        diamondBadgeWidth = prop(homeDiamondBadge_, "width"),
+        bpBadgeWidth = prop(bpCoinBadge_, "width"),
+        bpBadgeHeight = prop(bpCoinBadge_, "height"),
+        bpBadgeIcon = bpCoinBadge_ and prop(bpCoinBadge_.icon_, "width") or nil,
+        bpBadgeFont = prop(coinsLabel_, "fontSize"),
+        shopButtonHeight = layout and layout.btnH or nil,
+        shopBtnWidth = layout and layout.btnW or nil,
+        shopCloseWidth = prop(shopCloseButton_, "width"),
+        shopCloseHeight = prop(shopCloseButton_, "height"),
+        shopTabHeight = prop(shopTabButtons_.skins, "height"),
     }
 end
 
@@ -2946,6 +3705,9 @@ end
 
 function Menu.ShowHelp()
     helpVisible_ = true
+    if helpOkButton_ then
+        helpOkButton_:SetText(helpWasTutorial_ and Text.tutorialStart or Text.gotIt)
+    end
     if helpPanel_ then helpPanel_:SetVisible(true) end
 end
 

@@ -1,5 +1,34 @@
 # 变更记录（CHANGELOG）
 
+## 2026-12-18 续 11（商店滚动大卡 + 幸运转盘 + 钻石 + 新手体验局 + 入场演出 + 像素世界 + 去跳板）
+
+### 新功能
+- **商店滚动大卡 + 页签切换**（`scripts/ui/Menu.lua`）：商店重做为可上下滑动的滚动列表 + 「角色皮肤 / 幸运转盘」双页签（`shopTab_`）。桌面 1920x1080：卡片 1360x920、3 列大卡（每卡 item 432 / 立绘 228 / 按钮高 54），19 张大卡内容高 2873、视口 703 可滚动（`SetScrollDirect`/`ScrollToTop`/`ScrollToBottom` 实测）；手机 DPR=3（基准 905x509）：卡片 767x455、3 列（item 242 / 立绘 117 / 按钮高 44）、内容 1806、视口 292。网格 `allowOverflow=true` 消除 flexWrap 下 lib `CheckOverflow` 的误报；金币/钻石胶囊 `whiteSpace="nowrap"` + `flexShrink=0`；去掉商店「完成对局获得金币…」文案；`ShopDensityConfig`/`ApplyShopDensity` 定宽定量高 2~4 列。
+- **左上/右上信息区分手机与电脑**：`Menu.ApplyTopBars` + `DetectMobilePlatform()`（`GetPlatform()` 判 Android/iOS/HarmonyOS）；桌面档 avatar 52 / 徽章 126x40 / 图标 22 / 字号 16，手机档 avatar 40 / 徽章 102x34 / 图标 18 / 字号 14（`SetMobileOverride(true/false/nil)` 供测试注入）。
+- **幸运转盘**（`Settings.Wheel` + `Profile.SpinWheel` + `Menu` 转盘页）：单抽 2 钻、十连 18 钻（9 折）；8 扇区（扇区 0 正上方顺时针）：30 金币 w24 / 1 钻石 w16 / 60 金币 w14 / 角色皮肤 w6 / 20 金币 w26 / 3 钻石 w5 / 80 金币 w9 / 5 钻石 w3（权重和 103）。抽到皮肤优先给未拥有付费皮肤，集齐折算 120 金币。旋转角度换算 `base=-targetAngle; m=floor((wheelRot_-720-base)/360); wheelRot_=base+360*m`（每次多转 ≥2 圈且 `(angle+rot)%360==0` 落点准确）；指针去掉 boxShadow。纯本地 `Profile`，不走网络、不改角色数值。
+- **钻石**（`Settings.Economy` + `Profile`）：`DiamondBase=1`、`DiamondWinBonus=1`、`MaxDiamondReward=4`（每局必得、较稀缺）；`Profile` 新增 `diamonds/totalDiamonds/wheelSpins`、`CalcDiamondReward`/`SpinWheel`/`SetWheelRandom`/`AddDiamonds`/`GetDiamonds`；结算 HUD 与 `Hud.SetRecord` 显示钻石。
+- **新手教程缩短 + 体验局**：`Menu.ShowHelp` 按 `helpWasTutorial_` 把按钮文案设为 `Text.tutorialStart`（开始体验一局），点击直接开局（`onStart_(selected_, true, true)`）；`Hud.OnMatchStart(tutorial)` + `TutorialStepText` 按进度给 4 步局内提示（`Text.tutSteal/tutCarry/tutThrow/tutDefend`，最长 26 秒或对局结束），`Hud.DrawTutorialHint` 绘制。
+- **开局 1..6 号依次入场**（`View.StartIntro/StopIntro/IsIntroActive/GetIntroState/GetIntroFocusX/DrawIntroTags/DrawIntroParticles`）：顺序蓝 1/2/3 → 红 1/2/3，`duration=max(2.6, CountdownTime)=3.0`、`enterDur=0.44`、`stepTime=min(0.42,(dur-0.75)/(n-1))`；入场滑入 + 抛物线 + 像素序号徽章（`PIXEL_DIGITS`）+ 像素星光/拖尾/落地尘（`Settings.IntroFx`，白色灰阶染色）；镜头 `FollowCamera(targetX, dt, speed?)` 入场期 `followSpeed=140` 紧跟随当前入场角色；`Standalone.StartMatch(charId, picks, tutorial)` 对 entries 排序并设 `cameraX`。
+- **像素风世界**：`View` 新增像素背景（`BackdropPixel.png` 480x270，夜空/像素月亮/云山/雪松/雪屋/雪坡）、像素雪地（`GroundPixel.png` 96x30 横向无缝平铺）、像素雪台（`PlatformPixel.png` 112x30 贴平台顶面），最近邻放大；未就绪时回退旧背景。
+- **去掉中间跳板**：`Settings.lua` 删 `JumpPad/JumpPadSyncInterval`；`World.lua`/`Sim.lua`/`Entities.lua` 删跳板与 `Boing/Launch`；`View.lua` 删 `DrawJumpPads`。
+
+### 新素材（`assets/generators/`，均自动写 `.meta`）
+- `gen_pixel_world.py` → `assets/image/game/BackdropPixel.png`(480x270)/`GroundPixel.png`(96x30)/`PlatformPixel.png`(112x30)。
+- `gen_shop_assets.py` → `assets/image/ui/diamond.png`(64x64)/`wheel.png`(512x512，8 扇区颜色与 `Settings.Wheel.Prizes` 对应，扇区 0 正上方顺时针)/`wheel_pointer.png`(64x96，RGBA 硬边无半透明)。
+- `gen_intro_fx.py` → `assets/image/fx/IntroFx.png`(64x32，twinkle/spark8/glint/streak/dust/bit)。
+
+### 关键文件改动
+- `scripts/ui/Menu.lua`：顶层 local 202→192（避开 Lua 200 上限：`homeSubtitle_/homeTopBar_/homeCenter_/homeControls_/bpHeader_/bpTeamsRow_/bpPickHeader_/bpFooterRow_` 改为 `Menu.Build` 内局部；删未用的 `bpCoinIcon_/bpDiamondIcon_`）；新增 `shopCoinPill_/shopDiamondPill_`、`shopLayout_`、`lastDensity_`、`mobileOverride_`；`ShopDensityConfig`/`ApplyShopDensity`/`ApplyTopBars`/`DetectMobilePlatform`/`ApplyDensity` 重算 `availH`；`Menu.SpinWheel`/`ShowShop`/`Init`/`Shutdown` 状态管理；新增 `GetShopState/GetShopTab/GetWheelState/SetMobileOverride/IsMobileLayout/GetTopBarState`。
+- `scripts/core/SpriteCache.lua`：`Prewarm()` 加载 `Settings.IntroFx.path`（否则 `IntroFx` 永不就绪）。
+- `scripts/game/View.lua`：`IntroOffsetFor` 前向声明 `local IntroOffsetFor` 修复在 `View.Update` 中调用到全局 nil（`attempt to call a nil value (global 'IntroOffsetFor')`）。
+- `scripts/config/Settings.lua`、`scripts/config/Text.lua`、`scripts/core/Profile.lua`、`scripts/core/World.lua`、`scripts/game/Sim.lua`、`scripts/game/Entities.lua`、`scripts/network/Standalone.lua`、`scripts/ui/Hud.lua`：见上。
+
+### 验证（均 `COMPLETED`/`report PASS`、0 Layout Warning、0 lua/resource/engine error）
+- 新增/改写脚本：`validate_intro.lua` 13/13（`pixel_assets_ready` backdrop/ground/platform/fx=true、`intro_order_1to6` 蓝1/2/3→红1/2/3、`intro_sequential_mid` t=0.50 时 5/6 号 hidden、`intro_camera_follow` cam=-14.330=focus、`intro_freeze_states` t=1.02 3 号 k=0.41、`tutorial_hint_active` 文案①、`jump_pad_removed`、`platforms_kept=2`）；`validate_shop_wheel.lua` 17/17（`topbar_desktop_sizes` 52/126x40/22/16 vs `topbar_mobile_sizes` 40/102x34/18/14、`shop_scrollable` content=2873 view=703、`scroll_moved` 220 → `scroll_to_bottom` 2170、`wheel_spin1_ok` rot=-742.5 中 30 金币、`wheel_spin10_skins` rot=-1597.5 得 9 皮肤+120 金币、`wheel_insufficient_ui` 差 8、`wheel_spin1_diamond` 1 钻余额 9、`tab_back_skins`）；`validate_shop_mobile.lua` 10/10（基准 905.1x509.1、卡片 767x455、3 列 item 242/portrait 117/btnH 44、content 1806/view 292、转盘 stage 177、抽奖后钻石 6/金币 210）；`validate_economy.lua` 39/39（新增钻石与转盘断言，权重和 103）；`validate_movement.lua` 7 checks 0 fails（去掉跳板阶段：`no_jump_pad PASS boing=0 grounded=true dy=0.00`；新路线平台右侧起跳 + 二段跳左移落台 `platform_land PASS x=-4.64 y=1.12 rise=5.77`）。
+- 回归：`validate_ui_modes` 32/32、`validate_help` 3/3、`validate_dpr_menu` 6/6、`validate_bp` 29/29、`validate_solo` PASS、`validate_pause` 25/25、`validate_skills` 35/35、`validate_hat_skins` 15/15、`validate_team_outline` 10/10、`validate_attract` 38/38、`validate_resilience` 12/12、`validate_skin_shot` PASS、`validate_menu` PASS、`validate_settings` 11/11、`validate_result` 6/6、`validate_touch` 34/34、`validate_input` 15/15、`validate_balance` PASS。
+- 截图（`My project (2)/.tmp_view/`）：`shot_intro.png`（入场 1/2/3 号徽章与星光、像素背景/月亮/雪地/雪台、教程提示①）、`shot_shopwheel.png`、`wheel_zoom.png`（指针火焰叠在转盘顶部蓝色扇区）、`shot_shopmobile.png`（手机档 3 列大卡与紧凑顶栏）。
+- 文档：新增 `TEAM_GUIDE.md`（CLI 连接、下载清单、美术规范与画法、各职能分工与玩法优化方向）；补齐 `validate_intro/validate_shop_wheel/validate_shop_mobile.lua.meta` 与 3 个新生成器的 `.meta`。
+
 ## 2026-12-18 续 10（移除碧玉灯笼皮肤，10 角色 19 款皮肤）
 
 ### 改动

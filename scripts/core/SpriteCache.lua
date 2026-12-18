@@ -33,6 +33,9 @@ SpriteCache.WorldSize = {
     ["image/game/Background.png"]    = { 192 / 10, 108 / 10 },
     ["image/game/BackGroundBack.png"] = { 1024 / 12, 228 / 12 },
     ["image/game/BackdropWinter.png"] = { 16.4, 9.225 },
+    ["image/game/BackdropPixel.png"] = { 16.4, 9.225 },
+    ["image/game/GroundPixel.png"]   = { 96 / Settings.BasePpu, 30 / Settings.BasePpu },
+    ["image/game/PlatformPixel.png"] = { 112 / Settings.BasePpu, 30 / Settings.BasePpu },
     ["image/game/Left.png"]          = { 42 / 12, 22 / 12 },
     ["image/game/Down.png"]          = { 514 / 12, 8 / 12 },
 }
@@ -64,6 +67,10 @@ SpriteCache.PixelSize = {
     ["image/character/Taozi_Mint.png"]    = { 1472, 32 },
     ["image/game/SnowBall.png"]   = { 192, 64 },
     ["image/game/BackdropWinter.png"] = { 1920, 1080 },
+    ["image/game/BackdropPixel.png"]  = { 480, 270 },
+    ["image/game/GroundPixel.png"]    = { 96, 30 },
+    ["image/game/PlatformPixel.png"]  = { 112, 30 },
+    ["image/fx/IntroFx.png"]          = { 64, 32 },
 }
 
 ---@param context NVGContextWrapper
@@ -155,6 +162,10 @@ end
 function SpriteCache.Prewarm()
     for _, p in pairs(Settings.Textures) do
         SpriteCache.Load(p)
+    end
+    -- 入场演出像素特效图集（Settings.IntroFx 与 PixelFx 独立表）
+    if Settings.IntroFx ~= nil and Settings.IntroFx.path ~= nil then
+        SpriteCache.Load(Settings.IntroFx.path)
     end
     local function loadTeam(path)
         if not path:find("%.png$") then return end
@@ -313,6 +324,22 @@ function SpriteCache.DrawRect(path, rect, sx, sy, worldW, worldH, ppu, opts)
     nvgRestore(ctx_)
 end
 
+--- 画任意像素图集（sheet = { path, sheetH, frames = { name -> {x,y,w,h} } }，y 自顶向下）里的一帧
+---@param sheet table
+---@param name string
+---@param sx number
+---@param sy number
+---@param pxWorld number 单个精灵像素对应的世界尺寸
+---@param ppu number
+---@param opts? table
+function SpriteCache.DrawSheetFx(sheet, name, sx, sy, pxWorld, ppu, opts)
+    if sheet == nil then return end
+    local fr = sheet.frames[name]
+    if fr == nil then return end
+    local rect = { x = fr.x, y = sheet.sheetH - fr.y - fr.h, w = fr.w, h = fr.h }
+    SpriteCache.DrawRect(sheet.path, rect, sx, sy, fr.w * pxWorld, fr.h * pxWorld, ppu, opts)
+end
+
 --- 画像素特效图集（Settings.PixelFx）里的一帧
 ---@param name string 帧名（Settings.PixelFx.frames 的键）
 ---@param sx number 屏幕中心 x
@@ -321,13 +348,18 @@ end
 ---@param ppu number 每世界单位的屏幕像素
 ---@param opts? table { alpha, flipX, rot, tint = {r,g,b,a} }
 function SpriteCache.DrawFx(name, sx, sy, pxWorld, ppu, opts)
-    local fx = Settings.PixelFx
-    if fx == nil then return end
-    local fr = fx.frames[name]
-    if fr == nil then return end
-    -- Settings.PixelFx 帧坐标 y 自顶向下；DrawRect 源矩形 y 自底向上（Unity meta 约定），这里换算
-    local rect = { x = fr.x, y = fx.sheetH - fr.y - fr.h, w = fr.w, h = fr.h }
-    SpriteCache.DrawRect(fx.path, rect, sx, sy, fr.w * pxWorld, fr.h * pxWorld, ppu, opts)
+    SpriteCache.DrawSheetFx(Settings.PixelFx, name, sx, sy, pxWorld, ppu, opts)
+end
+
+--- 画开局入场演出像素特效（Settings.IntroFx）里的一帧
+---@param name string
+---@param sx number
+---@param sy number
+---@param pxWorld number
+---@param ppu number
+---@param opts? table { alpha, flipX, rot, tint = {r,g,b,a} }
+function SpriteCache.DrawIntroFx(name, sx, sy, pxWorld, ppu, opts)
+    SpriteCache.DrawSheetFx(Settings.IntroFx, name, sx, sy, pxWorld, ppu, opts)
 end
 
 --- 画角色图集的一帧

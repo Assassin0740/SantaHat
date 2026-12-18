@@ -81,13 +81,13 @@ function Standalone.Start()
     end)
     Hud.SetDifficulty(difficulty_)
     mode_ = "solo"
-    Menu.Init(function(charId)
+    Menu.Init(function(charId, immediate, tutorial)
         -- 单机入口选“联机匹配”时不能真的联网：弹出模式说明，告知从平台联机入口进入
         if mode_ == "online" then
             Menu.ShowModeHelp()
             return
         end
-        Standalone.StartMatch(charId, Menu.GetBPPicks())
+        Standalone.StartMatch(charId, Menu.GetBPPicks(), tutorial == true)
     end, function()
         Standalone.Restart()
     end, function(level)
@@ -177,6 +177,7 @@ end
 local function EndAttractIfAny()
     attractPending_ = false
     attractDelay_ = 0
+    View.StopIntro()
     if sim_ ~= nil and sim_.attract then
         sim_:StopAttract()
     end
@@ -219,7 +220,8 @@ end
 
 ---@param charId string
 ---@param picks? table BP 选角结果 [1..6]（蓝 1-3 / 红 4-6，1 号位是你）；nil 时其余席位随机
-function Standalone.StartMatch(charId, picks)
+---@param tutorial? boolean 首次新手体验局（HUD 显示分步实战提示）
+function Standalone.StartMatch(charId, picks, tutorial)
     if sim_.state ~= Sim.STATE.Selecting then return end
 
     -- 结束选角页背景演示并恢复本地席位，随后进入正式对局
@@ -241,8 +243,29 @@ function Standalone.StartMatch(charId, picks)
         end
     end
     sim_:StartMatch(assignments)
+
+    -- 开局入场演出：按「蓝 1/2/3 → 红 1/2/3」排序（1..6 号），镜头依次紧跟入场角色
+    local entries = {}
+    for _, p in pairs(Entities.Players) do
+        if p.node ~= nil then
+            local pos = p.node.position2D
+            entries[#entries + 1] = {
+                playerId = p.id, camp = p.camp, slot = p.slot or 1,
+                x = pos.x, y = pos.y,
+            }
+        end
+    end
+    table.sort(entries, function(a, b)
+        if a.camp ~= b.camp then return a.camp < b.camp end
+        if a.slot ~= b.slot then return a.slot < b.slot end
+        return a.playerId < b.playerId
+    end)
+    View.StartIntro(entries)
+    local introFocus = View.GetIntroFocusX()
+    if introFocus ~= nil then View.cameraX = introFocus end
+
     Telemetry.Log("match_start", { mode = "solo", char = charId, difficulty = difficulty_ })
-    Hud.OnMatchStart()
+    Hud.OnMatchStart(tutorial == true)
     Hud.SetRecord(nil)
     Menu.SetState(sim_.state)
     Sfx.OnState(sim_.state)
@@ -258,6 +281,7 @@ function Standalone.Restart()
     paused_ = false
     bgPaused_ = false
     ApplyScenePaused(false)
+    View.StopIntro()
     sim_:ResetMatch()
     RestoreLocalSeat()
     Telemetry.Log("restart", { mode = "solo", difficulty = difficulty_ })
@@ -277,6 +301,7 @@ function Standalone.BackToSelect()
     paused_ = false
     bgPaused_ = false
     ApplyScenePaused(false)
+    View.StopIntro()
     sim_:ResetMatch()
     RestoreLocalSeat()
     Telemetry.Log("back_to_select", { mode = "solo" })
@@ -387,6 +412,7 @@ function Standalone.ForceEnd(winner)
     Menu.SetPaused(false)
     EndAttractIfAny()
     RestoreLocalSeat()
+    View.StopIntro()
     sim_:EndGame(winner or Settings.Camp.Blue, 1)
     Menu.SetState(sim_.state)
     Sfx.OnState(sim_.state)
@@ -525,23 +551,29 @@ function Standalone.Update(dt)
                 })
                 Hud.SetRecord(rec)
                 Menu.RefreshCoins()
-                Telemetry.Log("reward", { mode = "solo", coins = rec.coinsEarned, total = rec.coins })
+                Telemetry.Log("reward", {
+                    mode = "solo", coins = rec.coinsEarned, total = rec.coins,
+                    diamonds = rec.diamondsEarned, totalDiamonds = rec.diamonds,
+                })
             end
             Menu.SetState(sim_.state)
             Sfx.OnState(sim_.state)
         end
     end
 
-    -- 相机跟随：背景演示跟随持帽最多/最靠近中场的球员，正式对局跟随本地玩家
-    local followX = nil
-    if attracting then
+    -- 相机跟随：入场演出跟随当前入场角色（加速紧跟）；背景演示跟持帽最多者；正式对局跟本地玩家
+    local followX, followSpeed = nil, nil
+    if View.IsIntroActive() then
+        followX = View.GetIntroFocusX()
+        followSpeed = 140
+    elseif attracting then
         local focus = PickAttractFocus()
         if focus ~= nil then followX = focus.node.position2D.x end
     elseif localPlayer_ ~= nil then
         followX = localPlayer_.node.position2D.x
     end
     if followX ~= nil then
-        View.FollowCamera(followX, dt)
+        View.FollowCamera(followX, dt, followSpeed)
     end
     View.Update(dt)
     Hud.Update(dt)

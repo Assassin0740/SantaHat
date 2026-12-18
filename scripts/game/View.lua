@@ -16,6 +16,9 @@ local View = {}
 -- 节点中心到脚底的世界距离（与 DrawPlayers 的 footY 换算一致）
 local CHAR_FOOT_DROP = Settings.PlayerBody.Height * 0.5 - Settings.PlayerBody.OffsetY
 
+-- 前向声明：入场偏移在 View.Update 中即被使用，函数体在后面定义
+local IntroOffsetFor
+
 ---@type NVGContextWrapper|nil
 View.ctx = nil
 ---@type Scene|nil
@@ -59,6 +62,13 @@ View.flakes = nil
 -- 本地玩家 id：用于高亮「自己」和画屏幕外指向箭头（0 = 未指定）
 View.localPlayerId = 0
 
+-- 开局入场演出（纯表现层：倒计时期间 1..6 号依次入场，带像素闪烁特效与镜头跟随）
+View.intro = {
+    active = false, t = 0, duration = 3.0,
+    stepTime = 0.40, enterDur = 0.44,
+    entries = {}, map = {}, particles = {}, spawnAcc = 0, landed = {},
+}
+
 -- ----------------------------------------------------------------------------
 -- 初始化
 -- ----------------------------------------------------------------------------
@@ -78,6 +88,11 @@ function View.Init(ctx, scene)
     View.playerFx = {}
     View.dt = 0
     View.flakes = nil
+    View.intro = {
+        active = false, t = 0, duration = 3.0,
+        stepTime = 0.40, enterDur = 0.44,
+        entries = {}, map = {}, particles = {}, spawnAcc = 0, landed = {},
+    }
     View.EnsureSize()
 end
 
@@ -281,13 +296,14 @@ end
 --- 相机跟随本地玩家，并夹在左右边界内
 ---@param targetX number
 ---@param dt number
-function View.FollowCamera(targetX, dt)
+---@param speed? number 跟随速度（默认正常跟随；入场演出用更紧的加速）
+function View.FollowCamera(targetX, dt, speed)
     local halfW = (View.screenW * 0.5) / View.ppu
     local b = Settings.Level.CameraBounds
     local lo = b.leftEdge + halfW
     local hi = b.rightEdge - halfW
     local clamped = lo <= hi and Util.Clamp(targetX, lo, hi) or (lo + hi) * 0.5
-    View.cameraX = Util.Approach(View.cameraX, clamped, Settings.Level.Camera.followSpeed, dt)
+    View.cameraX = Util.Approach(View.cameraX, clamped, speed or Settings.Level.Camera.followSpeed, dt)
     View.cameraY = Settings.Level.Camera.y
 end
 
@@ -753,6 +769,89 @@ function View.Update(dt)
             end
         end
     end
+
+    -- 开局入场演出：推进时间 / 生成像素星尘拖尾 / 落地像素闪光与雪尘
+    local I = View.intro
+    if I.active then
+        I.t = I.t + dt
+        I.spawnAcc = I.spawnAcc + dt
+        local cap = 200
+        while I.spawnAcc >= 0.024 do
+            I.spawnAcc = I.spawnAcc - 0.024
+            for _, e in ipairs(I.entries) do
+                local tau = I.t - (e.order - 1) * I.stepTime
+                if tau >= 0 and tau < I.enterDur and #I.particles < cap then
+                    local dx, dy, k = IntroOffsetFor(e)
+                    if type(dx) == "number" then
+                        local side = (e.camp == Settings.Camp.Blue) and -1 or 1
+                        for _ = 1, 2 do
+                            local kindRoll = Util.Random()
+                            local kind, px, alpha, life
+                            if kindRoll < 0.16 then
+                                kind, px, alpha, life = "twinkle", 0.9, 255, Util.Random(0.34, 0.52)
+                            elseif kindRoll < 0.30 then
+                                kind, px, alpha, life = "streak", 0.8, 210, Util.Random(0.18, 0.30)
+                            elseif kindRoll < 0.62 then
+                                kind, px, alpha, life = "glint", 0.8, 255, Util.Random(0.32, 0.55)
+                            else
+                                kind, px, alpha, life = "bit", 1.0, 240, Util.Random(0.30, 0.50)
+                            end
+                            local gold = Util.Random() < 0.45
+                            local col = gold and { 255, 232, 130 }
+                                or ((e.camp == Settings.Camp.Blue) and { 150, 228, 255 } or { 255, 164, 176 })
+                            I.particles[#I.particles + 1] = {
+                                x = e.x + dx + Util.Random(-0.28, 0.28),
+                                y = e.y + dy + Util.Random(-0.15, 0.85),
+                                vx = -side * Util.Random(0.8, 2.6) + Util.Random(-0.4, 0.4),
+                                vy = Util.Random(0.2, 1.5) + (1 - k) * 0.8,
+                                t = 0, life = life, kind = kind, px = px, alpha = alpha,
+                                color = col, rot = (kind == "streak") and 0 or Util.Random(0, 6.28),
+                            }
+                        end
+                    end
+                end
+            end
+        end
+        for _, e in ipairs(I.entries) do
+            if not I.landed[e.order] then
+                local tau = I.t - (e.order - 1) * I.stepTime
+                if tau >= I.enterDur then
+                    I.landed[e.order] = true
+                    local col = (e.camp == Settings.Camp.Blue) and { 150, 228, 255 } or { 255, 164, 176 }
+                    View.AddRing(e.x, e.y + 0.30, { 255, 255, 255 }, 0.22, 1.45, 0.40, 225, 0.10)
+                    View.AddRing(e.x, e.y + 0.30, col, 0.16, 1.15, 0.46, 190, 0.08)
+                    for n = 1, 7 do
+                        if #I.particles >= cap then break end
+                        local a = (n / 7) * math.pi * 2 + Util.Random(-0.3, 0.3)
+                        I.particles[#I.particles + 1] = {
+                            x = e.x + math.cos(a) * 0.25, y = e.y + 0.15 + math.sin(a) * 0.12,
+                            vx = math.cos(a) * Util.Random(1.0, 2.0), vy = math.abs(math.sin(a)) * 1.1 + 0.5,
+                            t = 0, life = Util.Random(0.32, 0.48),
+                            kind = (n % 3 == 0) and "dust" or "twinkle",
+                            px = (n % 3 == 0) and 1.0 or 0.85, alpha = 235,
+                            color = (n % 2 == 0) and { 240, 248, 255 } or col, rot = 0,
+                        }
+                    end
+                end
+            end
+        end
+        for i = #I.particles, 1, -1 do
+            local p = I.particles[i]
+            p.t = p.t + dt
+            if p.t >= p.life then
+                I.particles[i] = I.particles[#I.particles]
+                I.particles[#I.particles] = nil
+            else
+                p.x = p.x + p.vx * dt
+                p.y = p.y + p.vy * dt
+                p.vy = p.vy - 1.4 * dt
+            end
+        end
+        if I.t >= I.duration then
+            I.active = false
+            I.particles = {}
+        end
+    end
 end
 
 ---@param ents table
@@ -772,14 +871,15 @@ function View.Draw(ents)
 
     View.DrawBackground()
     View.DrawLevel()
-    View.DrawJumpPads()
     View.DrawBases(ents)
     -- 层级对齐原工程 sortingOrder：角色 0，帽子与雪球 1（画在角色之上）
     View.DrawPlayers(ents)
+    View.DrawIntroTags()
     View.DrawHats(ents)
     View.DrawSnowballs(ents)
     View.DrawShocks()
     View.DrawRings()
+    View.DrawIntroParticles()
     View.DrawParticles()
     View.DrawFloaters()
 
@@ -936,11 +1036,14 @@ function View.DrawBackground()
     local ctx = View.ctx
     local w, h = View.screenW, View.screenH
     local b = Settings.Level.Backdrop
-    local path = Settings.Textures.BackdropWinter
-    local ws = SpriteCache.WorldSize[path]
-    local ready = SpriteCache.IsReady(path) and ws ~= nil
+    -- 像素风冬夜全景（BackdropPixel.png，480x270 最近邻放大）；未就绪时回退旧矢量背景/渐变
+    local path = Settings.Textures.BackdropPixel
+    if not (SpriteCache.IsReady(path) and SpriteCache.WorldSize[path] ~= nil) then
+        path = Settings.Textures.BackdropWinter
+    end
+    local ready = SpriteCache.IsReady(path) and SpriteCache.WorldSize[path] ~= nil
 
-    -- 兜底冬夜天空渐变：只在背景贴图未就绪时绘制；贴图就绪时由 cover 缩放覆盖全视口（含超宽屏）
+    -- 兜底冬夜天空渐变：只在背景贴图未就绪时绘制
     if not ready then
         nvgBeginPath(ctx)
         nvgRect(ctx, 0, 0, w, h)
@@ -956,7 +1059,6 @@ function View.DrawBackground()
         nvgFill(ctx)
     end
 
-    -- 冬夜全景背景（高分辨率矢量风冬夜插画）：只移动 parallax 比例，形成远景视差
     local px = b.parallax or 0
     local wx = View.cameraX * (1 - px)
     local scale = View.BackdropCoverScale(w, h, View.ppu)
@@ -968,82 +1070,42 @@ function View.DrawLevel()
     local L = Settings.Level
     local ctx = View.ctx
 
-    -- 地面：整条雪堤（上白下冰蓝的雪层 + 顶部蓬松雪堆 + 下沿冷色投影），圆角柔边
-    local gx0 = View.ToScreenX(L.Ground.x - L.Ground.w * 0.5)
-    local gw = L.Ground.w * View.ppu
-    local gTop = View.ToScreenY(L.Ground.y + L.Ground.h * 0.5)
-    local gh = L.Ground.h * View.ppu
-
-    SoftEllipse(ctx, gx0 + gw * 0.5, gTop + gh + 0.10 * View.ppu,
-        gw * 0.52, 0.34 * View.ppu, 18, 44, 88, 100)
-
-    nvgBeginPath(ctx)
-    nvgRoundedRect(ctx, gx0, gTop - 0.05 * View.ppu, gw, gh + 0.20 * View.ppu, 10)
-    local cg = nvgLinearGradient(ctx, 0, gTop, 0, gTop + gh + 0.16 * View.ppu,
-        nvgRGBA(255, 255, 255, 255), nvgRGBA(176, 204, 238, 255))
-    nvgFillPaint(ctx, cg)
-    nvgFill(ctx)
-
-    nvgBeginPath(ctx)
-    nvgRoundedRect(ctx, gx0, gTop + gh * 0.46, gw, gh * 0.54 + 0.16 * View.ppu, 10)
-    local cg2 = nvgLinearGradient(ctx, 0, gTop + gh * 0.46, 0, gTop + gh + 0.16 * View.ppu,
-        nvgRGBA(110, 152, 206, 0), nvgRGBA(70, 108, 166, 225))
-    nvgFillPaint(ctx, cg2)
-    nvgFill(ctx)
-
-    SnowBumps(ctx, gx0, gTop - 0.02 * View.ppu, gw, 58, 1.7, 0.06, 0.17)
-
-    nvgBeginPath(ctx)
-    nvgRect(ctx, gx0 + 8, gTop + 0.025 * View.ppu, gw - 16, 3)
-    nvgFillColor(ctx, nvgRGBA(255, 255, 255, 245))
-    nvgFill(ctx)
-
-    -- 平台：雪顶雪台 + 底部垂下的冰棱
-    for _, p in ipairs(L.Platforms) do
-        local pcx = View.ToScreenX(p.x)
-        local pTop = View.ToScreenY(p.y + p.h * 0.5)
-        local pw = p.spriteW * View.ppu
-        local ph = 0.50 * View.ppu
-
-        SoftEllipse(ctx, pcx, pTop + ph + 0.26 * View.ppu,
-            pw * 0.46, 0.18 * View.ppu, 18, 44, 88, 76)
-
-        for k = -2, 2 do
-            local ix = pcx + k * pw * 0.17 + math.sin(k * 3.1 + p.x) * pw * 0.03
-            local il = (0.15 + 0.10 * (0.5 + 0.5 * math.sin(k * 5.3 + p.x))) * View.ppu
-            nvgBeginPath(ctx)
-            nvgMoveTo(ctx, ix - 7, pTop + ph - 7)
-            nvgLineTo(ctx, ix + 7, pTop + ph - 7)
-            nvgLineTo(ctx, ix + 1.5, pTop + ph + il)
-            nvgClosePath(ctx)
-            nvgFillColor(ctx, nvgRGBA(170, 210, 244, 205))
-            nvgFill(ctx)
+    -- 像素雪地：GroundPixel.png（96x30，硬边冰砖 + 雪脊）按 96/45 世界宽横向平铺
+    local groundPath = Settings.Textures.GroundPixel
+    local gws = SpriteCache.WorldSize[groundPath] or { 96 / Settings.BasePpu, 30 / Settings.BasePpu }
+    local tileW, tileH = gws[1], gws[2]
+    local gTopW = L.Ground.y + L.Ground.h * 0.5
+    local gcy = View.ToScreenY(gTopW - tileH * 0.5)
+    -- 地面下沿冷色投影
+    SoftEllipse(ctx, View.ToScreenX(L.Ground.x), gcy + tileH * 0.5 * View.ppu + 0.04 * View.ppu,
+        L.Ground.w * 0.52 * View.ppu, 0.20 * View.ppu, 18, 44, 88, 110)
+    if SpriteCache.Get(groundPath) >= 0 then
+        local halfW = (View.screenW * 0.5) / View.ppu
+        local maxIdx = math.floor((L.Ground.w * 0.5) / tileW)
+        local i0 = math.floor((View.cameraX - halfW) / tileW) - 1
+        local i1 = math.ceil((View.cameraX + halfW) / tileW) + 1
+        if i0 < -maxIdx then i0 = -maxIdx end
+        if i1 > maxIdx then i1 = maxIdx end
+        for i = i0, i1 do
+            local cx = (i + 0.5) * tileW
+            SpriteCache.Draw(groundPath, View.ToScreenX(cx), gcy, View.ppu)
         end
-
-        nvgBeginPath(ctx)
-        nvgRoundedRect(ctx, pcx - pw * 0.5, pTop - 0.035 * View.ppu, pw, ph, 9)
-        local pg = nvgLinearGradient(ctx, 0, pTop, 0, pTop + ph,
-            nvgRGBA(255, 255, 255, 255), nvgRGBA(158, 194, 232, 255))
-        nvgFillPaint(ctx, pg)
-        nvgFill(ctx)
-
-        nvgBeginPath(ctx)
-        nvgRoundedRect(ctx, pcx - pw * 0.5, pTop + ph * 0.50, pw, ph * 0.50, 9)
-        local pg2 = nvgLinearGradient(ctx, 0, pTop + ph * 0.50, 0, pTop + ph,
-            nvgRGBA(110, 154, 206, 0), nvgRGBA(64, 104, 164, 215))
-        nvgFillPaint(ctx, pg2)
-        nvgFill(ctx)
-
-        SnowBumps(ctx, pcx - pw * 0.5 + 6, pTop - 0.015 * View.ppu, pw - 12, 14, p.x + 9.1, 0.028, 0.062)
-
-        nvgBeginPath(ctx)
-        nvgRect(ctx, pcx - pw * 0.5 + 10, pTop + 0.02 * View.ppu, pw - 20, 3)
-        nvgFillColor(ctx, nvgRGBA(255, 255, 255, 245))
-        nvgFill(ctx)
     end
 
-    -- 地图边界：原工程里挡玩家的只有左右两端这两面墙（贴图隐形），这里画一道很淡的冰棱提示
-    -- 基地内侧的 4 面 HatGate 墙只挡帽子不挡人，按原工程保持不可见
+    -- 像素雪台：PlatformPixel.png（112x30）贴合平台碰撞顶面
+    local platPath = Settings.Textures.PlatformPixel
+    local pws = SpriteCache.WorldSize[platPath] or { 112 / Settings.BasePpu, 30 / Settings.BasePpu }
+    for _, p in ipairs(L.Platforms) do
+        local pcx = View.ToScreenX(p.x)
+        local topW = p.y + p.h * 0.5
+        local pTop = View.ToScreenY(topW)
+        SoftEllipse(ctx, pcx, pTop + p.h * View.ppu + 0.24 * View.ppu,
+            p.spriteW * 0.44 * View.ppu, 0.16 * View.ppu, 18, 44, 88, 76)
+        SpriteCache.Draw(platPath, pcx,
+            View.ToScreenY(topW - pws[2] * 0.5 + 0.03), View.ppu)
+    end
+
+    -- 地图边界：左右两端挡玩家的冰棱提示（基地内侧 HatGate 墙保持不可见）
     for _, wl in ipairs(L.EdgeWalls or {}) do
         local wx = View.ToScreenX(wl.x)
         local wy = View.ToScreenY(wl.y)
@@ -1060,51 +1122,233 @@ function View.DrawLevel()
     end
 end
 
-function View.DrawJumpPads()
-    local ctx = View.ctx
-    for _, pad in ipairs(World.jumpPads) do
-        local sx = View.ToScreenX(pad.x)
-        local sy = View.ToScreenY(pad.y)
+-- ----------------------------------------------------------------------------
+-- 开局入场演出（1..6 号依次入场 + 像素闪烁特效 + 镜头跟随；不改任何模拟/物理）
+-- ----------------------------------------------------------------------------
 
-        -- 待机呼吸；弹射后压缩再回弹
-        local sy2 = 1.0 + 0.05 * math.sin(View.time * 4)
-        local hot = 0.0
-        if pad.animT >= 0 then
-            local k = Util.Clamp01(pad.animT)
-            hot = 1 - k
-            if k < 0.25 then
-                sy2 = Util.Lerp(1.0, 0.45, k / 0.25)
-            else
-                sy2 = Util.Lerp(1.7, 1.0, (k - 0.25) / 0.75)
+--- 开始入场演出：entries = { { playerId, camp, slot, x, y }, ... }（已按 1..6 排好序）
+---@param entries table[]
+function View.StartIntro(entries)
+    local I = View.intro
+    I.active = entries ~= nil and #entries > 0
+    I.t = 0
+    I.duration = math.max(2.6, Settings.Match.CountdownTime or 3.0)
+    I.entries = entries or {}
+    I.map = {}
+    I.particles = {}
+    I.landed = {}
+    I.spawnAcc = 0
+    local n = #I.entries
+    I.enterDur = 0.44
+    I.stepTime = (n > 1) and math.min(0.42, (I.duration - 0.75) / (n - 1)) or 0.42
+    for i, e in ipairs(I.entries) do
+        e.order = i
+        I.map[e.playerId] = e
+    end
+end
+
+--- 停止入场演出（回到选角/背景演示/重开时调用）
+function View.StopIntro()
+    local I = View.intro
+    I.active = false
+    I.t = 0
+    I.entries = {}
+    I.map = {}
+    I.particles = {}
+    I.landed = {}
+end
+
+---@return boolean
+function View.IsIntroActive()
+    return View.intro.active == true
+end
+
+--- 入场偏移：返回 dx, dy（世界单位）, k（0..1 入场进度） 或 "hidden"
+---@param e table
+---@return any, number?, number?, number?
+IntroOffsetFor = function(e)
+    local I = View.intro
+    if not I.active or e == nil then return nil end
+    local tau = I.t - (e.order - 1) * I.stepTime
+    if tau < 0 then return "hidden" end
+    if tau >= I.enterDur then return nil end
+    local k = Util.Clamp01(tau / I.enterDur)
+    local ease = 1 - (1 - k) * (1 - k) * (1 - k)
+    local side = (e.camp == Settings.Camp.Blue) and -1 or 1
+    return side * 4.6 * (1 - ease), math.sin(k * math.pi) * 0.80, k
+end
+
+--- 取某个玩家 id 的入场状态：nil=正常绘制 / "hidden"=尚未入场 / dx,dy,k=入场中
+---@param playerId integer
+---@return any, number?, number?, number?
+function View.GetIntroState(playerId)
+    local I = View.intro
+    if not I.active then return nil end
+    local e = I.map[playerId]
+    if e == nil then return nil end
+    return IntroOffsetFor(e)
+end
+
+--- 入场镜头焦点：当前正在入场的角色 x（镜头紧紧跟随，1 号 → ... → 6 号依次摇过去）
+---@return number|nil
+function View.GetIntroFocusX()
+    local I = View.intro
+    if not I.active or #I.entries == 0 then return nil end
+    local idx = math.floor(I.t / I.stepTime) + 1
+    if idx < 1 then idx = 1 elseif idx > #I.entries then idx = #I.entries end
+    local e = I.entries[idx]
+    local dx = 0
+    local d = IntroOffsetFor(e)
+    if type(d) == "number" then dx = d end
+    return e.x + dx
+end
+
+-- 3x5 像素数字（入场序号 1..6：纯像素块手绘，不用矢量字）
+local PIXEL_DIGITS = {
+    [1] = { "010", "110", "010", "010", "111" },
+    [2] = { "111", "001", "111", "100", "111" },
+    [3] = { "111", "001", "111", "001", "111" },
+    [4] = { "101", "101", "111", "001", "001" },
+    [5] = { "111", "100", "111", "001", "111" },
+    [6] = { "111", "100", "111", "101", "111" },
+}
+
+--- 画像素序号徽章（3x5 像素字放大，深色描边 + 果冻圆底）
+---@param ctx NVGContextWrapper
+---@param cx number
+---@param cy number
+---@param digit integer 1..6
+---@param scale number
+---@param alpha number 0..255
+---@param camp integer 1 蓝 / 2 红
+local function DrawPixelBadge(ctx, cx, cy, digit, scale, alpha, camp)
+    if alpha <= 0 then return end
+    local a = math.max(0, math.min(255, math.floor(alpha)))
+    local R = 20 * scale
+    nvgBeginPath(ctx)
+    nvgCircle(ctx, cx, cy + 3 * scale, R)
+    nvgFillColor(ctx, nvgRGBA(8, 24, 70, math.floor(a * 0.55)))
+    nvgFill(ctx)
+    nvgBeginPath(ctx)
+    nvgCircle(ctx, cx, cy, R)
+    if camp == Settings.Camp.Blue then
+        nvgFillPaint(ctx, nvgLinearGradient(ctx, 0, cy - R, 0, cy + R,
+            nvgRGBA(132, 228, 255, a), nvgRGBA(38, 138, 255, a)))
+    else
+        nvgFillPaint(ctx, nvgLinearGradient(ctx, 0, cy - R, 0, cy + R,
+            nvgRGBA(255, 158, 172, a), nvgRGBA(255, 62, 100, a)))
+    end
+    nvgFill(ctx)
+    nvgStrokeWidth(ctx, 2.6 * scale)
+    nvgStrokeColor(ctx, camp == Settings.Camp.Blue
+        and nvgRGBA(12, 76, 190, a) or nvgRGBA(176, 20, 62, a))
+    nvgStroke(ctx)
+    nvgBeginPath(ctx)
+    nvgCircle(ctx, cx - R * 0.22, cy - R * 0.34, R * 0.42)
+    nvgFillColor(ctx, nvgRGBA(255, 255, 255, math.floor(a * 0.36)))
+    nvgFill(ctx)
+
+    local rows = PIXEL_DIGITS[digit] or PIXEL_DIGITS[1]
+    local px = 3.4 * scale
+    local ox = cx - 1.5 * px
+    local oy = cy - 2.5 * px
+    -- 先画深色 8 向像素描边，再画白色像素字
+    for r = 1, 5 do
+        local row = rows[r]
+        for c = 1, 3 do
+            if row:sub(c, c) == "1" then
+                local bx = ox + (c - 1) * px
+                local by = oy + (r - 1) * px
+                nvgBeginPath(ctx)
+                nvgRect(ctx, bx - 1.2 * scale, by - 1.2 * scale, px + 2.4 * scale, px + 2.4 * scale)
+                nvgFillColor(ctx, nvgRGBA(14, 38, 96, a))
+                nvgFill(ctx)
             end
         end
+    end
+    for r = 1, 5 do
+        local row = rows[r]
+        for c = 1, 3 do
+            if row:sub(c, c) == "1" then
+                local bx = ox + (c - 1) * px
+                local by = oy + (r - 1) * px
+                nvgBeginPath(ctx)
+                nvgRect(ctx, bx, by, px + 0.2, px + 0.2)
+                nvgFillColor(ctx, nvgRGBA(255, 255, 255, a))
+                nvgFill(ctx)
+            end
+        end
+    end
+end
 
-        local w = 1.33 * View.ppu
-        local h = 0.83 * View.ppu * sy2
+--- 入场序号徽章 + 落地像素闪光（画在角色之上）
+function View.DrawIntroTags()
+    local I = View.intro
+    local ctx = View.ctx
+    if ctx == nil or not I.active then return end
+    local pxW = (Settings.IntroFx and Settings.IntroFx.px) or (2 / Settings.BasePpu)
+    for _, e in ipairs(I.entries) do
+        local tau = I.t - (e.order - 1) * I.stepTime
+        if tau >= -0.02 and tau < I.enterDur + 0.85 then
+            local dx, dy = 0, 0
+            local d1, d2 = IntroOffsetFor(e)
+            if type(d1) == "number" then dx, dy = d1, d2 end
+            local sx = View.ToScreenX(e.x + dx)
+            local sy = View.ToScreenY(e.y + dy + 1.28)
+            local alpha = 255
+            local scale = 1.0
+            if tau < 0.10 then
+                local k = math.max(0, tau / 0.10)
+                scale = 0.55 + 0.45 * k
+                alpha = 255 * k
+            elseif tau >= I.enterDur then
+                local lk = (tau - I.enterDur) / 0.85
+                scale = 1.0 + 0.25 * math.max(0, 1 - lk * 3)
+                alpha = 255 * math.max(0, 1 - lk * lk)
+            end
+            local col = (e.camp == Settings.Camp.Blue) and { 150, 228, 255 } or { 255, 160, 172 }
+            local spin = View.time * 1.6 + e.order * 0.7
+            local tw = 0.65 + 0.35 * math.sin(View.time * 11 + e.order * 1.9)
+            SpriteCache.DrawIntroFx("spark8", sx, sy - 26, pxW * 0.95 * (1 + 0.12 * tw), View.ppu, {
+                rot = spin, tint = { col[1], col[2], col[3], math.floor(alpha * 0.9) },
+            })
+            SpriteCache.DrawIntroFx("twinkle", sx, sy - 26, pxW * 0.8 * (1 + 0.15 * tw), View.ppu, {
+                rot = -spin * 1.4, tint = { 255, 250, 210, math.floor(alpha * 0.95) },
+            })
+            DrawPixelBadge(ctx, sx, sy - 26, e.order, scale, alpha, e.camp)
+            if tau >= I.enterDur then
+                local lk = (tau - I.enterDur) / 0.55
+                if lk < 1 then
+                    local pxs = View.ToScreenX(e.x)
+                    local pys = View.ToScreenY(e.y + 0.35)
+                    local size = 1.1 + lk * 2.2
+                    SpriteCache.DrawIntroFx("spark8", pxs, pys, pxW * size, View.ppu, {
+                        rot = lk * 0.9, tint = { 255, 255, 255, math.floor(230 * (1 - lk) * (1 - lk)) },
+                    })
+                    SpriteCache.DrawIntroFx("twinkle", pxs, pys, pxW * size * 0.9, View.ppu, {
+                        rot = -lk * 0.6, tint = { col[1], col[2], col[3], math.floor(240 * (1 - lk)) },
+                    })
+                end
+            end
+        end
+    end
+end
 
-        -- 顶板暖光：待机时轻微呼吸，弹起瞬间爆亮
-        Glow(ctx, sx, sy - h, w * 0.66, 255, 194, 90,
-            math.floor(22 + 10 * math.sin(View.time * 4) + hot * 120))
-
-        -- 底座
-        nvgBeginPath(ctx)
-        nvgRect(ctx, sx - w * 0.5, sy - 6, w, 6)
-        nvgFillColor(ctx, nvgRGBA(61, 71, 92, 255))
-        nvgFill(ctx)
-
-        -- 弹簧
-        nvgBeginPath(ctx)
-        nvgMoveTo(ctx, sx, sy - 6)
-        nvgLineTo(ctx, sx, sy - h + 10)
-        nvgStrokeWidth(ctx, 5)
-        nvgStrokeColor(ctx, nvgRGBA(209, 219, 235, 255))
-        nvgStroke(ctx)
-
-        -- 顶板
-        nvgBeginPath(ctx)
-        nvgRoundedRect(ctx, sx - w * 0.5, sy - h, w, 10, 3)
-        nvgFillColor(ctx, nvgRGBA(255, 184, 56, 255))
-        nvgFill(ctx)
+--- 入场像素粒子（星尘拖尾 / 速度线 / 落地雪尘）
+function View.DrawIntroParticles()
+    local I = View.intro
+    if #I.particles == 0 then return end
+    local pxW = (Settings.IntroFx and Settings.IntroFx.px) or (2 / Settings.BasePpu)
+    for _, p in ipairs(I.particles) do
+        local k = Util.Clamp01(p.t / p.life)
+        local alpha = math.floor((p.alpha or 255) * (1 - k) * (1 - k * 0.4))
+        if alpha > 0 then
+            local c = p.color
+            SpriteCache.DrawIntroFx(p.kind, View.ToScreenX(p.x), View.ToScreenY(p.y),
+                pxW * (p.px or 1.0) * (1 - k * 0.25), View.ppu, {
+                rot = p.rot or 0, tint = { c[1], c[2], c[3], alpha },
+            })
+        end
     end
 end
 
@@ -1537,16 +1781,26 @@ function View.DrawPlayers(ents)
 
     for _, n in ipairs(ents.players) do
         local pos = n.position2D
-        local sx = View.ToScreenX(pos.x)
-        local sy = View.ToScreenY(pos.y)
+        local playerId = GetNum(n, "PlayerId", 0)
+        local camp = GetNum(n, Settings.VARS.Camp, 1)
+
+        -- 开局入场演出：未轮到入场的角色隐藏；入场中的角色叠加入场位移（只影响绘制，不改物理位置）
+        local introDx, introDy = 0, 0
+        local introState, odx, ody = View.GetIntroState(playerId)
+        if introState == "hidden" then
+            goto continue_player
+        elseif type(odx) == "number" then
+            introDx, introDy = odx, ody
+        end
+
+        local sx = View.ToScreenX(pos.x + introDx)
+        local sy = View.ToScreenY(pos.y + introDy)
 
         local charId = GetStr(n, Settings.VARS.CharId, "lazi")
         local facing = GetNum(n, Settings.VARS.Facing, 1)
         local stunned = GetBool(n, Settings.VARS.Stunned, false)
         local anim = GetStr(n, "Anim", "Idle")
-        local camp = GetNum(n, Settings.VARS.Camp, 1)
         local isBot = GetBool(n, "IsBot", false)
-        local playerId = GetNum(n, "PlayerId", 0)
         local isMe = View.localPlayerId ~= 0 and playerId == View.localPlayerId
 
         -- 皮肤只影响本地玩家自己的贴图配色（在商店/选角装备，存本地 Profile）；
@@ -1702,6 +1956,7 @@ function View.DrawPlayers(ents)
                 DrawFxStar(px, py, 13, { 255, 224, 100 }, 255, rot)
             end
         end
+        ::continue_player::
     end
 end
 

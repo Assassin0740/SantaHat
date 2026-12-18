@@ -18,9 +18,6 @@ World.platforms = {}
 World.walls = {}
 World.bases = {}
 
--- 跳板：位置 + 运行时状态
-World.jumpPads = {}
-
 -- ----------------------------------------------------------------------------
 -- 场景与物理世界
 -- ----------------------------------------------------------------------------
@@ -75,7 +72,7 @@ local function CreateStaticBox(name, x, y, w, h, category, maskBits)
     return node
 end
 
---- 搭建关卡：地面、平台、墙、基地触发器、跳板
+--- 搭建关卡：地面、平台、墙、基地触发器
 ---@param withPhysics boolean
 function World.BuildLevel(withPhysics)
     local G = Settings.Group
@@ -84,7 +81,6 @@ function World.BuildLevel(withPhysics)
     World.platforms = {}
     World.walls = {}
     World.bases = {}
-    World.jumpPads = {}
 
     if withPhysics then
         -- 地面
@@ -156,17 +152,6 @@ function World.BuildLevel(withPhysics)
                 minY = cy - b.boxH * 0.5, maxY = cy + b.boxH * 0.5,
             })
         end
-    end
-
-    -- 跳板：贴在地面顶面上
-    local groundTop = L.Ground.y + L.Ground.h * 0.5
-    for i, x in ipairs(Settings.JumpPad.Xs) do
-        table.insert(World.jumpPads, {
-            x = x,
-            y = groundTop,
-            cooldown = 0.0,
-            animT = -1.0,
-        })
     end
 end
 

@@ -27,11 +27,15 @@ local DEFAULT = {
     charUses = {},
     coins = 0,
     totalEarned = 0,
+    diamonds = 0,          -- 稀缺货币：每局少量获得，可在幸运转盘抽奖
+    totalDiamonds = 0,     -- 累计获得钻石（含转盘抽到）
+    wheelSpins = 0,        -- 累计转盘次数
     ownedSkins = {},
     equippedSkins = {},
 }
 
 local data_ = nil
+local wheelRandom_ = nil   -- 转盘随机源（测试注入；nil 用 math.random）
 
 local function Fresh()
     local t = {}
@@ -85,6 +89,9 @@ local function Sanitize(raw)
     end
     d.coins = ClampInt(raw.coins, 0, 1000000000, 0)
     d.totalEarned = ClampInt(raw.totalEarned, 0, 1000000000, 0)
+    d.diamonds = ClampInt(raw.diamonds, 0, 1000000000, 0)
+    d.totalDiamonds = ClampInt(raw.totalDiamonds, 0, 1000000000, 0)
+    d.wheelSpins = ClampInt(raw.wheelSpins, 0, 1000000000, 0)
     if type(raw.ownedSkins) == "table" then
         for k, v in pairs(raw.ownedSkins) do
             if type(k) == "string" and v == true then
@@ -123,6 +130,9 @@ local function Encode(d)
         "\"totalDeposited\":" .. tostring(d.totalDeposited),
         "\"coins\":" .. tostring(d.coins),
         "\"totalEarned\":" .. tostring(d.totalEarned),
+        "\"diamonds\":" .. tostring(d.diamonds or 0),
+        "\"totalDiamonds\":" .. tostring(d.totalDiamonds or 0),
+        "\"wheelSpins\":" .. tostring(d.wheelSpins or 0),
     }
     local uses = {}
     local keys = {}
@@ -269,6 +279,20 @@ function Profile.CalcReward(info)
     }
 end
 
+--- 单局钻石奖励：参与 +1，胜利再 +1（每局都能拿到，但比金币稀缺得多）
+---@param info table { won:boolean }
+---@return integer diamonds
+function Profile.CalcDiamondReward(info)
+    local E = Settings.Economy
+    info = info or {}
+    local base = E.DiamondBase or 1
+    local win = info.won == true and (E.DiamondWinBonus or 1) or 0
+    local total = base + win
+    local cap = E.MaxDiamondReward or total
+    if total > cap then total = cap end
+    return total
+end
+
 -- ----------------------------------------------------------------------------
 -- 轻量战绩留存
 -- ----------------------------------------------------------------------------
@@ -299,6 +323,9 @@ function Profile.RecordMatch(info)
     local earned, reward = Profile.CalcReward(info)
     d.coins = math.min(1000000000, d.coins + earned)
     d.totalEarned = math.min(1000000000, d.totalEarned + earned)
+    local diamonds = Profile.CalcDiamondReward(info)
+    d.diamonds = math.min(1000000000, (d.diamonds or 0) + diamonds)
+    d.totalDiamonds = math.min(1000000000, (d.totalDiamonds or 0) + diamonds)
     Profile.Save()
     return {
         won = info.won == true,
@@ -314,6 +341,9 @@ function Profile.RecordMatch(info)
         coins = d.coins,
         coinsEarned = earned,
         totalEarned = d.totalEarned,
+        diamonds = d.diamonds,
+        diamondsEarned = diamonds,
+        totalDiamonds = d.totalDiamonds,
         reward = reward,
     }
 end
@@ -327,6 +357,8 @@ function Profile.Records()
         streak = d.streak, bestStreak = d.bestStreak,
         bestDeposited = d.bestDeposited, totalDeposited = d.totalDeposited,
         coins = d.coins, totalEarned = d.totalEarned,
+        diamonds = d.diamonds or 0, totalDiamonds = d.totalDiamonds or 0,
+        wheelSpins = d.wheelSpins or 0,
     }
 end
 
@@ -410,15 +442,162 @@ function Profile.GetEquippedSkinId(charId)
     return Settings.DefaultSkinFor(charId).id
 end
 
---- 重置金币/皮肤进度（保留音量/引导/生涯战绩；测试与“清空养成”用）
+--- 重置金币/钻石/皮肤/转盘进度（保留音量/引导/生涯战绩；测试与“清空养成”用）
 function Profile.ResetProgress()
     local d = Profile.Load()
     d.coins = 0
     d.totalEarned = 0
+    d.diamonds = 0
+    d.totalDiamonds = 0
+    d.wheelSpins = 0
     d.ownedSkins = {}
     d.equippedSkins = {}
     Profile.Save()
     return d
+end
+
+-- ----------------------------------------------------------------------------
+-- 钻石 / 幸运转盘
+-- ----------------------------------------------------------------------------
+
+---@return integer
+function Profile.GetDiamonds()
+    return Profile.Load().diamonds or 0
+end
+
+--- 增加钻石（奖励/验证用）；返回最新钻石数
+---@param amount integer
+---@param countAsTotal? boolean 默认 true 计入累计获得
+---@return integer
+function Profile.AddDiamonds(amount, countAsTotal)
+    local n = ClampInt(amount, 0, 1000000000, 0)
+    local d = Profile.Load()
+    d.diamonds = math.min(1000000000, (d.diamonds or 0) + n)
+    if n > 0 and countAsTotal ~= false then
+        d.totalDiamonds = math.min(1000000000, (d.totalDiamonds or 0) + n)
+    end
+    Profile.Save()
+    return d.diamonds
+end
+
+--- 转盘随机源注入（测试用；传 nil 恢复默认 math.random）
+---@param fn fun(): number|nil 返回 [0,1) 浮点
+function Profile.SetWheelRandom(fn)
+    wheelRandom_ = type(fn) == "function" and fn or nil
+end
+
+local function WheelRandom()
+    local r = wheelRandom_ and wheelRandom_() or math.random()
+    r = tonumber(r) or 0
+    if r < 0 then r = 0 end
+    if r >= 1 then r = 0.999999 end
+    return r
+end
+
+--- 按权重抽一个扇区下标（1..#Prizes）
+---@return integer
+local function RollPrizeIndex()
+    local W = Settings.Wheel
+    local total = 0
+    for _, p in ipairs(W.Prizes) do total = total + (p.weight or 1) end
+    local r = WheelRandom() * total
+    local acc = 0
+    for i, p in ipairs(W.Prizes) do
+        acc = acc + (p.weight or 1)
+        if r < acc then return i end
+    end
+    return #W.Prizes
+end
+
+--- 随机挑一款尚未拥有的付费皮肤（集齐返回 nil）
+---@return table|nil
+local function RollUnownedPaidSkin()
+    local pool = {}
+    for _, s in ipairs(Settings.Skins) do
+        if s.price > 0 and not Profile.IsSkinOwned(s.id) then
+            pool[#pool + 1] = s
+        end
+    end
+    if #pool == 0 then return nil end
+    local idx = math.floor(WheelRandom() * #pool) + 1
+    if idx < 1 then idx = 1 elseif idx > #pool then idx = #pool end
+    return pool[idx]
+end
+
+--- 幸运转盘抽奖（消耗钻石，抽角色皮肤 / 金币 / 钻石）
+---@param count? integer 1=单抽 / 10=十连
+---@return table|nil result { results, prize, count, cost, coins, diamonds, coinsWon, diamondsWon }
+---@return string reason "ok"|"insufficient"
+function Profile.SpinWheel(count)
+    local W = Settings.Wheel
+    local n = (count == 10) and 10 or 1
+    local cost = (n == 10) and (W.Cost10 or W.Cost * 10) or W.Cost
+    local d = Profile.Load()
+    d.diamonds = d.diamonds or 0
+    d.totalDiamonds = d.totalDiamonds or 0
+    if d.diamonds < cost then
+        return nil, "insufficient"
+    end
+    d.diamonds = d.diamonds - cost
+    local results = {}
+    local coinsWon, diamondsWon = 0, 0
+    for _ = 1, n do
+        local idx = RollPrizeIndex()
+        local p = W.Prizes[idx]
+        local seg = idx - 1
+        local res = {
+            index = idx,
+            segment = seg,
+            prizeId = p.id,
+            kind = p.kind,
+            label = p.label,
+            amount = p.amount or 0,
+            angle = seg * (360 / #W.Prizes) + (180 / #W.Prizes),
+        }
+        if p.kind == "coins" then
+            local amt = math.max(0, math.floor(p.amount or 0))
+            d.coins = math.min(1000000000, d.coins + amt)
+            d.totalEarned = math.min(1000000000, d.totalEarned + amt)
+            res.coins = amt
+            coinsWon = coinsWon + amt
+        elseif p.kind == "diamonds" then
+            local amt = math.max(0, math.floor(p.amount or 0))
+            d.diamonds = math.min(1000000000, d.diamonds + amt)
+            d.totalDiamonds = math.min(1000000000, d.totalDiamonds + amt)
+            res.diamonds = amt
+            diamondsWon = diamondsWon + amt
+        elseif p.kind == "skin" then
+            local skin = RollUnownedPaidSkin()
+            if skin ~= nil then
+                d.ownedSkins[skin.id] = true
+                res.skinId = skin.id
+                res.skinName = skin.name
+                res.charId = skin.charId
+            else
+                local amt = W.SkinDuplicateCoins or 120
+                d.coins = math.min(1000000000, d.coins + amt)
+                d.totalEarned = math.min(1000000000, d.totalEarned + amt)
+                res.duplicate = true
+                res.coins = amt
+                res.label = string.format("重复皮肤折算 %d 金币", amt)
+                coinsWon = coinsWon + amt
+            end
+        end
+        results[#results + 1] = res
+    end
+    d.wheelSpins = (d.wheelSpins or 0) + n
+    Profile.Save()
+    local main = results[#results]
+    return {
+        results = results,
+        prize = main,
+        count = n,
+        cost = cost,
+        coins = d.coins,
+        diamonds = d.diamonds,
+        coinsWon = coinsWon,
+        diamondsWon = diamondsWon,
+    }, "ok"
 end
 
 return Profile

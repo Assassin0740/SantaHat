@@ -69,17 +69,6 @@ Settings.Hit = {
 }
 
 -- ----------------------------------------------------------------------------
--- 跳板（对应 GameBalance「跳板」段）
--- ----------------------------------------------------------------------------
-Settings.JumpPad = {
-    LaunchHeight = 4.8,         -- 弹起高度，远高于普通跳
-    Cooldown = 0.45,
-    DetectSize = { x = 1.3, y = 0.6 },
-    DetectOffset = { x = 0.0, y = 0.35 },
-    Xs = { -2.0, 2.0 },          -- 中央空档内左右对称
-}
-
--- ----------------------------------------------------------------------------
 -- 物理
 -- ----------------------------------------------------------------------------
 Settings.Physics = {
@@ -251,6 +240,29 @@ Settings.Economy = {
     PerSteal = 1,        -- 每顶抢到的帽子
     PerHit = 1,          -- 每次雪球命中
     MaxReward = 120,     -- 单局奖励上限（防止异常数值膨胀）
+    -- 钻石：稀缺货币，每局必得但数量少（参与 +1，胜利再 +1），主要靠转盘少量抽取
+    DiamondBase = 1,
+    DiamondWinBonus = 1,
+    MaxDiamondReward = 4,
+}
+
+-- 幸运转盘：消耗钻石抽取「角色皮肤 / 金币 / 钻石」。
+-- 8 个扇区顺时针排布（扇区 0 在正上方，起始角 -90°，每格 45°），颜色与 gen_shop_assets.py 的 wheel 图一致。
+Settings.Wheel = {
+    Cost = 2,            -- 单抽消耗钻石
+    Cost10 = 18,         -- 十连消耗钻石（9 折）
+    Prizes = {
+        { id = "coins30",  kind = "coins",    amount = 30,  weight = 24, label = "30 金币",  color = { 255, 205, 80, 255 } },
+        { id = "diamond1", kind = "diamonds", amount = 1,   weight = 16, label = "1 钻石",   color = { 110, 228, 255, 255 } },
+        { id = "coins60",  kind = "coins",    amount = 60,  weight = 14, label = "60 金币",  color = { 255, 172, 62, 255 } },
+        { id = "skin",     kind = "skin",     amount = 1,   weight = 6,  label = "角色皮肤", color = { 255, 132, 200, 255 } },
+        { id = "coins20",  kind = "coins",    amount = 20,  weight = 26, label = "20 金币",  color = { 255, 226, 112, 255 } },
+        { id = "diamond3", kind = "diamonds", amount = 3,   weight = 5,  label = "3 钻石",   color = { 132, 198, 255, 255 } },
+        { id = "coins80",  kind = "coins",    amount = 80,  weight = 9,  label = "80 金币",  color = { 255, 150, 48, 255 } },
+        { id = "diamond5", kind = "diamonds", amount = 5,   weight = 3,  label = "5 钻石",   color = { 180, 156, 255, 255 } },
+    },
+    -- 抽到「角色皮肤」时若已集齐全部付费皮肤，折算为金币
+    SkinDuplicateCoins = 120,
 }
 
 -- 皮肤表：每个角色 1 个经典（免费）+ 付费皮肤（金币购买），共 10 角色 19 款（灯笼暂无付费款）。
@@ -379,6 +391,9 @@ end
 -- 界面图片资源（由 assets/generators/gen_ui.py 生成）
 Settings.UI = {
     CoinImage = "image/ui/coin.png",
+    DiamondImage = "image/ui/diamond.png",
+    WheelImage = "image/ui/wheel.png",
+    WheelPointerImage = "image/ui/wheel_pointer.png",
     MenuBackground = "image/ui/menu_bg.png",
     LogoTitle = "image/ui/logo_title.png",
 }
@@ -494,6 +509,9 @@ Settings.Textures = {
     Background = "image/game/Background.png",
     BackGroundBack = "image/game/BackGroundBack.png",
     BackdropWinter = "image/game/BackdropWinter.png",
+    BackdropPixel = "image/game/BackdropPixel.png",
+    GroundPixel = "image/game/GroundPixel.png",
+    PlatformPixel = "image/game/PlatformPixel.png",
     BlueBase = "image/game/BlueBase.png",
     RedBase = "image/game/RedBase.png",
     Hat = "image/game/Hat.png",
@@ -525,6 +543,22 @@ Settings.PixelFx = {
         ring4 = { x = 43, y = 67, w = 37, h = 37 }, ring5 = { x = 67, y = 1, w = 53, h = 53 },
         snow = { x = 16, y = 135, w = 6, h = 6 }, spark = { x = 23, y = 135, w = 5, h = 5 },
         star = { x = 93, y = 109, w = 9, h = 9 },
+    },
+}
+
+-- 开局入场演出像素特效图集（assets/generators/gen_intro_fx.py 生成，64x32）：
+-- 闪烁星芒 / 8 角闪星 / 星尘点 / 横向速度线 / 落地雪尘 / 星屑小方点；白色灰阶运行时染色。
+Settings.IntroFx = {
+    path = "image/fx/IntroFx.png",
+    sheetW = 64, sheetH = 32,
+    px = 2 / Settings.BasePpu,   -- 一个特效像素的世界尺寸（与角色像素同格）
+    frames = {
+        bit = { x = 1, y = 15, w = 4, h = 4 },
+        dust = { x = 27, y = 1, w = 11, h = 7 },
+        glint = { x = 55, y = 1, w = 5, h = 5 },
+        spark8 = { x = 1, y = 1, w = 13, h = 13 },
+        streak = { x = 39, y = 1, w = 15, h = 5 },
+        twinkle = { x = 15, y = 1, w = 11, h = 11 },
     },
 }
 
@@ -633,7 +667,6 @@ Settings.Matchmaking = {
 Settings.Network = {
     MaxPlayers = 6,             -- 3v3
     TickRate = 1 / 30,          -- 服务端输入采样与状态广播间隔
-    JumpPadSyncInterval = 0.5,
 }
 
 -- 远程事件名

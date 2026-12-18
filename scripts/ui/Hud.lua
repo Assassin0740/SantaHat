@@ -28,6 +28,9 @@ Hud.notice = nil       -- 持续提示（如联机断开等待重连）
 Hud.viewerId = 0       -- 联机客户端自己的 playerId / 阵营（单机用 Hud.localPlayer，不填这里）
 Hud.viewerCamp = 0
 Hud.insets = { left = 0, top = 0, right = 0, bottom = 0 }  -- 当前帧安全区（基准像素）
+Hud.tutorial = false   -- 首次新手体验局：对局内分步实战提示
+Hud.tutorialTime = 0
+Hud.tutorialText = nil
 
 -- ----------------------------------------------------------------------------
 -- 初始化
@@ -50,6 +53,9 @@ function Hud.Init(sim, localPlayer, onStart, onRestart)
     Hud.notice = nil
     Hud.viewerId = 0
     Hud.viewerCamp = 0
+    Hud.tutorial = false
+    Hud.tutorialTime = 0
+    Hud.tutorialText = nil
 end
 
 --- 联机客户端：告诉结算面板“我是谁”（用于显示胜负/个人战绩）
@@ -92,12 +98,19 @@ function Hud.SetMatchNode(node)
     Hud.matchNode = node
 end
 
-function Hud.OnMatchStart()
+---@param tutorial? boolean 是否首次新手体验局（对局内显示分步实战提示）
+function Hud.OnMatchStart(tutorial)
     Hud.ShowBanner(Text.bannerReady, 1.0, { 255, 255, 255 })
+    Hud.tutorial = tutorial == true
+    Hud.tutorialTime = 0
+    Hud.tutorialText = nil
 end
 
 function Hud.OnMatchReset()
     Hud.banner = nil
+    Hud.tutorial = false
+    Hud.tutorialTime = 0
+    Hud.tutorialText = nil
 end
 
 ---@param text string
@@ -118,6 +131,25 @@ function Hud.OnEvent(ev)
     end
 end
 
+--- 首次体验局的实战引导文案：按玩家当前进度给下一步提示（边玩边学）
+---@return string|nil
+local function TutorialStepText()
+    local p = Hud.localPlayer
+    if p == nil then return nil end
+    local st = p.stats or {}
+    local deposited = st.deposited or 0
+    local hits = st.hits or 0
+    local worn = (p.wornHats ~= nil) and #p.wornHats or 0
+    if deposited >= 1 then
+        if hits >= 1 then return Text.tutDefend end
+        return Text.tutThrow
+    end
+    if worn > 0 or (st.stolen or 0) >= 1 then
+        return Text.tutCarry
+    end
+    return Text.tutSteal
+end
+
 ---@param dt number
 function Hud.Update(dt)
     Hud.time = Hud.time + dt
@@ -125,6 +157,18 @@ function Hud.Update(dt)
     if Hud.banner then
         Hud.banner.t = Hud.banner.t + dt
         if Hud.banner.t >= Hud.banner.life then Hud.banner = nil end
+    end
+    if Hud.tutorial then
+        Hud.tutorialTime = Hud.tutorialTime + dt
+        local state = Hud.sim and Hud.sim.state or 2
+        if Hud.tutorialTime > 26 or state == 3 then
+            Hud.tutorial = false
+            Hud.tutorialText = nil
+        else
+            Hud.tutorialText = TutorialStepText()
+        end
+    else
+        Hud.tutorialText = nil
     end
 end
 
@@ -335,6 +379,11 @@ function Hud.Draw(ctx, w, h)
         Hud.DrawIntroHint(ctx, w, h, st.elapsed)
     end
 
+    -- 新手体验局：分步实战提示（边玩边学，完成一步自动切下一步）
+    if st.state == 2 and Hud.tutorial and Hud.tutorialText then
+        Hud.DrawTutorialHint(ctx, w, h, Hud.tutorialText, Hud.tutorialTime)
+    end
+
     if Hud.banner then
         Hud.DrawBanner(ctx, w, h)
     end
@@ -377,6 +426,43 @@ function Hud.DrawIntroHint(ctx, w, h, elapsed)
     nvgStrokeColor(ctx, nvgRGBA(46, 128, 246, math.floor(255 * alpha)))
     nvgStroke(ctx)
     nvgFillColor(ctx, nvgRGBA(22, 46, 104, math.floor(250 * alpha)))
+    nvgText(ctx, cx, cy - 1, text, nil)
+end
+
+--- 新手体验局分步提示：金边果冻胶囊 + 轻微呼吸（放在目标提示下方，不遮挡顶栏）
+---@param ctx NVGContextWrapper
+---@param w integer
+---@param h integer
+---@param text string
+---@param t number 进入对局后的时间
+function Hud.DrawTutorialHint(ctx, w, h, text, t)
+    local alpha = 1
+    if t < 0.5 then alpha = t / 0.5 end
+    if t > 24 then alpha = math.max(0, 1 - (t - 24) / 2) end
+    if alpha <= 0.01 or text == nil or text == "" then return end
+    local fs = 17
+    nvgFontFace(ctx, "sans")
+    nvgFontSize(ctx, fs)
+    nvgTextAlign(ctx, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE)
+    local bounds = nvgTextBounds(ctx, 0, 0, text, nil) or (#text * fs)
+    local pw, ph = math.min(bounds + 48, w - 24), 42
+    local ins = Hud.insets or { left = 0, top = 0, right = 0, bottom = 0 }
+    local cx = ins.left + (w - ins.left - ins.right) * 0.5
+    local cy = ins.top + 140 + math.floor(math.sin(t * 4.2) * 2)
+    local pulse = 0.5 + 0.5 * math.sin(t * 5.5)
+    nvgBeginPath(ctx)
+    nvgRoundedRect(ctx, cx - pw * 0.5, cy - ph * 0.5 + 4, pw, ph, ph * 0.5)
+    nvgFillColor(ctx, nvgRGBA(8, 24, 64, math.floor(100 * alpha)))
+    nvgFill(ctx)
+    nvgBeginPath(ctx)
+    nvgRoundedRect(ctx, cx - pw * 0.5, cy - ph * 0.5, pw, ph, ph * 0.5)
+    nvgFillPaint(ctx, nvgLinearGradient(ctx, 0, cy - ph * 0.5, 0, cy + ph * 0.5,
+        nvgRGBA(255, 252, 226, math.floor(248 * alpha)), nvgRGBA(255, 236, 168, math.floor(248 * alpha))))
+    nvgFill(ctx)
+    nvgStrokeWidth(ctx, 3)
+    nvgStrokeColor(ctx, nvgRGBA(236, 150, 20, math.floor((200 + 55 * pulse) * alpha)))
+    nvgStroke(ctx)
+    nvgFillColor(ctx, nvgRGBA(92, 44, 0, math.floor(252 * alpha)))
     nvgText(ctx, cx, cy - 1, text, nil)
 end
 
@@ -781,6 +867,36 @@ function Hud.DrawGameOver(ctx, w, h, st)
             nvgTextAlign(ctx, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE)
             nvgFillColor(ctx, nvgRGBA(196, 96, 0, 255))
             nvgText(ctx, startX + iconSize + gap, textY, coinText, nil)
+            nvgTextAlign(ctx, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE)
+        end
+        if rec.diamondsEarned ~= nil then
+            local diaText = string.format(Text.rewardDiamondFormat, rec.diamondsEarned or 0, rec.diamonds or 0)
+            nvgFontSize(ctx, 14)
+            local adv = nvgTextBounds(ctx, 0, 0, diaText, nil) or (#diaText * 14)
+            local iconSize, gap = 16, 7
+            local totalW = iconSize + gap + adv
+            local startX = ux - totalW * 0.5
+            local textY = lineY + 47
+            local dx, dy = startX + iconSize * 0.5, textY
+            -- 像素风菱形钻石小图标（矢量硬边，与商店钻石同色系）
+            nvgBeginPath(ctx)
+            nvgMoveTo(ctx, dx, dy - 8)
+            nvgLineTo(ctx, dx + 7, dy - 2)
+            nvgLineTo(ctx, dx, dy + 8)
+            nvgLineTo(ctx, dx - 7, dy - 2)
+            nvgClosePath(ctx)
+            nvgFillColor(ctx, nvgRGBA(80, 190, 255, 255))
+            nvgFill(ctx)
+            nvgBeginPath(ctx)
+            nvgMoveTo(ctx, dx, dy - 8)
+            nvgLineTo(ctx, dx + 7, dy - 2)
+            nvgLineTo(ctx, dx, dy - 1)
+            nvgClosePath(ctx)
+            nvgFillColor(ctx, nvgRGBA(196, 246, 255, 255))
+            nvgFill(ctx)
+            nvgTextAlign(ctx, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE)
+            nvgFillColor(ctx, nvgRGBA(26, 108, 186, 255))
+            nvgText(ctx, startX + iconSize + gap, textY, diaText, nil)
             nvgTextAlign(ctx, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE)
         end
     end

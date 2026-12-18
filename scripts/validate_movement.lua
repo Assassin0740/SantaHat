@@ -1,9 +1,9 @@
 -- ============================================================================
--- validate_movement.lua — 跳跃/平台/跳板/二段跳手感与规则自动化验证
+-- validate_movement.lua — 跳跃/平台/二段跳手感与规则自动化验证
 -- 茄子（二段跳）开局，清掉全部 Bot 避免干扰，用 Input.override 注入与
 -- Input.Read 同结构的输入，验证：
 --   1) 满跳高度   2) 短按松开截断（可变跳高）   3) 二段跳第二段抬升
---   4) 走到 x=-2 跳板被弹到 4.8 世界单位以上   5) 跳上中间平台并站稳
+--   4) 走过原跳板位置（x≈-2）不再被弹起（跳板已移除）   5) 跳上中间平台并站稳
 -- ============================================================================
 
 local Standalone = require("network.Standalone")
@@ -40,7 +40,8 @@ local wait = 0
 local pass, fail = 0, 0
 
 local startY, maxY, leftGround = 0, 0, false
-local fullRise, shortRise, doubleRise, padRise = 0, 0, 0, 0
+local fullRise, shortRise, doubleRise = 0, 0, 0
+local padStartY = 0
 local groundY = 0
 local baseJump, baseBoing = 0, 0
 local firstReleased, secondPressed = false, false
@@ -190,68 +191,49 @@ Standalone.onTick = function(dt)
     if phase == "after_double" then
         wait = wait - dt
         if wait <= 0 then
-            -- 走到 x=-2 跳板（清掉 Bot，路上只有本地输入）
+            -- 走过原跳板位置（x=-2 附近），应保持在地面、不再触发 Boing
             baseBoing = boingCount
             Input.override = { moveX = 1 }
-            phase = "walk_pad"
             pt = 0
+            phase = "walk_mid"
         end
         return
     end
 
-    if phase == "walk_pad" then
+    if phase == "walk_mid" then
         local x, y = Pos()
-        if boingCount > baseBoing then
-            padRise = y
+        if x >= -0.6 then
             Input.override = {}
-            maxY = y
-            -- 记录起跳前地面高度：用当前 Boing 触发时的位置估算起点（节点相对地面）
-            groundY = select(2, Pos())
-            phase = "pad_air"
+            padStartY = y
             pt = 0
-            return
-        end
-        if x >= -2.0 and x <= -1.2 then
-            -- 到跳板触发区中心附近，站住等跳板判定
-            Input.override = {}
-        elseif x > 2.0 then
-            P("WALK_PAD missed x=%.2f boing=%d", x, boingCount)
-            Check("jump_pad_trigger", false, "walked past pad")
-            phase = "done"
-            return
-        end
-        if pt > 7.0 then
-            P("WALK_PAD timeout x=%.2f boing=%d", x, boingCount)
-            Check("jump_pad_trigger", false, "timeout")
+            phase = "pad_idle"
+        elseif pt > 8.0 then
+            P("WALK_MID timeout x=%.2f boing=%d", x, boingCount)
+            Check("no_jump_pad", false, string.format("walk timeout x=%.2f", x))
             phase = "done"
         end
         return
     end
 
-    if phase == "pad_air" then
+    if phase == "pad_idle" then
         local x, y = Pos()
-        if y > maxY then maxY = y end
-        if pt >= 1.6 or (pt > 0.35 and me.isGrounded) then
-            -- Boing 触发瞬间玩家节点在地面高度约 groundY（已离开跳板检测时被弹起），
-            -- 用与前面同样的地面基准 groundY 计算相对抬升更稳：这里记录 Boing 后最高点相对地面。
-            local baseY = groundY
-            local rise = maxY - baseY
-            P("PAD_LAUNCH x=%.2f maxY=%.2f baseY=%.2f rise=%.2f grounded=%s t=%.2f",
-                x, maxY, baseY, rise, tostring(me.isGrounded), pt)
-            Check("jump_pad_launch", boingCount > baseBoing and rise > 4.0,
-                string.format("boing=%d rise=%.2f", boingCount - baseBoing, rise))
-            phase = "to_platform"
+        if pt >= 0.8 or boingCount > baseBoing then
+            local dy = y - padStartY
+            P("NO_PAD x=%.2f y=%.2f dy=%.2f grounded=%s boing=%d", x, y, dy, tostring(me.isGrounded), boingCount - baseBoing)
+            Check("no_jump_pad", boingCount == baseBoing and me.isGrounded and math.abs(dy) < 0.08,
+                string.format("boing=%d grounded=%s dy=%.2f", boingCount - baseBoing, tostring(me.isGrounded), dy))
             Input.override = { moveX = -1 }
+            phase = "to_platform"
             pt = 0
             wait = 0
-            return
         end
         return
     end
 
     if phase == "to_platform" then
         local x, y = Pos()
-        if x <= -4.4 or pt > 3.5 then
+        -- 停在中间平台（中心 x=-4.4，宽 2.45）的右侧外沿，避免从正下方起跳撞到平台底面
+        if x <= -2.5 or pt > 3.5 then
             Input.override = {}
             wait = 0.3
             phase = "pre_platform"
@@ -266,6 +248,7 @@ Standalone.onTick = function(dt)
         if wait <= 0 then
             Input.override = { jumpHeld = true }
             ResetJumpTrack()
+            firstReleased, secondPressed = false, false
             phase = "platform_jump"
             wait = 0
         end
@@ -274,8 +257,20 @@ Standalone.onTick = function(dt)
 
     if phase == "platform_jump" then
         TrackY()
-        -- 上升半个身位后保持按键，落地瞬间确认是否站在平台上
-        if (leftGround and me.isGrounded and pt > 0.3) or pt > 3.0 then
+        -- 先起跳到平台上方（二段跳抬高），再向左移动到平台正上方并松手落到平台上
+        if not firstReleased and pt >= 0.30 then
+            Input.override = { moveX = -1 }
+            firstReleased = true
+        elseif firstReleased and not secondPressed and pt >= 0.34 then
+            Input.override = { jumpHeld = true, moveX = -1 }
+            secondPressed = true
+        elseif secondPressed and Input.override.moveX == -1 then
+            local px = Pos()
+            if px <= -4.0 then
+                Input.override = { jumpHeld = true }
+            end
+        end
+        if (leftGround and me.isGrounded and pt > 0.3) or pt > 3.2 then
             local x, y = Pos()
             Input.override = {}
             P("PLATFORM_JUMP x=%.2f y=%.2f grounded=%s rise=%.2f t=%.2f",

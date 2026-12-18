@@ -1,0 +1,214 @@
+-- ============================================================================
+-- validate_shop_wheel.lua — 新版商店（大卡滚动列表 / 皮肤·转盘切换 / 幸运转盘）
+-- 与手机/电脑顶部信息区尺寸区分验证（1920x1080 基准视口，结尾停留在幸运轮盘页供截图）
+-- ============================================================================
+
+local Standalone = require("network.Standalone")
+local Settings = require("config.Settings")
+local Profile = require("core.Profile")
+local Menu = require("ui.Menu")
+local UI = require("urhox-libs/UI")
+
+Standalone.Start()
+
+local pass, fail = 0, 0
+local t = 0
+local phase = "init"
+local phaseTimer = 0
+local sv = nil
+local savedState = nil
+
+local function P(fmt, ...)
+    print("[SHOP] " .. string.format(fmt, ...))
+end
+
+local function Check(name, cond, detail)
+    if cond then pass = pass + 1 else fail = fail + 1 end
+    P("CHECK %s %s %s", name, cond and "PASS" or "FAIL", detail or "")
+end
+
+local function OwnedSkinCount()
+    local st = Menu.GetShopState()
+    local paidOwned = 0
+    for _, s in ipairs(st.skins or {}) do
+        if s.price > 0 and s.owned then paidOwned = paidOwned + 1 end
+    end
+    return paidOwned
+end
+
+Standalone.onTick = function(dt)
+    t = t + dt
+    phaseTimer = phaseTimer + dt
+
+    if phase == "init" then
+        if t < 0.5 then return end
+        Profile.SetTutorialSeen(true)
+        if Menu.IsHelpVisible() then Menu.HideHelp() end
+        Profile.ResetProgress()
+        Profile.AddCoins(250)
+        Profile.AddDiamonds(30, true)
+        Menu.RefreshCoins()
+
+        -- 1) 顶部信息区：桌面 vs 手机尺寸区分
+        local tbD = Menu.GetTopBarState()
+        Check("topbar_desktop_sizes", tbD.mobile == false and tbD.avatar == 52 and tbD.badgeWidth == 126
+            and tbD.badgeHeight == 40 and tbD.badgeIcon == 22 and tbD.badgeFont == 16
+            and tbD.bpBadgeWidth == 126 and tbD.bpBadgeHeight == 40 and tbD.bpBadgeIcon == 22,
+            string.format("mobile=%s avatar=%s badge=%sx%s icon=%s font=%s",
+                tostring(tbD.mobile), tostring(tbD.avatar), tostring(tbD.badgeWidth),
+                tostring(tbD.badgeHeight), tostring(tbD.badgeIcon), tostring(tbD.badgeFont)))
+        Menu.SetMobileOverride(true)
+        local tbM = Menu.GetTopBarState()
+        Check("topbar_mobile_sizes", tbM.mobile == true and tbM.avatar == 40 and tbM.badgeWidth == 102
+            and tbM.badgeHeight == 34 and tbM.badgeIcon == 18 and tbM.badgeFont == 14
+            and tbM.bpBadgeWidth == 102 and tbM.bpBadgeHeight == 34 and tbM.bpBadgeIcon == 18
+            and tbM.avatar ~= tbD.avatar and tbM.badgeWidth ~= tbD.badgeWidth
+            and tbM.badgeHeight < tbD.badgeHeight and tbM.badgeFont < tbD.badgeFont,
+            string.format("mobile=%s avatar=%s badge=%sx%s icon=%s font=%s",
+                tostring(tbM.mobile), tostring(tbM.avatar), tostring(tbM.badgeWidth),
+                tostring(tbM.badgeHeight), tostring(tbM.badgeIcon), tostring(tbM.badgeFont)))
+        Menu.SetMobileOverride(nil)
+        local tbD2 = Menu.GetTopBarState()
+        Check("topbar_restore_desktop", tbD2.mobile == false and tbD2.avatar == 52 and tbD2.badgeWidth == 126,
+            string.format("mobile=%s avatar=%s badge=%s", tostring(tbD2.mobile),
+                tostring(tbD2.avatar), tostring(tbD2.badgeWidth)))
+
+        -- 2) 打开商店（默认皮肤大卡列表）
+        Menu.ShowShop()
+        phase = "open_wait"
+        phaseTimer = 0
+        return
+    end
+
+    if phase == "open_wait" then
+        if phaseTimer < 0.35 then return end
+        local ss = Menu.GetShopState()
+        Check("shop_open_skins_tab", ss.visible == true and ss.tab == "skins" and ss.cardCount == #Settings.Skins,
+            string.format("visible=%s tab=%s cards=%d", tostring(ss.visible), tostring(ss.tab), ss.cardCount))
+        Check("shop_big_card_layout", ss.cardWidth <= 1360 and ss.cardWidth > 1000 and ss.columns == 3
+            and ss.itemWidth > 380 and ss.portrait >= 200 and ss.buttonHeight >= 54,
+            string.format("card=%dx%s cols=%d item=%d portrait=%d btnH=%d",
+                ss.cardWidth, tostring(ss.cardHeight), ss.columns, ss.itemWidth, ss.portrait, ss.buttonHeight))
+        Check("shop_scrollable", ss.canScroll == true and ss.contentHeight > ss.viewHeight + 100
+            and ss.scrollY == 0 and ss.viewHeight > 400,
+            string.format("content=%.1f view=%.1f scrollY=%.1f", ss.contentHeight, ss.viewHeight, ss.scrollY))
+        sv = UI.FindById("shopScroll")
+        Check("scroll_view_found", sv ~= nil and sv.SetScrollDirect ~= nil, tostring(sv ~= nil))
+        if sv then sv:SetScrollDirect(0, 220) end
+        phase = "scroll_wait"
+        phaseTimer = 0
+        return
+    end
+
+    if phase == "scroll_wait" then
+        if phaseTimer < 0.15 then return end
+        local ss = Menu.GetShopState()
+        savedState = ss
+        Check("scroll_moved", ss.scrollY > 100, string.format("scrollY=%.1f content=%.1f", ss.scrollY, ss.contentHeight))
+        if sv and sv.ScrollToBottom then sv:ScrollToBottom() end
+        phase = "scroll_bottom"
+        phaseTimer = 0
+        return
+    end
+
+    if phase == "scroll_bottom" then
+        if phaseTimer < 0.15 then return end
+        local ss = Menu.GetShopState()
+        local maxY = math.max(0, ss.contentHeight - ss.viewHeight)
+        Check("scroll_to_bottom", maxY > 100 and ss.scrollY > maxY - 5,
+            string.format("scrollY=%.1f max=%.1f", ss.scrollY, maxY))
+        if sv and sv.ScrollToTop then sv:ScrollToTop() end
+        phase = "scroll_top"
+        phaseTimer = 0
+        return
+    end
+
+    if phase == "scroll_top" then
+        if phaseTimer < 0.15 then return end
+        local ss = Menu.GetShopState()
+        Check("scroll_back_top", ss.scrollY < 1, string.format("scrollY=%.2f", ss.scrollY))
+
+        -- 3) 切换到幸运转盘列表
+        Menu.SetShopTab("wheel")
+        phase = "wheel_wait"
+        phaseTimer = 0
+        return
+    end
+
+    if phase == "wheel_wait" then
+        if phaseTimer < 0.3 then return end
+        local ws = Menu.GetWheelState()
+        local ss = Menu.GetShopState()
+        Check("wheel_tab_active", ss.tab == "wheel" and ws.visible == true and ws.cost == 2 and ws.cost10 == 18
+            and ws.stageSize >= 150 and #ws.prizes == 8 and ws.rotation == 0,
+            string.format("tab=%s visible=%s cost=%d/%d stage=%d prizes=%d rot=%.1f",
+                tostring(ss.tab), tostring(ws.visible), ws.cost, ws.cost10, ws.stageSize, #ws.prizes, ws.rotation))
+
+        -- 4) 单抽（固定 0.0 → 30 金币扇区）
+        Profile.SetWheelRandom(function() return 0.0 end)
+        local coinsBefore, diaBefore = Profile.GetCoins(), Profile.GetDiamonds()
+        local ok, res, msg = Menu.SpinWheel(1)
+        local ws1 = Menu.GetWheelState()
+        Check("wheel_spin1_ok", ok == true and res == "ok" and ws1.diamondBalance == diaBefore - 2
+            and ws1.coinBalance == coinsBefore + 30 and ws1.lastResult ~= nil
+            and ws1.lastResult.prize.index == 1 and ws1.lastResult.prize.kind == "coins"
+            and string.find(ws1.message, "30", 1, true) ~= nil
+            and math.abs(ws1.rotation - (-742.5)) < 0.01 and ws1.spins == 1
+            and math.abs((ws1.lastResult.prize.angle + ws1.rotation) % 360) < 0.01,
+            string.format("ok=%s res=%s coins=%d diamonds=%d rot=%.1f msg=%s",
+                tostring(ok), tostring(res), ws1.coinBalance, ws1.diamondBalance, ws1.rotation, tostring(msg)))
+
+        -- 5) 十连（固定 0.55 → 皮肤扇区）：9 款付费皮肤全拿 + 1 次重复折算 120 金币
+        Profile.SetWheelRandom(function() return 0.55 end)
+        local coinsBefore10 = Profile.GetCoins()
+        local ok10, res10, msg10 = Menu.SpinWheel(10)
+        local ws2 = Menu.GetWheelState()
+        local ownedPaid = OwnedSkinCount()
+        Check("wheel_spin10_skins", ok10 == true and res10 == "ok" and ws2.diamondBalance == 10
+            and ws2.coinBalance == coinsBefore10 + 120 and ws2.spins == 11
+            and ws2.lastResult ~= nil and ws2.lastResult.count == 10 and ws2.lastResult.diamondsWon == 0
+            and ws2.lastResult.coinsWon == 120 and ownedPaid == 9
+            and math.abs(ws2.rotation - (-1597.5)) < 0.01
+            and math.abs((ws2.lastResult.prize.angle + ws2.rotation) % 360) < 0.01
+            and string.find(ws2.message, "十连抽", 1, true) ~= nil,
+            string.format("ok=%s res=%s coins=%d diamonds=%d ownedPaid=%d rot=%.1f msg=%s",
+                tostring(ok10), tostring(res10), ws2.coinBalance, ws2.diamondBalance, ownedPaid,
+                ws2.rotation, tostring(msg10)))
+
+        -- 6) 钻石不足（10 钻抽十连需 18，差 8）：不扣钻石、提示差额
+        local okIns, resIns, msgIns = Menu.SpinWheel(10)
+        local ws3 = Menu.GetWheelState()
+        Check("wheel_insufficient_ui", okIns == false and resIns == "insufficient"
+            and ws3.diamondBalance == 10 and ws3.spins == 11
+            and string.find(msgIns, "钻石不足", 1, true) ~= nil
+            and string.find(msgIns, "8", 1, true) ~= nil,
+            string.format("ok=%s res=%s diamonds=%d msg=%s", tostring(okIns), tostring(resIns),
+                ws3.diamondBalance, tostring(msgIns)))
+
+        -- 7) 单抽拿到 1 钻石扇区（0.25 * 103 = 25.75 → 第 2 扇区 1 钻石，钻石 10-2+1=9）
+        Profile.SetWheelRandom(function() return 0.25 end)
+        local okD, resD = Menu.SpinWheel(1)
+        local ws4 = Menu.GetWheelState()
+        Check("wheel_spin1_diamond", okD == true and resD == "ok" and ws4.lastResult.prize.index == 2
+            and ws4.lastResult.prize.kind == "diamonds" and ws4.lastResult.diamondsWon == 1
+            and ws4.diamondBalance == 9 and ws4.spins == 12
+            and math.abs((ws4.lastResult.prize.angle + ws4.rotation) % 360) < 0.01
+            and string.find(ws4.message, "1 钻石", 1, true) ~= nil,
+            string.format("ok=%s res=%s diamonds=%d msg=%s", tostring(okD), tostring(resD),
+                ws4.diamondBalance, tostring(ws4.message)))
+        Profile.SetWheelRandom(nil)
+
+        -- 8) 切回皮肤列表：转盘抽到的皮肤已拥有且未装备也算已拥有
+        Menu.SetShopTab("skins")
+        local ssEnd = Menu.GetShopState()
+        Check("tab_back_skins", ssEnd.tab == "skins" and ssEnd.visible == true and ssEnd.diamonds == 9,
+            string.format("tab=%s diamonds=%d", tostring(ssEnd.tab), ssEnd.diamonds))
+        -- 截图留在转盘页
+        Menu.SetShopTab("wheel")
+        P("RESULT pass=%d fail=%d", pass, fail)
+        phase = "done"
+        return
+    end
+end
+
+P("entry loaded")

@@ -9,7 +9,7 @@ local Text = {}
 Text.gameTitle = "雪帽大作战"
 Text.subtitle = "3v3 抢帽对战 · 90 秒 · 基地里帽子多的一方获胜"
 Text.controlsShort = "移动 WASD/摇杆 · 跳跃 空格 · 蓄力投掷 J / 鼠标左键"
-Text.helpTitle = "怎么玩《雪帽大作战》"
+Text.helpTitle = "3 秒上手"
 Text.helpButton = "玩法说明"
 Text.startButton = "开始游戏"
 -- 主界面（球球大作战风：实时 AI 演示对局铺满背景，玩家信息/大按钮/快捷坞悬浮其上）
@@ -83,32 +83,48 @@ Text.matchmakingHintFormat = "满 6 名真人立即开局；超过 %d 秒将自�
 Text.matchmakingNow = "立即人机开局"
 Text.matchmakingCancel = "取消匹配"
 
--- 金币与皮肤商店
+-- 金币 / 钻石与商店、转盘
 Text.shopButtonFormat = "商店：%d 金币"
-Text.shopTitle = "皮肤商店"
-Text.shopCoinsFormat = "当前金币：%d"
-Text.shopDesc = "完成对局获得金币：参与 +%d · 胜利 +%d · 每顶入库 +%d · 每顶抢帽 +%d · 每次命中 +%d。点击已拥有皮肤即可装备；付费皮肤附带专属圣诞帽外观（背上帽子自动换造型）。"
+Text.shopTitle = "商店"
+Text.shopTabSkins = "皮肤商店"
+Text.shopTabWheel = "幸运转盘"
+Text.shopCoinsFormat = "金币：%d"
+Text.shopDiamondsFormat = "钻石：%d"
+Text.shopScrollHint = "上下滑动查看更多"
 Text.shopClose = "关闭"
 Text.shopEquippedFormat = "已装备：%s"
 Text.shopBoughtFormat = "购买成功并已装备：%s（-%d 金币）"
-Text.shopInsufficientFormat = "金币不足，还差 %d 金币（完成对局可获得金币）"
+Text.shopInsufficientFormat = "金币不足，还差 %d 金币"
+Text.shopInsufficientDiamondsFormat = "钻石不足，还差 %d 钻石（每局对战都能获得钻石）"
 Text.shopOwnedTag = "已拥有"
 Text.shopPriceFormat = "%s %d金币"
 Text.shopEquippedPrefix = "▶ "
 Text.shopUnknownSkin = "未知皮肤"
+Text.shopWheelTitle = "幸运转盘"
+Text.shopWheelHint = "抽角色皮肤 / 金币 / 钻石"
+Text.shopWheelSpinFormat = "抽一次（%d 钻石）"
+Text.shopWheelSpin10Format = "十连抽（%d 钻石）"
+Text.shopWheelSkinFormat = "抽中皮肤：%s"
+Text.shopWheelCoinsFormat = "抽中 %d 金币"
+Text.shopWheelDiamondsFormat = "抽中 %d 钻石"
+Text.shopWheel10Format = "十连抽：皮肤×%d · 金币+%d · 钻石+%d"
+Text.shopWheelDupFormat = "重复皮肤折算 %d 金币"
 Text.soloModeHint = "当前为单机启动：联机匹配需从平台联机入口进入（点击模式按钮查看说明）"
 Text.rewardFormat = "本局金币 +%d（当前共 %d 金币）"
+Text.rewardDiamondFormat = "钻石 +%d（当前共 %d 钻石）"
 
--- 玩法说明正文（首局自动弹出 / 选角页可随时重看）
+-- 新手引导（首次进入极简说明 + 直接开局体验）
+Text.tutorialStart = "开始体验一局"
+Text.tutSteal = "① 冲向对面基地，碰到帽子就会自动背上！"
+Text.tutCarry = "② 背回己方基地，碰到基地就入库！"
+Text.tutThrow = "③ 干得漂亮！按住雪球键蓄力，松手投掷砸晕对手！"
+Text.tutDefend = "④ 帽子越多跑得越慢，被砸中会掉帽，注意走位！"
+
+-- 玩法说明正文（首局自动弹出 / 选角页可随时重看；精简为 3 行：目标 / 操作 / 技巧）
 Text.helpLines = {
-    "目标：去对面基地抢帽子，背回己方基地入库；90 秒结束时，基地里帽子多的一方获胜。",
-    "① 碰到对方基地里的帽子就能背上，带回己方基地碰到基地即入库。",
-    "② 先把对手基地的帽子清空，直接获胜。",
-    "③ 平局进入加时：抢到金帽并成功入库的一方获胜。",
-    "④ 背上的帽子越多跑得越慢；被雪球砸中会眩晕并掉帽。",
-    "键鼠：WASD 移动 · 空格跳跃 · 按住鼠标左键或 J 蓄力（按下立刻出现雪球），鼠标瞄准，松开投掷；0.1 秒内松手雪球原地炸开。",
-    "触屏：左下摇杆移动 · 右下「跳 / 雪球」按钮 · 蓄力时用右侧摇杆瞄准，松开投掷。",
-    "角色：垃圾桶拾取范围大 · 雷电重炮击退 · 茄子二段跳冲刺 · 桃子只掉顶蓄力全速 · 白桶受击掉一半 · 饭团越跑越快 · 蘑菇三段跳滑翔 · 布丁最抗晕软弹 · 灯笼投球更快 · 雪人跳得更高。",
+    "目标：冲到对面基地碰到帽子就自动背上，再跑回己方基地入库；90 秒结束时基地帽子多的一方获胜，清空对手基地直接获胜。",
+    "操作：WASD / 左下摇杆移动 · 空格 / 跳键跳跃 · 按住 J 或鼠标左键 / 雪球键蓄力，松手投掷（触屏用右侧摇杆瞄准）。",
+    "技巧：背的帽子越多跑得越慢，被雪球砸中会眩晕掉帽；10 个角色各有特长（选角页可看特性）。",
 }
 
 -- 联机阻断面板

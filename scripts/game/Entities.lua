@@ -496,31 +496,6 @@ function Entities.OnHitBySnowball(sim, p, stunTime)
     return Entities.DropAllHats(sim, p)
 end
 
--- ----------------------------------------------------------------------------
--- 跳板
--- ----------------------------------------------------------------------------
-
---- 弹起：给定竖直初速度，返还空中跳跃次数
----@param p table
----@param verticalSpeed number
-function Entities.Launch(p, verticalSpeed)
-    local v = p.body.linearVelocity
-    p.body.linearVelocity = Vector2(v.x, verticalSpeed)
-    p.body.awake = true
-    p.isGrounded = false
-    p.groundContacts = 0
-    p.jumpsLeft = Entities.MaxJumps(p)
-    p.jumpCut = false            -- 弹射不参与可变跳高
-end
-
---- 按「想要的高度」反算初速度
----@param height number
----@return number
-function Entities.LaunchSpeedForHeight(height)
-    local g = Settings.Physics.Gravity * Settings.Physics.PlayerGravityScale
-    return math.sqrt(2 * g * math.max(0.1, height))
-end
-
 -- ============================================================================
 -- 帽子
 -- ============================================================================

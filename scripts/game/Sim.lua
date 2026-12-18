@@ -506,7 +506,6 @@ function Sim:Update(dt)
     self:UpdatePlayers(dt)
     self:UpdateHats(dt)
     self:UpdateSnowballs(dt)
-    self:UpdateJumpPads(dt)
     self:ScanBases(dt)
     self:SyncPlayers()
     self:SyncState(false)
@@ -825,48 +824,6 @@ function Sim:OnSnowballContact(ball, otherNode)
     -- 打到地面 / 自己：只留一团雪花
     local bp = ball.node.position2D
     self:Emit("HitGround", { x = bp.x, y = bp.y })
-end
-
--- ----------------------------------------------------------------------------
--- 跳板
--- ----------------------------------------------------------------------------
-
----@param dt number
-function Sim:UpdateJumpPads(dt)
-    local J = Settings.JumpPad
-    for _, pad in ipairs(World.jumpPads) do
-        if pad.cooldown > 0 then pad.cooldown = pad.cooldown - dt end
-        if pad.animT >= 0 then
-            pad.animT = pad.animT + dt / 0.32
-            if pad.animT >= 1 then pad.animT = -1 end
-        end
-
-        if pad.cooldown <= 0 and self:CanControl() then
-            local cx = pad.x + J.DetectOffset.x
-            local cy = pad.y + J.DetectOffset.y
-            local hw, hh = J.DetectSize.x * 0.5, J.DetectSize.y * 0.5
-
-            local B = Settings.PlayerBody
-            for _, p in pairs(Entities.Players) do
-                local pos = p.node.position2D
-                -- 按碰撞体 AABB 判重叠（与 Unity OverlapBoxAll 查 Player 碰撞体一致）；
-                -- 只拿节点坐标判会漏掉站在跳板上的玩家（节点中心比检测框高一点）
-                local pcx = pos.x + B.OffsetX
-                local pcy = pos.y + B.OffsetY
-                local phw, phh = B.Width * 0.5, B.Height * 0.5
-                if math.abs(pcx - cx) <= hw + phw and math.abs(pcy - cy) <= hh + phh then
-                    -- 上升途中不重复弹，避免连弹把人顶飞出屏幕
-                    if p.body.linearVelocity.y <= 1.0 then
-                        Entities.Launch(p, Entities.LaunchSpeedForHeight(J.LaunchHeight))
-                        pad.cooldown = J.Cooldown
-                        pad.animT = 0
-                        self:Emit("Boing", { x = pad.x, y = pad.y })
-                        break
-                    end
-                end
-            end
-        end
-    end
 end
 
 -- ----------------------------------------------------------------------------
