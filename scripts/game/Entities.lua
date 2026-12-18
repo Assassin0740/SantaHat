@@ -201,8 +201,12 @@ end
 ---@return number
 function Entities.ThrowSpeed(p)
     if p.throwSpeedOverride > 0 then return p.throwSpeedOverride end
-    return Util.Lerp(Settings.Snowball.BaseThrowSpeed, Settings.Snowball.MaxThrowSpeed,
+    local speed = Util.Lerp(Settings.Snowball.BaseThrowSpeed, Settings.Snowball.MaxThrowSpeed,
         Entities.ChargeRatio(p))
+    -- 灯笼「灯火·出手更快」：蓄力投掷速度 ×throwSpeedMultiplier（AI 的精确弹道 override 不叠倍率）
+    local mult = p.profile.throwSpeedMultiplier
+    if mult and mult > 0 then speed = speed * mult end
+    return speed
 end
 
 ---@param p table

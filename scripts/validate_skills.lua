@@ -1,5 +1,5 @@
 -- ============================================================================
--- validate_skills.lua — 8 角色特色技能机制自动化验证
+-- validate_skills.lua — 10 角色特色技能机制自动化验证
 -- 本地玩家逐个切换角色（直接写入 profile，不改存档），进入一局后清空场上帽子并
 -- 禁止中立帽刷新，用 Input.override 注入输入 / 直接调用 Sim 权威逻辑，断言：
 --   lazi    顺手捞帽：拾取半径 ×1.4（1.75 距离可捡，普通角色不可）
@@ -10,6 +10,8 @@
 --   fantuan 越跑越快：持续奔跑后实际速度 > 基础 ×1.10，停下后回落；普通角色不变
 --   mogu    伞盖滑翔：下落中按住跳跃，下落速度被限制在 -2 附近；普通角色正常加速下落
 --   buding  软弹：受击水平击退只剩 30% 并固定向上弹起 hitBounceUp
+--   denglong 灯笼：出手更快——蓄力投掷初速 ×1.18（实际出手雪球水平速度同步 ×1.18）
+--   xueren  雪人：跳得更高——起跳初速 ×1.16（15.78 vs 普通 13.60）
 -- 只验证规则逻辑，不改存档 / 不依赖 Bot 决策。
 -- ============================================================================
 
@@ -167,6 +169,7 @@ local function RunUnitChecks()
         qiezi = "airJumpBoost", taozi = "noChargeMovePenalty",
         baitong = "dropHalfOnHit", fantuan = "sprintBonus",
         mogu = "glideFallSpeed", buding = "knockbackTakenMultiplier",
+        denglong = "throwSpeedMultiplier", xueren = "jumpSpeedMultiplier",
     }
     local allHaveSkill, missing = true, ""
     for _, id in ipairs(Settings.CharacterOrder) do
@@ -260,6 +263,55 @@ local function RunUnitChecks()
     Check("buding_soft_hit",
         bkx > 1.0 and bkx < 2.2 and bky >= 5.8 and bky <= 6.2,
         string.format("buding hit vx=%.2f vy=%.2f (expect 1.65/6.00)", bkx, bky))
+
+    -- 6) 灯笼：出手更快（投掷初速 ×1.18，实际出手雪球速度同步）；雪人：跳得更高（起跳初速 ×1.16）
+    SetChar("denglong")
+    me.throwSpeedOverride = -1
+    me.chargeTime = 0
+    local vDeng0 = Entities.ThrowSpeed(me)
+    me.chargeTime = Settings.Snowball.MaxChargeTime
+    local vDeng1 = Entities.ThrowSpeed(me)
+    me.chargeTime = 0
+    SetChar("lazi")
+    me.throwSpeedOverride = -1
+    me.chargeTime = 0
+    local vLazi0 = Entities.ThrowSpeed(me)
+    me.chargeTime = Settings.Snowball.MaxChargeTime
+    local vLazi1 = Entities.ThrowSpeed(me)
+    me.chargeTime = 0
+    Check("denglong_throw_speed_formula",
+        math.abs(vDeng0 - vLazi0 * 1.18) < 0.02 and math.abs(vDeng1 - vLazi1 * 1.18) < 0.02,
+        string.format("base %.2f->%.2f max %.2f->%.2f", vLazi0, vDeng0, vLazi1, vDeng1))
+    Check("throw_speed_baseline", math.abs(vLazi0 - 10.0) < 0.01 and math.abs(vLazi1 - 20.0) < 0.01,
+        string.format("lazi base=%.2f max=%.2f", vLazi0, vLazi1))
+
+    local function ThrowProbe(charId)
+        SetChar(charId)
+        me.isCharging = true
+        me.hasSnowball = true
+        me.chargeTime = 0.8
+        me.input.aimX, me.input.aimY = 1, 0
+        local before = {}
+        for id in pairs(Entities.Snowballs) do before[id] = true end
+        local oldNext = me.nextThrowTime
+        me.nextThrowTime = 0
+        Entities.EndCharge(sim, me)
+        me.nextThrowTime = oldNext
+        local created = nil
+        for id, b in pairs(Entities.Snowballs) do
+            if not before[id] then created = b end
+        end
+        local speed = created and created.body.linearVelocity.x or -1
+        if created then Entities.RemoveSnowball(sim, created) end
+        me.input.aimX, me.input.aimY = 0, 0
+        return speed
+    end
+    local vxLazi = ThrowProbe("lazi")
+    local vxDeng = ThrowProbe("denglong")
+    MarkChar("denglong")
+    Check("denglong_actual_throw_faster",
+        vxLazi > 15.0 and vxDeng > 17.8 and math.abs(vxDeng / vxLazi - 1.18) < 0.02,
+        string.format("lazi vx=%.2f denglong vx=%.2f ratio=%.3f", vxLazi, vxDeng, vxDeng / vxLazi))
 end
 
 -- ============================================================================
@@ -385,6 +437,20 @@ local script = coroutine.create(function()
         (not groundedLazi) and vyLaziHold < -8.0,
         string.format("vy=%.2f grounded=%s", vyLaziHold, tostring(groundedLazi)))
 
+    -- E) 雪人：起跳初速 ×1.16（高于普通角色 13.60）
+    MarkChar("xueren")
+    local gotX, x1 = AirJumpProbe("xueren", 10.5)
+    Check("xueren_jump_higher",
+        x1 ~= nil and x1.vy > 15.5 and x1.vy <= 16.0,
+        string.format("xueren jump vy=%.2f (expect 15.78, base 13.60)", x1 and x1.vy or -1))
+    local _, l1 = AirJumpProbe("lazi", 12.5)
+    Check("jump_speed_baseline",
+        l1 ~= nil and math.abs(l1.vy - 13.6) < 0.05,
+        string.format("lazi jump vy=%.2f (expect 13.60)", l1 and l1.vy or -1))
+    Check("xueren_higher_than_lazi",
+        x1 ~= nil and l1 ~= nil and x1.vy > l1.vy + 1.8,
+        string.format("xueren=%.2f lazi=%.2f", x1 and x1.vy or -1, l1 and l1.vy or -1))
+
     -- 汇总
     local allChecked = true
     for _, id in ipairs(Settings.CharacterOrder) do
@@ -393,7 +459,7 @@ local script = coroutine.create(function()
             P("MISSING_CHAR %s", id)
         end
     end
-    Check("all_8_chars_verified", allChecked, table.concat(Settings.CharacterOrder, ","))
+    Check("all_chars_verified", allChecked, table.concat(Settings.CharacterOrder, ","))
     P("RESULT pass=%d fail=%d", pass, fail)
 end)
 

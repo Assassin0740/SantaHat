@@ -147,6 +147,9 @@ local pickCardList_ = {}     -- 选角卡数组（ApplyDensity 用）
 local confirmButton_ = nil
 local backButton_ = nil
 local helpCard_ = nil
+local helpTitleLabel_ = nil     -- 玩法说明标题（紧凑屏缩字号）
+local helpLineLabels_ = {}      -- 玩法说明正文各行（紧凑屏缩字号，避免 10 角色文案在矮屏纵向溢出）
+local helpOkButton_ = nil       -- 玩法说明「知道了」按钮
 local startButton_ = nil
 local compactApplied_ = nil
 local ApplyDensity = nil
@@ -311,6 +314,9 @@ function Menu.Shutdown()
     overPanel_ = nil
     pausePanel_ = nil
     helpPanel_ = nil
+    helpTitleLabel_ = nil
+    helpLineLabels_ = {}
+    helpOkButton_ = nil
     offlinePanel_ = nil
     offlineLabel_ = nil
     pauseButton_ = nil
@@ -1761,17 +1767,17 @@ function Menu.Build()
     }
 
     -- 玩法说明 / 首次引导
-    local helpChildren = {
-        UI.Label {
-            text = Text.helpTitle,
-            fontSize = 24,
-                                    fontWeight = "bold",
-                fontColor = BROWN_DARK,
-            textAlign = "center",
-        },
+    helpLineLabels_ = {}
+    helpTitleLabel_ = UI.Label {
+        text = Text.helpTitle,
+        fontSize = 24,
+                                fontWeight = "bold",
+            fontColor = BROWN_DARK,
+        textAlign = "center",
     }
+    local helpChildren = { helpTitleLabel_ }
     for _, line in ipairs(HELP_LINES) do
-        helpChildren[#helpChildren + 1] = UI.Label {
+        local lbl = UI.Label {
             text = line,
             fontSize = 13,
             fontColor = BROWN_TEXT,
@@ -1779,8 +1785,10 @@ function Menu.Build()
             whiteSpace = "normal",
             maxWidth = "100%",
         }
+        helpLineLabels_[#helpLineLabels_ + 1] = lbl
+        helpChildren[#helpChildren + 1] = lbl
     end
-    helpChildren[#helpChildren + 1] = UI.Button(SmoothButton("green", {
+    helpOkButton_ = UI.Button(SmoothButton("green", {
         text = Text.gotIt,
         variant = "primary",
         fontSize = 18,
@@ -1789,6 +1797,7 @@ function Menu.Build()
             Menu.HideHelp()
         end,
     }))
+    helpChildren[#helpChildren + 1] = helpOkButton_
     helpCard_ = UI.Panel(CardPanel {
         width = "94%",
         maxWidth = 500,
@@ -1934,7 +1943,7 @@ function Menu.Build()
         },
     }
 
-    -- 皮肤商店面板（每个角色一列 × 经典/皮肤两个按钮；基准尺寸 8 列 100 宽，桌面宽屏由 ApplyShopDensity 整体放大）
+    -- 皮肤商店面板（每个角色一列 × 经典/皮肤两个按钮；基准尺寸 10 列，桌面宽屏由 ApplyShopDensity 整体放大并随角色数自适应列宽）
     shopCoinsLabel_ = UI.Label {
         text = string.format(Text.shopCoinsFormat, Profile.GetCoins()),
         fontSize = 16,
@@ -2201,7 +2210,7 @@ local function HomeStartFontSize()
     return 30
 end
 
---- 商店布局档位：桌面宽屏放大（8 列单排仍不溢出），中等桌面略收一档，紧凑屏/窄窗沿用基准尺寸
+--- 商店布局档位：桌面宽屏放大（10 列单排经 ApplyShopDensity 收窄后仍不溢出），中等桌面略收一档，紧凑屏/窄窗沿用基准尺寸
 ---@param compact boolean
 ---@param vh number
 ---@param availW number
@@ -2234,7 +2243,8 @@ local function ShopDensityConfig(compact, vh, availW)
         closeFont = 18, closeH = 48, closeW = 120, closePadH = 12 }
 end
 
---- 按视口套用商店尺寸：卡片/头像/角色名/按钮/金币/说明/关闭按钮随档位缩放，窄屏仍单排 8 列不溢出
+--- 按视口套用商店尺寸：卡片/头像/角色名/按钮/金币/说明/关闭按钮随档位缩放；
+--- 角色数多于 8 时按卡片内宽自动收窄列宽/按钮/头像/字号，窄屏也保持全部角色单排不换行（不增加纵向高度）
 ---@param compact boolean
 ---@param vw number
 ---@param vh number
@@ -2244,12 +2254,28 @@ local function ApplyShopDensity(compact, vw, vh, availW)
     local cfg = ShopDensityConfig(compact, vh, availW)
     local cardW
     if compact then
-        -- 紧凑屏沿用 96% 视口宽（安全区只在纵向收紧），否则 8 列会被挤到换行并纵向溢出
+        -- 紧凑屏沿用 96% 视口宽（安全区只在纵向收紧），否则多列会被挤到换行并纵向溢出
         cardW = math.min(cfg.cardMaxW, math.floor(vw * 0.96))
     else
         cardW = math.min(cfg.cardMaxW, availW)
     end
     if cardW < 1 then cardW = 1 end
+    local colCount = #shopCols_
+    if colCount > 8 then
+        -- 单排 n 列：按内宽均分列宽，再按列宽比例同步收缩按钮/头像/字号（保持与 8 列版相同的视觉密度）
+        local innerW = cardW - 2 * cfg.cardPad
+        local gap = cfg.tier == "base" and 3 or cfg.colGap
+        local colW = math.floor((innerW - (colCount - 1) * gap) / colCount)
+        if colW < 40 then colW = 40 end
+        local k = colW / cfg.colW
+        cfg.colGap = gap
+        cfg.colW = colW
+        cfg.btnW = math.max(40, math.min(cfg.btnW, colW - 2))
+        cfg.btnFont = math.max(7, math.floor(cfg.btnFont * k + 0.5))
+        cfg.btnPadH = 0
+        cfg.nameFont = math.max(10, math.floor(cfg.nameFont * k + 0.5))
+        cfg.portrait = math.max(24, math.floor(cfg.portrait * k))
+    end
     shopCard_:SetProp("width", cardW)
     shopCard_:SetProp("maxWidth", cardW)
     shopCard_:SetProp("padding", cfg.cardPad)
@@ -2396,19 +2422,28 @@ ApplyDensity = function()
         if lbl then SetLabelFont(lbl, compact and 12 or 14) end
     end
 
-    -- BP 选角：角色选角卡（数量随 CharacterOrder）
+    -- BP 选角：角色选角卡（数量随 CharacterOrder；多于 8 张时收窄间距/头像/字号，保持单排全部可见）
+    local manyCards = #pickCardList_ > 8
+    if bpPickRow_ then
+        bpPickRow_:SetProp("gap", manyCards and (compact and 4 or 5) or 8)
+    end
     for _, card in ipairs(pickCardList_) do
-        card.btn:SetProp("height", compact and 84 or 124)
-        card.btn:SetProp("padding", compact and 3 or 4)
+        local avatar = compact and (manyCards and 28 or 32) or (manyCards and 34 or 42)
+        local nameFont = compact and (manyCards and 11 or 12) or (manyCards and 13 or 15)
+        local roleFont = compact and (manyCards and 9 or 10) or (manyCards and 10 or 12)
+        local traitFont = manyCards and 8 or 10
+        card.btn:SetProp("height", compact and (manyCards and 80 or 84) or 124)
+        card.btn:SetProp("padding", compact and 3 or (manyCards and 3 or 4))
         card.btn:SetProp("borderRadius", compact and 16 or 22)
-        card.avatarBox:SetProp("width", compact and 32 or 42)
-        card.avatarBox:SetProp("height", compact and 32 or 42)
-        card.avatarBox:SetProp("borderRadius", compact and 10 or 14)
-        card.portrait:SetProp("width", compact and 23 or 30)
-        card.portrait:SetProp("height", compact and 23 or 30)
-        SetLabelFont(card.nameLabel, compact and 12 or 15)
-        SetLabelFont(card.roleLabel, compact and 10 or 12)
-        SetLabelFont(card.traitLabel, 10)
+        card.avatarBox:SetProp("width", avatar)
+        card.avatarBox:SetProp("height", avatar)
+        card.avatarBox:SetProp("borderRadius", compact and 10 or (manyCards and 12 or 14))
+        local portrait = math.floor(avatar * 0.72)
+        card.portrait:SetProp("width", portrait)
+        card.portrait:SetProp("height", portrait)
+        SetLabelFont(card.nameLabel, nameFont)
+        SetLabelFont(card.roleLabel, roleFont)
+        SetLabelFont(card.traitLabel, traitFont)
         card.traitLabel:SetVisible(not compact)
     end
 
@@ -2431,9 +2466,17 @@ ApplyDensity = function()
     end
 
     if helpCard_ then
-        -- 8 角色后说明行更长：紧凑屏进一步收紧内边距/行间距，保证 905x509 基准视口不纵向溢出
-        helpCard_:SetProp("padding", compact and 9 or 20)
-        helpCard_:SetProp("gap", compact and 3 or 8)
+        -- 10 角色后说明行更长：紧凑屏进一步收紧内边距/行间距并缩小说明字号，保证 905x509 基准视口不纵向溢出
+        helpCard_:SetProp("padding", compact and 8 or 20)
+        helpCard_:SetProp("gap", compact and 2 or 8)
+        if helpTitleLabel_ then SetLabelFont(helpTitleLabel_, compact and 20 or 24) end
+        for _, lbl in ipairs(helpLineLabels_ or {}) do
+            SetLabelFont(lbl, compact and 12 or 13)
+        end
+        if helpOkButton_ then
+            helpOkButton_:SetProp("height", compact and 38 or 48)
+            helpOkButton_:SetProp("fontSize", compact and 15 or 18)
+        end
     end
     if modeHelpCard_ then
         modeHelpCard_:SetProp("padding", compact and 12 or 20)

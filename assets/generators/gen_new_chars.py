@@ -851,6 +851,265 @@ def build_buding_berry(save=True):
     return build_atlas(pud_parts(), PUD_BERRY_PAL, pose_table, None, path)
 
 
+# ============================================================================
+# 灯笼（红灯笼 + 金盖金穗，碧玉灯笼皮肤）
+#   圆肚红灯笼（左亮右暗弧面）+ 金色顶盖/底盖 + 底部金穗 + 6x6 大圆眼；
+#   顶盖由 lids 驱动：闭盖 / 微抬（跑跳）/ 掀盖露暖光（攻击、冲刺、跳跃、滑翔）。
+# ============================================================================
+DENG_PAL = {
+    '#': (0, 0, 0, 255),
+    'H': (255, 126, 104, 255),      # 灯笼红高光
+    'L': (255, 86, 72, 255),        # 灯笼红亮面 / 手脚高光
+    'R': (226, 56, 52, 255),        # 灯笼红主色 / 手脚主色
+    'r': (176, 34, 42, 255),        # 灯笼红暗部
+    'D': (118, 22, 34, 255),        # 灯笼红最深
+    'Y': (255, 236, 150, 255),      # 金盖高光
+    'y': (255, 204, 84, 255),       # 金盖亮金
+    'o': (208, 140, 40, 255),       # 金盖暗金
+    'O': (140, 84, 24, 255),        # 金盖深金
+    'T': (255, 246, 196, 255),      # 掀盖暖光亮芯
+    't': (236, 178, 88, 255),       # 掀盖暖光边缘
+}
+
+_DENG_TPLS = {
+    22: 'LHHLLRRRRRRRRRRRRrrrrD',
+    20: 'LHHLLRRRRRRRRRRrrrrD',
+    18: 'LHHLLRRRRRRRRrrrrD',
+    16: 'LHHLLRRRRRRrrrrD',
+    12: 'LHHLLRRRrrrD',
+}
+
+
+def _deng_body_rows():
+    spans = [(8, 10, 12), (9, 8, 16), (10, 7, 18), (11, 6, 20)]
+    spans += [(y, 5, 22) for y in range(12, 22)]
+    spans += [(22, 6, 20), (23, 7, 18), (24, 8, 16), (25, 10, 12)]
+    rows = []
+    for y, x0, w in spans:
+        tpl = _DENG_TPLS[w]
+        # 灯笼竖骨：肚身中段在 x11 / x20 压一列暗红，形成竹骨分瓣
+        if 10 <= y <= 23:
+            chars = list(tpl)
+            for rib_x in (11, 20):
+                i = rib_x - x0
+                if 0 <= i < w:
+                    cur = chars[i]
+                    if cur == 'H':
+                        chars[i] = 'L'
+                    elif cur == 'L':
+                        chars[i] = 'R'
+                    elif cur == 'R':
+                        chars[i] = 'r'
+            tpl = ''.join(chars)
+        rows.append((y, x0, tpl))
+    # 底盖（宽唇 + 收口）+ 金穗（垂在两脚之间）
+    rows += [
+        (26, 9,  'oyYYYYYYYYYooO'),
+        (27, 11, 'oYYYYYYyoO'),
+        (28, 15, 'yYY'),
+        (29, 15, 'yYo'),
+        (30, 15, 'yo'),
+    ]
+    return rows
+
+
+DENG_EYE = """
+.####.
+######
+######
+######
+######
+.####.
+"""
+
+DENG_BODY = [compose(
+    _stamp_rows(_deng_body_rows()),
+    _txt_pixels(DENG_EYE, 13, 14),
+)]
+
+
+def _gold_row(w, left='y', tail='ooO'):
+    return left + 'Y' * (w - len(left) - len(tail)) + tail
+
+
+def _deng_cap(dx=0, dy=0):
+    return compose(_stamp_rows([
+        (3, 14, _gold_row(4, 'y', 'o')),
+        (4, 12, _gold_row(8, 'y', 'oo')),
+        (5, 11, _gold_row(10)),
+        (6, 10, _gold_row(12)),
+        (7, 9,  _gold_row(14, 'o')),
+    ], dx, dy))
+
+
+def _deng_glow(dx=0, dy=0):
+    return compose(_stamp_rows([
+        (7, 11, 'tTTTTTTTTt'),
+        (8, 12, 'tTTTTTTt'),
+    ], dx, dy))
+
+
+DENG_LIDS = {
+    'closed': [_deng_cap(0, 0)],
+    'tilt': [_deng_cap(1, -1)],
+    'open': [_deng_cap(0, -2), _deng_glow(0, 0)],
+}
+
+DENG_JADE_PAL = dict(DENG_PAL)
+DENG_JADE_PAL.update({
+    'H': (206, 255, 232, 255),      # 碧玉高光
+    'L': (128, 240, 196, 255),      # 碧玉亮面 / 手脚高光
+    'R': (52, 192, 146, 255),       # 碧玉主色 / 手脚主色
+    'r': (26, 140, 110, 255),       # 碧玉暗部
+    'D': (14, 92, 80, 255),         # 碧玉最深
+    'T': (214, 255, 226, 255),      # 掀盖碧光
+    't': (110, 206, 160, 255),      # 掀盖碧光边缘
+})
+
+
+def deng_parts():
+    return {
+        'body': DENG_BODY,
+        'lids': DENG_LIDS,
+        'armL': make_hand(1, 18, 'R', 'L'),
+        'legs': make_legs('R', 'L'),
+    }
+
+
+def build_denglong(save=True):
+    path = os.path.join(CHAR_DIR, 'Denglong.png') if save else None
+    return build_atlas(deng_parts(), DENG_PAL, pose_table, None, path)
+
+
+def build_denglong_jade(save=True):
+    path = os.path.join(CHAR_DIR, 'Denglong_Jade.png') if save else None
+    return build_atlas(deng_parts(), DENG_JADE_PAL, pose_table, None, path)
+
+
+# ============================================================================
+# 雪人（双雪球雪人 + 胡萝卜鼻 + 红围巾，月夜雪人皮肤）
+#   上小下大两颗雪球（圆润弧形高光）+ 6x6 大圆眼 + 向右探出的胡萝卜鼻 +
+#   红围巾（尾巾由 lids 驱动轻摆）+ 肚皮两颗煤球扣子。
+# ============================================================================
+XUE_PAL = {
+    '#': (0, 0, 0, 255),
+    'W': (255, 255, 255, 255),      # 雪高光
+    'L': (242, 249, 255, 255),      # 雪亮面 / 手脚高光
+    'B': (214, 234, 250, 255),      # 雪中调 / 手脚主色
+    'S': (170, 206, 240, 255),      # 雪暗部
+    'D': (118, 164, 216, 255),      # 雪最深
+    'R': (246, 76, 70, 255),        # 围巾红
+    'r': (186, 40, 52, 255),        # 围巾暗红
+    't': (255, 138, 118, 255),      # 围巾亮面
+    'C': (255, 162, 64, 255),       # 胡萝卜亮面
+    'c': (224, 104, 36, 255),       # 胡萝卜暗面
+    'x': (168, 64, 24, 255),        # 胡萝卜最深
+}
+
+
+def _snow_tpl(w):
+    lw = 1 + max(1, w // 5)
+    rw = max(1, w // 6) + 1
+    if w <= 6:
+        lw, rw = 1, 2
+    left = 'W' + 'L' * (lw - 1)
+    right = 'S' * (rw - 1) + 'D'
+    return left + 'B' * (w - lw - rw) + right
+
+
+def _xue_body_rows():
+    spans = [(12, 10, 12), (13, 8, 16), (14, 6, 20)]
+    spans += [(y, 5, 22) for y in range(15, 25)]
+    spans += [(25, 6, 20), (26, 8, 16), (27, 10, 12)]
+    return [(y, x0, _snow_tpl(w)) for y, x0, w in spans]
+
+
+def _xue_head_rows():
+    spans = [(3, 14, 4), (4, 12, 8), (5, 11, 10)]
+    spans += [(y, 10, 12) for y in range(6, 11)]
+    spans += [(11, 11, 10), (12, 12, 8), (13, 14, 4)]
+    return [(y, x0, _snow_tpl(w)) for y, x0, w in spans]
+
+
+XUE_EYE = """
+.####.
+######
+######
+######
+######
+.####.
+"""
+
+_x = _stamp_rows(_xue_body_rows() + _xue_head_rows())
+_x.update(_txt_pixels(XUE_EYE, 13, 6))
+# 胡萝卜鼻：从头部右缘向右探出（上亮下暗）
+for _y, _ox, _row in ((8, 21, 'CCc'), (9, 21, 'CCCCc'), (10, 21, 'ccx')):
+    for _i, _ch in enumerate(_row):
+        _x[(_ox + _i, _y)] = _ch
+# 肚皮两颗煤球扣子（2x2 黑块）
+for _by in (18, 22):
+    for _dx in (0, 1):
+        for _dy in (0, 1):
+            _x[(15 + _dx, _by + _dy)] = '#'
+# 围巾绕颈两行（盖住头身接缝）
+for _y, _ox, _row in (
+    (12, 8, 'ttRRRRRRRRRRRRRRrr'),
+    (13, 7, 'ttRRRRRRRRRRRRRRRrr'),
+):
+    for _i, _ch in enumerate(_row):
+        _x[(_ox + _i, _y)] = _ch
+XUE_BODY = [compose(_x)]
+
+
+def _xue_scarf_tail(dx=0, dy=0):
+    return compose(_stamp_rows([
+        (14, 20, 'RRrr'),
+        (15, 20, 'tRRr'),
+        (16, 20, 'RRrr'),
+        (17, 20, 'tRRr'),
+        (18, 19, 'RRrr'),
+        (19, 19, 'Rrr'),
+    ], dx, dy))
+
+
+XUE_LIDS = {
+    'closed': [_xue_scarf_tail(0, 0)],
+    'tilt': [_xue_scarf_tail(1, 0)],
+    'open': [_xue_scarf_tail(1, -1)],
+}
+
+XUE_MOON_PAL = dict(XUE_PAL)
+XUE_MOON_PAL.update({
+    'W': (238, 242, 255, 255),      # 月夜雪高光
+    'L': (204, 216, 255, 255),      # 月夜雪亮面 / 手脚高光
+    'B': (162, 178, 250, 255),      # 月夜雪中调 / 手脚主色
+    'S': (112, 128, 226, 255),      # 月夜雪暗部
+    'D': (68, 84, 176, 255),        # 月夜雪最深
+    'R': (255, 214, 96, 255),       # 金围巾
+    'r': (214, 148, 52, 255),       # 金围巾暗
+    't': (255, 242, 176, 255),      # 金围巾亮面
+})
+
+
+def xue_parts():
+    return {
+        'body': XUE_BODY,
+        'lids': XUE_LIDS,
+        'armL': make_hand(1, 18),
+        'legs': make_legs(),
+    }
+
+
+def build_xueren(save=True):
+    path = os.path.join(CHAR_DIR, 'Xueren.png') if save else None
+    return build_atlas(xue_parts(), XUE_PAL, pose_table, None, path)
+
+
+def build_xueren_moon(save=True):
+    path = os.path.join(CHAR_DIR, 'Xueren_Moon.png') if save else None
+    return build_atlas(xue_parts(), XUE_MOON_PAL, pose_table, None, path)
+
+
 if __name__ == '__main__':
     for name, fn in (('Baitong', build_baitong),
                      ('Baitong_Gold', build_baitong_gold),
@@ -859,6 +1118,10 @@ if __name__ == '__main__':
                      ('Mogu', build_mogu),
                      ('Mogu_Starry', build_mogu_starry),
                      ('Buding', build_buding),
-                     ('Buding_Berry', build_buding_berry)):
+                     ('Buding_Berry', build_buding_berry),
+                     ('Denglong', build_denglong),
+                     ('Denglong_Jade', build_denglong_jade),
+                     ('Xueren', build_xueren),
+                     ('Xueren_Moon', build_xueren_moon)):
         img = fn()
         print('saved', name, img.size)

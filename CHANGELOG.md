@@ -1,5 +1,33 @@
 # 变更记录（CHANGELOG）
 
+## 2026-12-18 续 8（新增原创角色灯笼/雪人 + 碧玉灯笼/月夜雪人皮肤 + 10 角色自适应布局）
+
+### 新角色（`assets/generators/gen_new_chars.py`）
+- **灯笼 `Denglong`**（投手）：圆肚红灯笼（左亮右暗弧面、竖骨条纹）+ 金色顶盖/底盖 + 底部金穗 + 6x6 大圆眼；顶盖由 `lids` 驱动（闭盖 / 微抬 / 掀盖露暖光 `T/t`）；`deng_parts()` 左手 `make_hand(1, 18, 'R', 'L')`、`make_legs('R', 'L')`；`DENG_PAL` 红金配色。
+- **雪人 `Xueren`**（高跳）：上小下大两颗雪球（圆润弧形高光）+ 6x6 大圆眼 + 向右探出的胡萝卜鼻 + 红围巾（尾巾由 `lids` 轻摆）+ 肚皮两颗煤球扣子；`xue_parts()` `make_hand(1, 18)`、`make_legs()`；`XUE_PAL` 雪白+红围巾配色。
+- 两款付费皮肤为纯调色板换色（不增删像素、轮廓与经典逐像素一致）：`DENG_JADE_PAL` 碧玉灯笼（碧玉主色 `52,192,146` / 亮面 `128,240,196` / 高光 `206,255,232`，掀盖碧光 `214,255,226`）；`XUE_MOON_PAL` 月夜雪人（夜蓝雪球 `162,178,250` / 暗部 `112,128,226` / 最深 `68,84,176`，金围巾 `255,214,96`）。
+- 生成 4 张 1472x32 图集（`Denglong` / `Denglong_Jade` / `Xueren` / `Xueren_Moon`）；`gen_team_outlines.py` 扩到 20 图集 × `_Blue/_Red/_Yellow` = 60 张描边（新 4 图集 ×3 = 12 张）；`gen_ui.py` 扩到 20 头像（64x64，新增 `skin_denglong_classic/jade`、`skin_xueren_classic/moon`）；新角色 `.png/.meta` 补齐；刷新 `.tmp/aseprite/` 20 个工程（`.tmp/build_ase_all.lua` DONE ok=20 fail=0）。
+- 帽皮（`gen_hats.py`，现 11 张 38x38）：新增 `Hat_Jade.png`（碧玉帽 + 红金灯笼徽记 `LANTERN` + 金毛球）与 `Hat_Moon.png`（夜蓝帽 + 月牙徽记 `MOON` + 星点 + 月金毛球）。
+
+### 角色数值与技能（字段驱动，单机/联机共用）
+- `Settings.lua`：`Characters` 新增 `denglong`（灯笼 / 投手 / 特性「灯火·出手更快」/ `moveMultiplier 1.00`、`chargeMultiplier 0.92`、`throwSpeedMultiplier 1.18`）与 `xueren`（雪人 / 高跳 / 特性「雪人·跳得更高」/ `moveMultiplier 1.00`、`chargeMultiplier 0.90`、`jumpSpeedMultiplier 1.16`）；`CharacterOrder` 10 项；`Skins` 20 款：`denglong_classic`(0)、`denglong_jade`(80，sparkle `jade`，`Hat_Jade.png`)、`xueren_classic`(0)、`xueren_moon`(60，sparkle `moon`，`Hat_Moon.png`）。
+- `Entities.lua` `ThrowSpeed`：非 AI 弹道 override 时蓄力投掷初速 ×`throwSpeedMultiplier`；`Sim.lua` 起跳初速 `PlayerJumpSpeed × jumpSpeedMultiplier`。
+- `View.lua` `SKIN_SPARKLES` 新增 `jade`（碧绿/暖金玉光星芒，左右交替明灭）与 `moon`（月金四角星 + 冷白月尘星点，呼吸更慢 `rate = 4.2`）；`Text.helpLines` 角色行追加「灯笼投球更快 · 雪人跳得更高」。
+
+### 10 角色界面自适应（`Menu.lua`）
+- 商店 `ApplyShopDensity`：`#shopCols_ > 8` 时按卡片内宽均分列宽（`gap` base 档 3 否则 `colGap`），并同步收窄 `btnW`/`btnFont`(≥7)/`btnPadH=0`/`nameFont`(≥10)/`portrait`(≥24)，10 列单排不换行、不增高卡片。
+- BP 选角 `#pickCardList_ > 8`（`manyCards`）：`bpPickRow_` gap 5（紧凑 4）、头像 34（紧凑 28）、角色名 13（紧凑 11）、定位 10（紧凑 9）、特性 8、卡片高度保持 124（紧凑 80）、padding 3。
+- 帮助面板新增 `helpTitleLabel_/helpLineLabels_/helpOkButton_` 引用，紧凑屏 padding 8 / gap 2、标题 20、正文 12、按钮高 38/字号 15（修复 10 角色帮助文案在 905x509 纵向溢出）。
+
+### 测试脚本
+- `validate_skills.lua`：改为 10 角色（`skillKeys` 增 `denglong="throwSpeedMultiplier"`、`xueren="jumpSpeedMultiplier"`），新增 `denglong_throw_speed_formula`、`throw_speed_baseline`、`denglong_actual_throw_faster`（`ThrowProbe` 调 `Entities.EndCharge` 实测雪球 vx）、`xueren_jump_higher`（`AirJumpProbe("xueren", 10.5)` vy 15.5–16.0）、`jump_speed_baseline`（`AirJumpProbe("lazi", 12.5)`）、`xueren_higher_than_lazi`；`all_8_chars_verified` → `all_chars_verified`。
+- `validate_hat_skins.lua`：付费帽皮数量改为动态（`paidExpected`、`uniqueCount == paidCount + 1`），注释 20 款/11 张。
+
+### 验证（均 `COMPLETED` / `report PASS`）
+- `validate_skills` 35/35（0 fails 0 warns）、`validate_economy` 30/30、`validate_ui_modes` 32/32、`validate_hat_skins` 15/15、`validate_team_outline` 10/10、`validate_help` 3/3、`validate_bp` 29/29、`validate_dpr_menu` 6/6（首次跑出 `[Layout Warning] Overflow in 'helpPanel': 499x522 > 905x509`，缩小紧凑帮助后重跑 0 warns；`validate_bp` 首跑非紧凑 manyCards 卡片高 112 溢出，改回 124 后重跑 0 warns）、`validate_attract` 38 checks（脚本内 `RESULT pass=37 fail=0`、`ui_images_ready 21/21`）、`validate_skin_shot` PASS、`validate_solo`（第一局 90.0s 蓝 8:6 红、`RESTART` 后 `hats=0 scoresZero=true`、第二局 5.8s 正常，0 STUCK/OOB/FAIL）、`validate_balance` 12 checks / `RESULT pass=11 fail=0`（10 角色 × 1 轮 = 10 局，比分 7:5、7:8、6:4、8:9、9:5、7:5、7:13、8:5、6:7、9:7；`maxMargin=6 (minLoser=4)`、`avgMargin=2.40`、`lively=8/10`、蓝 6 红 4、最长无得分 ≤25s；角色人均比值最高 mogu 1.17 < 1.35，新角色 denglong 0.92、xueren 0.95；`lua_errors=0 resource_errors=0 engine_errors=0`）。
+- 临时截图入口 `validate_newchar_shot.lua`（验证后已删除）实测 `ready: Denglong.png=true Denglong_Jade.png=true Xueren.png=true Xueren_Moon.png=true Denglong_Jade_Yellow.png=true Xueren_Moon_Red.png=true Hat_Jade.png=true Hat_Moon.png=true`；对局实拍 `.tmp/shot_newchar_shot.png`（本地碧玉灯笼金描边+玉光星芒、经典红灯笼、经典雪人、蘑菇、布丁清晰可辨）与 `.tmp/shot_newchar_shot2.png`（本地月夜雪人+月夜帽金描边、月金/冷白星芒，对照经典雪人/经典灯笼）。
+- 目视证据（副本 `My project (2)/.tmp_view/`）：`newchars_sheet.png`（12 角色待机 9x）、`newchars_poses.png`（新角色关键帧）、`newhats_sheet.png`（含 Hat_Jade/Hat_Moon）、`shot_newchar_shot.png`（碧玉灯笼对局实拍）、`shot_newchar_moon.png` + `moon_zoom.png`（月夜雪人对局实拍与放大）、`shot_ui_modes_10chars.png`（1920x1080 商店 10 列单排）、`shot_bp_10chars.png`（10 张 BP 卡）。
+
 ## 2026-12-18 续 7（修复新增角色手环「往身体里缩」）
 
 ### 根因

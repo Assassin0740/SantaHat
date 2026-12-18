@@ -605,7 +605,7 @@ function Sim:UpdatePlayer(p, dt)
             if airJump and boost and boost > 0 and math.abs(h) > 0.01 then
                 jvx = h * Entities.EffectiveSpeed(p) * boost
             end
-            p.body.linearVelocity = Vector2(jvx, P.PlayerJumpSpeed)
+            p.body.linearVelocity = Vector2(jvx, P.PlayerJumpSpeed * (p.profile.jumpSpeedMultiplier or 1))
             p.body.awake = true
             p.jumpsLeft = p.jumpsLeft - 1
             p.isGrounded = false

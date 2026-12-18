@@ -173,6 +173,8 @@ Settings.Difficulties = {
 --   fantuan 饭团：sprintBonus/RampTime    持续奔跑逐步加速 +14%
 --   mogu  蘑菇  ：glideFallSpeed          下落中按住跳跃缓降（滑翔）
 --   buding 布丁 ：knockbackTakenMultiplier/hitBounceUp 受击几乎不后退并向上软弹
+--   denglong 灯笼：throwSpeedMultiplier   雪球投掷初速 ×1.18（蓄力出手更快更难躲）
+--   xueren 雪人 ：jumpSpeedMultiplier     跳跃初速 ×1.16（跳得更高）
 -- ----------------------------------------------------------------------------
 Settings.Characters = {
     { id = "lazi",   displayName = "垃圾桶", role = "均衡",
@@ -215,9 +217,19 @@ Settings.Characters = {
       moveMultiplier = 1.00, chargeMultiplier = 0.85, stunTakenMultiplier = 0.70,
       carryResist = 0.0, extraJumps = 0, dropOnlyTopOnHit = false,
       knockbackTakenMultiplier = 0.30, hitBounceUp = 6.0 },
+    { id = "denglong", displayName = "灯笼", role = "投手",
+      trait = "灯火·出手更快",
+      moveMultiplier = 1.00, chargeMultiplier = 0.92, stunTakenMultiplier = 1.00,
+      carryResist = 0.0, extraJumps = 0, dropOnlyTopOnHit = false,
+      throwSpeedMultiplier = 1.18 },
+    { id = "xueren", displayName = "雪人", role = "高跳",
+      trait = "雪人·跳得更高",
+      moveMultiplier = 1.00, chargeMultiplier = 0.90, stunTakenMultiplier = 1.00,
+      carryResist = 0.0, extraJumps = 0, dropOnlyTopOnHit = false,
+      jumpSpeedMultiplier = 1.16 },
 }
 
-Settings.CharacterOrder = { "lazi", "leizi", "qiezi", "taozi", "baitong", "fantuan", "mogu", "buding" }
+Settings.CharacterOrder = { "lazi", "leizi", "qiezi", "taozi", "baitong", "fantuan", "mogu", "buding", "denglong", "xueren" }
 
 ---@param id string
 ---@return table
@@ -241,16 +253,16 @@ Settings.Economy = {
     MaxReward = 120,     -- 单局奖励上限（防止异常数值膨胀）
 }
 
--- 皮肤表：每个角色 1 个经典（免费）+ 1 个皮肤（金币购买），共 8 角色 16 款。
--- 8 款付费皮肤均为原像素结构内的换色皮肤（冰霜垃圾桶 / 紫电雷电 / 赤焰茄子 / 薄荷桃子 / 黄金桶 / 三文鱼饭团 / 星夜蘑菇 / 草莓布丁），
+-- 皮肤表：每个角色 1 个经典（免费）+ 1 个皮肤（金币购买），共 10 角色 20 款。
+-- 10 款付费皮肤均为原像素结构内的换色皮肤（冰霜垃圾桶 / 紫电雷电 / 赤焰茄子 / 薄荷桃子 / 黄金桶 / 三文鱼饭团 / 星夜蘑菇 / 草莓布丁 / 碧玉灯笼 / 月夜雪人），
 -- 与经典角色共用同一像素骨架与逐帧轮廓，只改配色、不叠加额外像素。
 -- 只改贴图，不改碰撞、动画帧区间与角色数值；图集仍为 1472x32 46 帧。
--- sparkle：角色身侧的外置闪光样式（gold/starry/berry/thunder/flame），由 View.lua 世界层按皮肤
+-- sparkle：角色身侧的外置闪光样式（gold/starry/berry/thunder/flame/jade/moon），由 View.lua 世界层按皮肤
 -- 绘制并跟随角色闪烁，不再烘进角色图集。
 -- hatPath：该皮肤对应的圣诞帽外观（经典皮肤共用经典红帽 Hat.png；付费皮肤附带专属主题帽皮，
 -- 由 assets/generators/gen_hats.py 生成，38x38 与默认帽同尺寸）。本地玩家背着帽子时按当前角色已装备皮肤选帽皮，
 -- 只改绘制贴图，不改帽子归属/物理/命中/背包逻辑。
--- 原创角色白桶 / 饭团 / 蘑菇 / 布丁由 assets/generators/gen_new_chars.py 分层像素骨架程序化生成。
+-- 原创角色白桶 / 饭团 / 蘑菇 / 布丁 / 灯笼 / 雪人由 assets/generators/gen_new_chars.py 分层像素骨架程序化生成。
 Settings.Skins = {
     { id = "lazi_classic",   charId = "lazi",  name = "经典垃圾桶", price = 0,
       path = "image/character/Lazi.png",
@@ -305,6 +317,20 @@ Settings.Skins = {
       path = "image/character/Buding_Berry.png",
       hatPath = "image/game/Hat_Berry.png",
       sparkle = "berry" },
+    { id = "denglong_classic", charId = "denglong", name = "经典灯笼", price = 0,
+      path = "image/character/Denglong.png",
+      hatPath = "image/game/Hat.png" },
+    { id = "denglong_jade",  charId = "denglong", name = "碧玉灯笼", price = 80,
+      path = "image/character/Denglong_Jade.png",
+      hatPath = "image/game/Hat_Jade.png",
+      sparkle = "jade" },
+    { id = "xueren_classic", charId = "xueren", name = "经典雪人", price = 0,
+      path = "image/character/Xueren.png",
+      hatPath = "image/game/Hat.png" },
+    { id = "xueren_moon",    charId = "xueren", name = "月夜雪人", price = 60,
+      path = "image/character/Xueren_Moon.png",
+      hatPath = "image/game/Hat_Moon.png",
+      sparkle = "moon" },
 }
 
 --- 皮肤 id 对应的圣诞帽贴图路径（未知/经典皮肤回退经典红帽）

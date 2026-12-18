@@ -1,7 +1,7 @@
 -- ============================================================================
 -- validate_hat_skins.lua — 圣诞帽新贴图 + 皮肤专属帽皮验证（逻辑 + 截图）
--- 覆盖：16 款皮肤 hatPath 配置（经典共用红帽 / 8 款付费皮肤 8 张唯一主题帽皮）→
---       9 张帽贴图世界尺寸 38/45、资源异步就绪 38x38 →
+-- 覆盖：20 款皮肤 hatPath 配置（经典共用红帽 / 10 款付费皮肤 10 张唯一主题帽皮）→
+--       11 张帽贴图世界尺寸 38/45、资源异步就绪 38x38 →
 --       本地玩家装备「冰霜垃圾桶」背着 3 顶帽子时 View.HatPathFor 返回 Hat_Ice.png →
 --       切回经典皮肤立即回退 Hat.png、再装备冰霜恢复 Hat_Ice.png →
 --       地上散帽与其他玩家（即使其角色装备付费皮肤）背着的帽子均用经典 Hat.png；
@@ -35,7 +35,7 @@ local function Near(a, b, eps)
 end
 
 -- ---------------------------------------------------------------------------
--- 1) 配置层：16 款皮肤帽皮映射 + 9 张贴图唯一性/世界尺寸
+-- 1) 配置层：20 款皮肤帽皮映射 + 11 张贴图唯一性/世界尺寸
 -- ---------------------------------------------------------------------------
 local baseHat = Settings.Textures.Hat
 local hatSet, uniqueCount = {}, 0
@@ -65,7 +65,12 @@ for _, skin in ipairs(Settings.Skins) do
 end
 Check("skins_all_have_hat_path", allHaveHat, string.format("skins=%d", #Settings.Skins))
 Check("classic_skins_use_base_hat", classicUsesBase, "classic->" .. baseHat)
-Check("paid_skins_unique_hat_paths", paidUnique and paidCount == 8 and uniqueCount == 9,
+local paidExpected = 0
+for _, s in ipairs(Settings.Skins) do
+    if s.price > 0 then paidExpected = paidExpected + 1 end
+end
+Check("paid_skins_unique_hat_paths", paidUnique and paidCount == paidExpected and paidCount > 0
+    and uniqueCount == paidCount + 1,
     string.format("paid=%d unique=%d totalPaths=%d", paidCount, #paidPaths, uniqueCount))
 Check("hat_world_size_38", allWorldSize, string.format("expect=%.5f", 38 / Settings.BasePpu))
 Check("hat_path_unknown_fallback", Settings.HatPathForSkin("no_such_skin") == baseHat
