@@ -194,14 +194,17 @@ def pad_at(ox, oy, m='B', h='L'):
 
 
 def make_hand(bx, by, m='B', h='L'):
-    """左手小圆环：贴在身体左侧约 (bx, by)。down 贴身；back/fwd 随跑步微摆；
-    up 抬到身侧上方；swing 脱离身体飞到左侧空中（攻击/跑攻挥击帧，与原有角色一致）。"""
+    """左手小圆环：压在身体左缘上（沿用原画 Taozi/Lazi/Leizi/Qiezi 的画法：环右半嵌进身体轮廓、
+    只向左突出约 1px，而不是整只环悬在身体外侧）。bx 取「身体轮廓左描边列 - 1」，
+    手环跨 bx..bx+3（左缘 bx 比轮廓列 bx+1 突出 1px，内芯/右缘压在轮廓列与身体内）。
+    down 贴身；back 上抬 1px；fwd 向右下收 1px；up 沿身侧上抬 4px；
+    swing 脱离身体飞到左上肩外侧（攻击/跑攻甩击帧，与身体左缘相邻不飘远）。"""
     return {
         'down': compose(hand_at(bx, by, m, h)),
-        'back': compose(hand_at(bx - 1, by - 1, m, h)),
-        'fwd': compose(hand_at(bx, by + 1, m, h)),
+        'back': compose(hand_at(bx, by - 1, m, h)),
+        'fwd': compose(hand_at(bx + 1, by + 1, m, h)),
         'up': compose(hand_at(bx, by - 4, m, h)),
-        'swing': compose(hand_at(2, 14, m, h)),
+        'swing': compose(hand_at(bx - 2, 16, m, h)),
     }
 
 
@@ -329,8 +332,8 @@ xXXXXXXXXXXXXx
     ],
 }
 
-# 小圆环手挂在桶身左缘外侧（右缘黑边与桶身左描边 x9 重合：环跨 x6..9 / y19..22，不往桶身里抠）
-BIN_ARMS_L = make_hand(6, 19)
+# 小圆环手压在桶身左缘（与身体左描边 x9 重叠、只突出 1px：环跨 x8..11 / y19..22，与原画 Taozi/Lazi 一致）
+BIN_ARMS_L = make_hand(8, 19)
 # 原有角色无右手块，仅保留空表（build_atlas 支持缺省 armR）
 BIN_ARMS_R = {}
 BIN_LEGS = make_legs()
@@ -518,8 +521,8 @@ FAN_LIDS = {
     'tilt': [],
 }
 
-# 小圆环手挂在饭团左缘外侧（右缘黑边与身体左描边 x4 重合：环跨 x1..4 / y19..22，避开海苔腰封）
-FAN_ARMS_L = make_hand(1, 19)
+# 小圆环手压在饭团左缘（与身体左描边 x4 重叠、只突出 1px：环跨 x3..6 / y19..22）
+FAN_ARMS_L = make_hand(3, 19)
 FAN_ARMS_R = {}
 FAN_LEGS = make_legs()
 
@@ -709,7 +712,7 @@ def mog_parts():
     return {
         'body': MOG_BODY,
         'lids': MOG_LIDS,
-        'armL': make_hand(5, 21),
+        'armL': make_hand(7, 21),
         'legs': make_legs(),
     }
 
@@ -836,7 +839,7 @@ def pud_parts():
     return {
         'body': PUD_BODY,
         'lids': PUD_LIDS,
-        'armL': make_hand(3, 19),
+        'armL': make_hand(5, 19),
         'legs': make_legs(),
     }
 
@@ -971,7 +974,7 @@ def deng_parts():
     return {
         'body': DENG_BODY,
         'lids': DENG_LIDS,
-        'armL': make_hand(1, 18, 'R', 'L'),
+        'armL': make_hand(3, 18, 'R', 'L'),
         'legs': make_legs('R', 'L'),
     }
 
@@ -1095,7 +1098,7 @@ def xue_parts():
     return {
         'body': XUE_BODY,
         'lids': XUE_LIDS,
-        'armL': make_hand(1, 18),
+        'armL': make_hand(3, 18),
         'legs': make_legs(),
     }
 

@@ -1,5 +1,20 @@
 # 变更记录（CHANGELOG）
 
+## 2026-12-18 续 9（手环贴回身体左缘，对齐原画 4 角色）
+
+### 问题
+- 续 7 为消除手环「往身体里缩」，把 6 个新增角色（白桶/饭团/蘑菇/布丁/灯笼/雪人）的小圆环手整体挪到身体左描边外侧（右缘黑边贴描边列，向左突出 3px），视觉上手像悬在身体旁边、离得太远。核对原画 4 角色（Taozi/Lazi/Leizi/Qiezi）：待机帧手环压在身体左缘上（右半嵌进轮廓、只向左突出约 1px），甩手帧手环在身体左上肩外侧（Taozi f14 环跨 x5..8 / y16..19、与身体左缘相邻），而不是远远飘在 (2,14)。
+
+### 改动（`assets/generators/gen_new_chars.py`）
+- `make_hand` 改为按原画画法贴回身体轮廓：`down (bx, by)`；`back (bx, by-1)`（原 `bx-1,by-1` 向外摆，改回贴身只上抬 1px）；`fwd (bx+1, by+1)`（向内下收 1px）；`up (bx, by-4)` 不变（沿身侧上抬）；`swing (bx-2, 16)`（原 `(2,14)`，贴到左上肩外侧，攻击帧 `dx=-1` 后环跨身体左缘外 1px）。
+- 手环基准 x 右移 2px，使左缘比身体左描边列多出 1px、内芯与右缘压在轮廓列和身体内：白桶 `BIN_ARMS_L = make_hand(8,19)`（环跨 x8..11 / 桶身描边 x9 / y19..22）、饭团 `FAN_ARMS_L = make_hand(3,19)`（x3..6 / 描边 x4）、蘑菇 `make_hand(7,21)`（x7..10 / 描边 x8）、布丁 `make_hand(5,19)`（x5..8 / 描边 x6）、灯笼 `make_hand(3,18,'R','L')`（x3..6 / 描边 x4）、雪人 `make_hand(3,18)`（x3..6 / 描边 x4）。
+- 重生成 12 张图集（`Baitong/Gold`、`Fantuan/Salmon`、`Mogu/Starry`、`Buding/Berry`、`Denglong/Jade`、`Xueren/Moon`，均 1472x32）+ `gen_team_outlines.py` 60 张描边 + `gen_ui.py` 12 张头像；刷新 `.tmp/aseprite/` 20 个工程（`build_ase_all.lua` DONE ok=20 fail=0）。6 对经典/付费皮肤图集 `alpha_diff=0`（纯换色不变）。
+
+### 验证
+- 目视对照（均在 `My project (2)/.tmp_view/`）：`hand_fixed_zoom.png`（10 角色待机帧左手 20x：原画 4 角色 vs 新 6 角色）、`hand_fixed_overview.png`（10 角色待机 f0 + 攻击甩手 f14）、`hand_fixed_poses6.png`（6 新角色 f0/f13/f14/f26/f37/f40）、`hand_fixed_battle.png` + `hand_fixed_battle_zoom.png`（对局实拍 6 新角色同场）、`newchars_sheet.png` / `newchars_poses.png`（已重生成）。
+- 回归（均 `COMPLETED`/`report PASS`、0 Layout Warning）：`validate_team_outline` 10/10、`validate_ui_modes` 32/32、`validate_economy` 30/30、`validate_hat_skins` 15/15、`validate_skin_shot` PASS。
+- 临时截图入口 `validate_newchar_shot.lua`（验证后已删除）：首跑截图判定 `bootstrap_incomplete`（报告 PASS），重跑 `COMPLETED`/PASS；日志 `[NEWSHOT] PLAYING ... ready: Mogu/Baitong/Fantuan/Buding/Denglong_Jade/Xueren/Hat_Jade/Hat_Moon=true players: 1:denglong 2:mogu 3:xueren 4:baitong 5:buding 6:fantuan`。
+
 ## 2026-12-18 续 8（新增原创角色灯笼/雪人 + 碧玉灯笼/月夜雪人皮肤 + 10 角色自适应布局）
 
 ### 新角色（`assets/generators/gen_new_chars.py`）

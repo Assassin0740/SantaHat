@@ -9,6 +9,10 @@
 
 ## 2. 现场状态（2026-12-18 更新）
 
+- **2026-12-18 续 9（手环贴回身体左缘，对齐原画 4 角色，本地提交）**：
+  - 问题：续 7 把手环整体挪到身体轮廓外侧（突出 3px），手像悬在身体旁、离得太远；原画 Taozi/Lazi/Leizi/Qiezi 的手环是压在身体左缘上（只突出约 1px），甩手帧在左上肩外侧。
+  - 改动（`gen_new_chars.py`）：`make_hand` `down (bx,by)`、`back (bx,by-1)`、`fwd (bx+1,by+1)`、`up (bx,by-4)`、`swing (bx-2,16)`；手环基准 x 右移 2px：白桶 `make_hand(8,19)`、饭团 `make_hand(3,19)`、蘑菇 `make_hand(7,21)`、布丁 `make_hand(5,19)`、灯笼 `make_hand(3,18,'R','L')`、雪人 `make_hand(3,18)`（左缘均比身体左描边多 1px、右半压在轮廓与身体内）。重生成 12 图集 + 60 描边 + 12 头像，刷新 `.tmp/aseprite/` 20 工程（ok=20 fail=0）；6 对经典/皮肤 `alpha_diff=0`。
+  - 验证（均 `COMPLETED`/`report PASS`、0 Layout Warning）：`validate_team_outline` 10/10、`validate_ui_modes` 32/32、`validate_economy` 30/30、`validate_hat_skins` 15/15、`validate_skin_shot` PASS；临时对局截图入口（已删除）`validate_newchar_shot.lua` 首跑 `bootstrap_incomplete` 重跑 PASS（`.tmp/shot_hug_shot2.png` → 副本 `My project (2)/.tmp_view/hand_fixed_battle.png`、`hand_fixed_battle_zoom.png`）；对照图 `My project (2)/.tmp_view/hand_fixed_zoom.png`、`hand_fixed_overview.png`、`hand_fixed_poses6.png`、`newchars_sheet.png`、`newchars_poses.png`。
 - **2026-12-18 续 8（新增原创角色灯笼/雪人 + 碧玉灯笼/月夜雪人皮肤 + 10 角色自适应布局，本地提交）**：
   - 新角色（`assets/generators/gen_new_chars.py`）：`Denglong`（圆肚红灯笼 + 金色顶盖/底盖 + 金穗 + 6x6 大圆眼，顶盖 `lids` 驱动开合露暖光）与 `Xueren`（双雪球 + 胡萝卜鼻 + 红围巾 `lids` 轻摆 + 煤球扣子）；`DENG_JADE_PAL` 碧玉灯笼（碧玉绿/亮面/高光 + 掀盖碧光）、`XUE_MOON_PAL` 月夜雪人（夜蓝雪球 + 金围巾）。生成 4 张 1472x32 图集 + `gen_team_outlines.py` 20 图集×3=60 描边（新 12 张）+ `gen_ui.py` 20 头像（新 4 张 64x64）+ 新 `.meta` 补齐；刷新 `.tmp/aseprite/` 20 个工程（`build_ase_all.lua` ok=20 fail=0）。
   - 技能与皮肤（`Settings.lua`）：`denglong`（灯笼 / 投手 / 特性「灯火·出手更快」/ `chargeMultiplier 0.92` / `throwSpeedMultiplier 1.18`）、`xueren`（雪人 / 高跳 / 特性「雪人·跳得更高」/ `chargeMultiplier 0.90` / `jumpSpeedMultiplier 1.16`）；`CharacterOrder` 10 项；`Skins` 20 款（`denglong_jade` 80 金币、sparkle `jade`、`Hat_Jade.png`；`xueren_moon` 60 金币、sparkle `moon`、`Hat_Moon.png`）。`Entities.lua` `ThrowSpeed` 乘 `throwSpeedMultiplier`（AI 精确弹道 override 不叠倍率）；`Sim.lua` 起跳初速乘 `jumpSpeedMultiplier`；`View.lua` `SKIN_SPARKLES` 新增 `jade`/`moon`；`Text.helpLines` 追加「灯笼投球更快 · 雪人跳得更高」。
