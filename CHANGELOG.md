@@ -1,5 +1,19 @@
 # 变更记录（CHANGELOG）
 
+## 2026-12-18 续 2（付费皮肤调色精修：纯换色前提下的配色增强）
+
+### 改动
+- `assets/generators/gen_new_chars.py`：
+  - **三文鱼饭团 `Fantuan_Salmon`**：`SALMON_PAL` 改为更暖、更饱和的三文鱼橙粉（`W(255,210,196)` / `L(248,170,152)` / `B(232,130,118)` / `S(194,98,96)` / `D(144,68,78)`），与经典饭团米白区分更明显。
+  - **草莓布丁 `Buding_Berry`**：`PUD_BERRY_PAL` 加深为草莓粉（`W(255,242,244)` / `L(255,206,218)` / `B(248,164,182)` / `S(222,118,140)` / `D(162,72,98)`），亮面更粉、暗部更深。
+- `assets/generators/gen_skins_handdrawn.py`：**紫电雷电 `Leizi_Thunder`** `thunder_spec` 白色高光/电光斩由电白 `(242,250,255)` 改为电光金 `(255,232,120)`，紫电与高光对比更强。
+- 仍为纯调色板换色：不新增任何像素/装饰层。重跑 `gen_new_chars.py` / `gen_skins_handdrawn.py` / `gen_ui.py` / `gen_team_outlines.py`，重生成 3 张图集（`Fantuan_Salmon` / `Buding_Berry` / `Leizi_Thunder`，含 `_Blue/_Red/_Yellow` 共 9 张描边）与 3 张 `assets/image/ui/skin_*.png` 头像；重跑 `.tmp/build_ase_all.lua` 刷新全部 16 个 `.tmp/aseprite/*.aseprite` 工程（32x32、46 帧、9 个动画标签）。
+
+### 验证
+- 像素级核对：8 对（经典/付费）图集均 1472x32、逐像素 `alpha_diff=0`，仅颜色变化（62.7%–73.4%）。
+- 对照图 `.tmp/skins_polish_sheet.png` 目视：三文鱼橙粉、草莓粉、紫电金高光清晰可辨，无额外叠加像素。
+- 回归（均 `COMPLETED`/`report PASS`、0 Layout Warning）：`validate_skin_shot` PASS（截图 `.tmp/shot_skin_shot.png` 对局内冰霜垃圾桶 `atlasReady=true`、无顶饰）、`validate_ui_modes` 32/32（商店头像同步）、`validate_economy` 30/30、`validate_team_outline` 10/10、`validate_hat_skins` 15/15。
+
 ## 2026-12-18 续（付费皮肤改为纯换色换皮：移除全部叠加装饰像素）
 
 ### 改动（根据 Aseprite 中逐款目视反馈）

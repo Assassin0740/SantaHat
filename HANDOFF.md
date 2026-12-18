@@ -9,6 +9,9 @@
 
 ## 2. 现场状态（2026-12-18 更新）
 
+- **2026-12-18 续 2（付费皮肤调色精修，纯换色）**：
+  - `gen_new_chars.py`：`SALMON_PAL` 改更暖更饱和的三文鱼橙粉、`PUD_BERRY_PAL` 改为更深草莓粉；`gen_skins_handdrawn.py` `thunder_spec` 白色高光/电光斩改电光金 `(255,232,120)`；其余 5 款皮肤不变。重生成 `Fantuan_Salmon`/`Buding_Berry`/`Leizi_Thunder` 3 图集 + 3 头像 + 9 描边，重跑 `.tmp/build_ase_all.lua` 刷新全部 16 个 `.tmp/aseprite/*.aseprite`；仍为纯调色板换色、不叠加像素，8 对图集逐像素 `alpha_diff=0`。
+  - 验证：`validate_skin_shot` PASS（`.tmp/shot_skin_shot.png` 冰霜垃圾桶 `atlasReady=true`）、`validate_ui_modes` 32/32、`validate_economy` 30/30、`validate_team_outline` 10/10、`validate_hat_skins` 15/15，均 `COMPLETED`/`report PASS`、0 Layout Warning；对照图 `.tmp/skins_polish_sheet.png`。
 - **2026-12-18 续（付费皮肤改为纯换色换皮，本地提交）**：
   - 按 Aseprite 目视反馈，8 款付费皮肤统一为「只改原像素配色、不叠加额外像素」，每帧轮廓（alpha）与经典角色完全一致（`alpha_diff=0`）：`gen_skin_lazi_ice.py` 删除冰晶王冠/雪花徽记/冰晶纽扣 overlay（仅留 `RECOLOR` + 靴色）；`gen_skins_handdrawn.py` 删除 `_thunder_art`（头顶闪电呆毛+腹前小闪电）、`_flame_art`（左右火舌+熔岩裂纹）、`_mint_art`（樱桃+小白花+糖徽）及 `parse_art`/overlay 逻辑；`gen_new_chars.py` 删除 `GOLD_CROWN`/`gold_extras`（金冠）、`SALMON_TOPPING`/`SALMON_ROE`/`salmon_extras`（三文鱼片/紫苏叶/鱼籽）、`pud_berry_extras`（糖粒），三个皮肤改为 `extras=None` 纯调色板；`Mogu_Starry` 原本即纯换色（重生成后字节不变）。
   - 重生成 7 张图集（1472x32/46 帧）+16 头像+48 描边；更新 `.tmp/build_ase_all.lua` 生成全部 16 个 `.tmp/aseprite/*.aseprite`（含 9 个动画标签）并在 Aseprite 中重新打开。对照图 `.tmp/skins_after_grid.png`，旧皮肤备份 `.tmp/before_reskin/`。
