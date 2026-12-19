@@ -195,6 +195,7 @@ function Hud.ParseStats(s)
                 deposited = tonumber(f[6]) or 0,
                 hits = tonumber(f[7]) or 0,
                 hitTaken = tonumber(f[8]) or 0,
+                hp = tonumber(f[9]) or 0,
             })
         end
     end
@@ -209,7 +210,7 @@ local function SimStats()
         table.insert(out, {
             id = id, charId = p.charId, camp = p.camp, isBot = p.isBot,
             stolen = s.stolen, deposited = s.deposited,
-            hits = s.hits, hitTaken = s.hitTaken,
+            hits = s.hits, hitTaken = s.hitTaken, hp = p.hp,
         })
     end
     return out
@@ -598,6 +599,32 @@ function Hud.DrawTopBar(ctx, w, st)
         nvgFillColor(ctx, nvgRGBA(255, 255, 255, 255))
         nvgText(ctx, dx + tw * 0.5, dy + 17, dtext, nil)
     end
+
+    -- 本地玩家血量格（3 格；联机从 Stats 行读 hp，倒地时全空）
+    do
+        local hpMax = Settings.Health.MaxHP
+        local myIdHp = Hud.localPlayer and Hud.localPlayer.id or Hud.viewerId
+        local hpNow = Hud.localPlayer and (Hud.localPlayer.hp or 0) or hpMax
+        if myIdHp and myIdHp > 0 and st.rows then
+            for _, r in ipairs(st.rows) do
+                if r.id == myIdHp then hpNow = r.hp or 0; break end
+            end
+        end
+        local hpx, hpy = ins.left + 14, ins.top + 58
+        nvgFontFace(ctx, "sans")
+        nvgFontSize(ctx, 15)
+        nvgTextAlign(ctx, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE)
+        for i = 1, hpMax do
+            local filled = i <= hpNow
+            local cx = hpx + (i - 1) * 20
+            nvgBeginPath(ctx)
+            nvgRoundedRect(ctx, cx, hpy, 16, 16, 4)
+            nvgFillColor(ctx, nvgRGBA(filled and 232 or 84, filled and 86 or 92, filled and 96 or 116, 235))
+            nvgFill(ctx)
+        end
+        nvgFillColor(ctx, nvgRGBA(255, 255, 255, 235))
+        nvgText(ctx, hpx + hpMax * 20 + 6, hpy + 8, string.format("%d/%d", hpNow, hpMax), nil)
+    end
 end
 
 ---@param ctx NVGContextWrapper
@@ -751,7 +778,7 @@ function Hud.DrawGameOver(ctx, w, h, st)
     -- 白色果冻结算气泡卡片（包住标题/比分/榜单/战绩）
     local cardW = math.min(700, w - ins.left - ins.right - 32)
     local cardTop = uy + uh * 0.112
-    local cardBottom = tableTop + 50 + 6 * rowH + 68
+    local cardBottom = tableTop + 50 + 6 * rowH + 92
     local cardH = cardBottom - cardTop
     local cardX = ux - cardW * 0.5
     nvgBeginPath(ctx)
@@ -852,7 +879,26 @@ function Hud.DrawGameOver(ctx, w, h, st)
         local lineY = tableTop + 50 + 6 * 30 + 6
         nvgFontSize(ctx, 14)
         nvgFillColor(ctx, nvgRGBA(54, 84, 144, 240))
-        nvgText(ctx, ux, lineY, txt .. badge, nil)
+        local rankText = ""
+        if rec.ranked then
+            local rk = rec.ranked
+            local tierTag = rk.tierUp and Text.rankedTierUp or (rk.tierDown and Text.rankedTierDown or Text.rankedTierSame)
+            rankText = string.format(Text.rankedResultFormat, rk.tierName, rk.delta, tierTag)
+            local rr = rec.rankReward
+            if rr then
+                rankText = rankText .. "  " .. string.format(Text.rankedRewardFormat, rr.matchCoins or 0, rr.matchDiamonds or 0)
+                if rr.promoted then
+                    local itemNames = {}
+                    for _, it in ipairs(rr.promoItems or {}) do
+                        local sk = Settings.FindSkin and Settings.FindSkin(it.id)
+                        itemNames[#itemNames + 1] = sk and sk.name or it.id
+                    end
+                    local suffix = (#itemNames > 0) and (" · 皮肤 " .. table.concat(itemNames, "、")) or ""
+                    rankText = rankText .. "  " .. string.format(Text.rankedPromoFormat, rr.promoCoins or 0, rr.promoDiamonds or 0, suffix)
+                end
+            end
+        end
+        nvgText(ctx, ux, lineY, txt .. badge .. (rankText ~= "" and "  ·  " .. rankText or ""), nil)
         if rec.coinsEarned ~= nil then
             local coinText = string.format(Text.rewardFormat, rec.coinsEarned or 0, rec.coins or 0)
             nvgFontSize(ctx, 16)

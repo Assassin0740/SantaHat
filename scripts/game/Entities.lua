@@ -113,6 +113,12 @@ function Entities.CreatePlayer(sim, opts)
         stunTimer = 0,
         invulnTimer = 0,        -- 受击后的无敌剩余时间
 
+        -- 生命值 / 倒地复活
+        hp = 0,                 -- 当前生命值（开局与复活时置 MaxHP）
+        isDown = false,         -- 是否已倒地（等待复活）
+        respawnTimer = 0,       -- 倒地剩余复活倒计时
+        respawnInvuln = 0,      -- 复活后剩余无敌时间（冗余备份，主判定用 invulnTimer）
+
         -- 帽子
         wornHats = {},
         pickUpTimer = 0,
@@ -370,6 +376,9 @@ end
 ---@param p table
 ---@param hat table
 function Entities.PickUpHat(sim, p, hat)
+    -- 被抢的是敌方基地里的帽子（非中立）：记为抢帽，与中立帽普通捡起区分
+    local wasEnemy = hat.camp ~= Settings.Camp.Middle
+    local enemyCamp = hat.camp
     hat.carried = true
     hat.owner = p.id
     hat.camp = Settings.Camp.Middle
@@ -384,7 +393,11 @@ function Entities.PickUpHat(sim, p, hat)
 
     table.insert(p.wornHats, hat)
     p.stats.stolen = p.stats.stolen + 1
-    sim:Emit("Pick", { playerId = p.id, x = p.node.position2D.x, y = p.node.position2D.y })
+    local px, py = p.node.position2D.x, p.node.position2D.y
+    sim:Emit("Pick", { playerId = p.id, x = px, y = py })
+    if wasEnemy then
+        sim:Emit("Steal", { playerId = p.id, x = px, y = py, camp = enemyCamp })
+    end
 end
 
 --- 把捡到的帽子背到身侧（对应 LockAllHatsTransform）
@@ -636,6 +649,57 @@ function Entities.SnowballStun(ball)
     local ratio = Util.Clamp01(
         (ball.chargeTime - S.MinChargeTime) / math.max(0.01, S.MaxChargeTime - S.MinChargeTime))
     return Util.Lerp(H.MinStun, H.MaxStun, ratio)
+end
+
+-- 命中扣血：按蓄力比在 DamageMin~DamageMax 之间线性取整
+function Entities.DamageAmount(ratio)
+    local D = Settings.Health
+    ratio = Util.Clamp01(ratio or 0)
+    return math.floor(D.DamageMin + ratio * (D.DamageMax - D.DamageMin) + 0.5)
+end
+
+-- 血量归零倒地：只切状态；帽子由 Sim 在调用前全部掉在原地（不跟回基地）
+function Entities.DownPlayer(sim, p)
+    p.isDown = true
+    p.hp = 0
+    p.respawnTimer = Settings.Health.RespawnDelay
+    p.respawnInvuln = 0
+    Entities.CancelCharge(sim, p)
+    p.body.linearVelocity = Vector2(0, p.body.linearVelocity.y)
+    Entities.PlayAnim(p, ANIM.Idle, true)
+    local bp = p.node.position2D
+    sim:Emit("PlayerDown", {
+        x = bp.x, y = bp.y,
+        playerId = p.id,
+        camp = p.camp,
+    })
+end
+
+-- 回己方基地出生点复活：血回满、清眩晕、给复活无敌
+function Entities.RespawnPlayer(sim, p)
+    local spawn = Settings.Level.TeamSpawns[p.camp][p.slot]
+        or Settings.Level.Spawns[p.camp]
+    p.node:SetPosition2D(spawn.x, spawn.y)
+    p.body.linearVelocity = Vector2(0, 0)
+    p.isDown = false
+    p.respawnTimer = 0
+    p.hp = Settings.Health.MaxHP
+    p.isStunned = false
+    p.stunTimer = 0
+    p.jumpsLeft = Entities.MaxJumps(p)
+    p.invulnTimer = math.max(p.invulnTimer, Settings.Health.RespawnInvuln)
+    p.respawnInvuln = Settings.Health.RespawnInvuln
+    p.input.moveX = 0
+    p.input.jumpHeld = false
+    p.input.chargeHeld = false
+    p.input.aimX = nil
+    p.input.aimY = nil
+    local bp = p.node.position2D
+    sim:Emit("PlayerRespawn", {
+        x = bp.x, y = bp.y,
+        playerId = p.id,
+        camp = p.camp,
+    })
 end
 
 Entities.ANIM = ANIM

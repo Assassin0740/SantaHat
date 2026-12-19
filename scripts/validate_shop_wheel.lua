@@ -36,6 +36,16 @@ local function OwnedSkinCount()
     return paidOwned
 end
 
+-- 驱动转盘走到停稳（直接推进 Menu.Update，不依赖引擎帧序）
+local function SettleWheel()
+    for _ = 1, 300 do
+        local ws = Menu.GetWheelState()
+        if not ws.animating then return true end
+        Menu.Update(1 / 30)
+    end
+    return false
+end
+
 Standalone.onTick = function(dt)
     t = t + dt
     phaseTimer = phaseTimer + dt
@@ -59,9 +69,9 @@ Standalone.onTick = function(dt)
                 tostring(tbD.badgeHeight), tostring(tbD.badgeIcon), tostring(tbD.badgeFont)))
         Menu.SetMobileOverride(true)
         local tbM = Menu.GetTopBarState()
-        Check("topbar_mobile_sizes", tbM.mobile == true and tbM.avatar == 40 and tbM.badgeWidth == 102
-            and tbM.badgeHeight == 34 and tbM.badgeIcon == 18 and tbM.badgeFont == 14
-            and tbM.bpBadgeWidth == 102 and tbM.bpBadgeHeight == 34 and tbM.bpBadgeIcon == 18
+        Check("topbar_mobile_sizes", tbM.mobile == true and tbM.avatar == 44 and tbM.badgeWidth == 110
+            and tbM.badgeHeight == 38 and tbM.badgeIcon == 20 and tbM.badgeFont == 15
+            and tbM.bpBadgeWidth == 110 and tbM.bpBadgeHeight == 38 and tbM.bpBadgeIcon == 20
             and tbM.avatar ~= tbD.avatar and tbM.badgeWidth ~= tbD.badgeWidth
             and tbM.badgeHeight < tbD.badgeHeight and tbM.badgeFont < tbD.badgeFont,
             string.format("mobile=%s avatar=%s badge=%sx%s icon=%s font=%s",
@@ -86,7 +96,7 @@ Standalone.onTick = function(dt)
         Check("shop_open_skins_tab", ss.visible == true and ss.tab == "skins" and ss.cardCount == #Settings.Skins,
             string.format("visible=%s tab=%s cards=%d", tostring(ss.visible), tostring(ss.tab), ss.cardCount))
         Check("shop_big_card_layout", ss.cardWidth <= 1360 and ss.cardWidth > 1000 and ss.columns == 3
-            and ss.itemWidth > 380 and ss.portrait >= 200 and ss.buttonHeight >= 54,
+            and ss.itemWidth > 380 and ss.portrait >= 240 and ss.buttonHeight >= 54,
             string.format("card=%dx%s cols=%d item=%d portrait=%d btnH=%d",
                 ss.cardWidth, tostring(ss.cardHeight), ss.columns, ss.itemWidth, ss.portrait, ss.buttonHeight))
         Check("shop_scrollable", ss.canScroll == true and ss.contentHeight > ss.viewHeight + 100
@@ -144,36 +154,71 @@ Standalone.onTick = function(dt)
             string.format("tab=%s visible=%s cost=%d/%d stage=%d prizes=%d rot=%.1f",
                 tostring(ss.tab), tostring(ws.visible), ws.cost, ws.cost10, ws.stageSize, #ws.prizes, ws.rotation))
 
-        -- 4) 单抽（固定 0.0 → 30 金币扇区）
+        -- 4) 单抽（固定 0.0 → 30 金币扇区）：结果数据立即可读，转盘走动画
         Profile.SetWheelRandom(function() return 0.0 end)
         local coinsBefore, diaBefore = Profile.GetCoins(), Profile.GetDiamonds()
         local ok, res, msg = Menu.SpinWheel(1)
         local ws1 = Menu.GetWheelState()
-        Check("wheel_spin1_ok", ok == true and res == "ok" and ws1.diamondBalance == diaBefore - 2
+        Check("wheel_spin1_immediate", ok == true and res == "ok" and ws1.diamondBalance == diaBefore - 2
             and ws1.coinBalance == coinsBefore + 30 and ws1.lastResult ~= nil
             and ws1.lastResult.prize.index == 1 and ws1.lastResult.prize.kind == "coins"
-            and string.find(ws1.message, "30", 1, true) ~= nil
-            and math.abs(ws1.rotation - (-742.5)) < 0.01 and ws1.spins == 1
-            and math.abs((ws1.lastResult.prize.angle + ws1.rotation) % 360) < 0.01,
-            string.format("ok=%s res=%s coins=%d diamonds=%d rot=%.1f msg=%s",
-                tostring(ok), tostring(res), ws1.coinBalance, ws1.diamondBalance, ws1.rotation, tostring(msg)))
+            and ws1.spins == 1 and ws1.animating == true
+            and string.find(ws1.message, "30", 1, true) ~= nil,
+            string.format("ok=%s res=%s coins=%d diamonds=%d spins=%d anim=%s msg=%s",
+                tostring(ok), tostring(res), ws1.coinBalance, ws1.diamondBalance, ws1.spins,
+                tostring(ws1.animating), tostring(msg)))
+        local okGuard, resGuard = Menu.SpinWheel(1)
+        Check("wheel_spin1_guard", okGuard == false and resGuard == "busy",
+            string.format("ok=%s res=%s", tostring(okGuard), tostring(resGuard)))
+        phase = "spin1_settle"
+        phaseTimer = 0
+        return
+    end
+
+    if phase == "spin1_settle" then
+        if phaseTimer < 0.1 then return end
+        local settled = SettleWheel()
+        local ws1 = Menu.GetWheelState()
+        local prize = ws1.lastResult.prize
+        local aligned = math.abs((prize.angle + ws1.rotation) % 360) < 0.01
+        Check("wheel_spin1_settled", settled and ws1.animating == false and aligned
+            and math.abs(ws1.rotation) >= (Settings.Wheel.MinTurns or 3) * 360 - 45
+            and string.find(ws1.message, "30", 1, true) ~= nil,
+            string.format("settled=%s aligned=%s rot=%.1f msg=%s",
+                tostring(settled), tostring(aligned), ws1.rotation, tostring(ws1.message)))
 
         -- 5) 十连（固定 0.55 → 皮肤扇区）：9 款付费皮肤全拿 + 1 次重复折算 120 金币
         Profile.SetWheelRandom(function() return 0.55 end)
         local coinsBefore10 = Profile.GetCoins()
+        local startsBefore = ws1.animStarts or 0
         local ok10, res10, msg10 = Menu.SpinWheel(10)
         local ws2 = Menu.GetWheelState()
-        local ownedPaid = OwnedSkinCount()
-        Check("wheel_spin10_skins", ok10 == true and res10 == "ok" and ws2.diamondBalance == 10
+        Check("wheel_spin10_immediate", ok10 == true and res10 == "ok" and ws2.diamondBalance == 10
             and ws2.coinBalance == coinsBefore10 + 120 and ws2.spins == 11
             and ws2.lastResult ~= nil and ws2.lastResult.count == 10 and ws2.lastResult.diamondsWon == 0
-            and ws2.lastResult.coinsWon == 120 and ownedPaid == 9
-            and math.abs(ws2.rotation - (-1597.5)) < 0.01
-            and math.abs((ws2.lastResult.prize.angle + ws2.rotation) % 360) < 0.01
+            and ws2.lastResult.coinsWon == 120 and ws2.animating == true,
+            string.format("ok=%s res=%s coins=%d diamonds=%d spins=%d count=%d anim=%s",
+                tostring(ok10), tostring(res10), ws2.coinBalance, ws2.diamondBalance,
+                ws2.spins, ws2.lastResult.count, tostring(ws2.animating)))
+        Check("wheel_spin10_one_anim", (ws2.animStarts or 0) == startsBefore + 1,
+            string.format("animStarts=%s", tostring(ws2.animStarts)))
+        phase = "spin10_settle"
+        phaseTimer = 0
+        return
+    end
+
+    if phase == "spin10_settle" then
+        if phaseTimer < 0.1 then return end
+        local settled = SettleWheel()
+        local ws2 = Menu.GetWheelState()
+        local ownedPaid = OwnedSkinCount()
+        local prize2 = ws2.lastResult.prize
+        local aligned2 = math.abs((prize2.angle + ws2.rotation) % 360) < 0.01
+        Check("wheel_spin10_settled", settled and ws2.animating == false and aligned2
+            and ownedPaid == 9 and ws2.lastResult.diamondsWon == 0 and ws2.lastResult.coinsWon == 120
             and string.find(ws2.message, "十连抽", 1, true) ~= nil,
-            string.format("ok=%s res=%s coins=%d diamonds=%d ownedPaid=%d rot=%.1f msg=%s",
-                tostring(ok10), tostring(res10), ws2.coinBalance, ws2.diamondBalance, ownedPaid,
-                ws2.rotation, tostring(msg10)))
+            string.format("settled=%s aligned=%s ownedPaid=%d rot=%.1f msg=%s",
+                tostring(settled), tostring(aligned2), ownedPaid, ws2.rotation, tostring(ws2.message)))
 
         -- 6) 钻石不足（10 钻抽十连需 18，差 8）：不扣钻石、提示差额
         local okIns, resIns, msgIns = Menu.SpinWheel(10)
@@ -185,17 +230,32 @@ Standalone.onTick = function(dt)
             string.format("ok=%s res=%s diamonds=%d msg=%s", tostring(okIns), tostring(resIns),
                 ws3.diamondBalance, tostring(msgIns)))
 
-        -- 7) 单抽拿到 1 钻石扇区（0.25 * 103 = 25.75 → 第 2 扇区 1 钻石，钻石 10-2+1=9）
+        -- 7) 单抽拿到 1 钻石扇区（0.25 * 100 = 25 → 第 2 扇区 1 钻石，钻石 10-2+1=9）
         Profile.SetWheelRandom(function() return 0.25 end)
         local okD, resD = Menu.SpinWheel(1)
         local ws4 = Menu.GetWheelState()
-        Check("wheel_spin1_diamond", okD == true and resD == "ok" and ws4.lastResult.prize.index == 2
-            and ws4.lastResult.prize.kind == "diamonds" and ws4.lastResult.diamondsWon == 1
+        Check("wheel_spin1_diamond_immediate", okD == true and resD == "ok"
+            and ws4.lastResult.prize.index == 2 and ws4.lastResult.prize.kind == "diamonds"
+            and ws4.lastResult.diamondsWon == 1 and ws4.diamondBalance == 9 and ws4.spins == 12
+            and ws4.animating == true,
+            string.format("ok=%s res=%s diamonds=%d spins=%d anim=%s",
+                tostring(okD), tostring(resD), ws4.diamondBalance, ws4.spins, tostring(ws4.animating)))
+        phase = "diamond_settle"
+        phaseTimer = 0
+        return
+    end
+
+    if phase == "diamond_settle" then
+        if phaseTimer < 0.1 then return end
+        local settled = SettleWheel()
+        local ws4 = Menu.GetWheelState()
+        local prize4 = ws4.lastResult.prize
+        local aligned4 = math.abs((prize4.angle + ws4.rotation) % 360) < 0.01
+        Check("wheel_spin1_diamond_settled", settled and ws4.animating == false and aligned4
             and ws4.diamondBalance == 9 and ws4.spins == 12
-            and math.abs((ws4.lastResult.prize.angle + ws4.rotation) % 360) < 0.01
             and string.find(ws4.message, "1 钻石", 1, true) ~= nil,
-            string.format("ok=%s res=%s diamonds=%d msg=%s", tostring(okD), tostring(resD),
-                ws4.diamondBalance, tostring(ws4.message)))
+            string.format("settled=%s aligned=%s diamonds=%d msg=%s",
+                tostring(settled), tostring(aligned4), ws4.diamondBalance, tostring(ws4.message)))
         Profile.SetWheelRandom(nil)
 
         -- 8) 切回皮肤列表：转盘抽到的皮肤已拥有且未装备也算已拥有
@@ -203,7 +263,6 @@ Standalone.onTick = function(dt)
         local ssEnd = Menu.GetShopState()
         Check("tab_back_skins", ssEnd.tab == "skins" and ssEnd.visible == true and ssEnd.diamonds == 9,
             string.format("tab=%s diamonds=%d", tostring(ssEnd.tab), ssEnd.diamonds))
-        -- 截图留在转盘页
         Menu.SetShopTab("wheel")
         P("RESULT pass=%d fail=%d", pass, fail)
         phase = "done"

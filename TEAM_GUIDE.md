@@ -111,7 +111,7 @@ taptap-maker preview validate --target-dir "D:/Unity Project/SnowHatMaker" \
 
 | 远端 | 地址 | 说明 |
 |------|------|------|
-| `origin` | TapTap 制造工程自带仓库（`https://maker.taptap.cn/git/<id>.git`，URL 含临时访问 token，**不要外泄**） | 制造平台会**自动产生同步提交**（如 `.lua.meta`）；`taptap-maker build` 也会自动提交并推这里 |
+| `origin` | TapTap 制造工程自带仓库 `https://maker.taptap.cn/git/fce1ee39-f6ac-4344-9d68-05ab97c82f16.git`（本机 remote URL 里带临时访问 token，**不要外泄**） | 制造平台会**自动产生同步提交**（如 `.lua.meta`）；`taptap-maker build` 也会自动提交并推这里 |
 | `github` | `https://github.com/Assassin0740/SantaHat.git` | 团队/外部查看用，`--force-with-lease` 仅在 rebase 后需要 |
 
 推送流程：
@@ -378,7 +378,7 @@ git push github main           # 若上一步 rebase 改写了已推过的提交
 【仓库与位置】
 - 本机工程：D:/Unity Project/SnowHatMaker（Git 分支 main）
 - GitHub：https://github.com/Assassin0740/SantaHat.git
-- TapTap 制造仓库是 git remote 名 origin（URL 含临时 token，禁止外泄/写进文档/发到聊天）
+- TapTap 制造仓库：https://maker.taptap.cn/git/fce1ee39-f6ac-4344-9d68-05ab97c82f16.git（git remote 名 origin；本机 remote URL 含临时 token，禁止外泄/写进文档/发到聊天）
 - 截图/临时展示目录：D:/Unity Project/My project (2)/.tmp_view/（不提交）
 - 最近提交：82a57d2（商店滚动大卡/幸运转盘/钻石、新手体验局、1~6号入场、像素世界重绘、去跳板）
 

@@ -28,6 +28,7 @@ local myPlayerId_ = 0
 local myCamp_ = 0
 local matchNode_ = nil
 local lastState_ = -1
+local clientMode_ = "online"
 local everConnected_ = false
 local offlineTime_ = 0
 local offlineShown_ = false
@@ -246,6 +247,11 @@ function Client.StartMatch(charId, immediate)
     vm["Protocol"] = Variant(Shared.PROTOCOL)
     vm["Version"] = Variant(Shared.VERSION)
     vm["Immediate"] = Variant(immediate == true and 1 or 0)
+    -- 透传本局模式：服务端只给 "ranked" 局做权威排位结算
+    local mode = "online"
+    pcall(function() mode = Menu.GetMode() or "online" end)
+    clientMode_ = mode
+    vm["Mode"] = Variant(mode)
     conn:SendRemoteEvent(Shared.EVENTS.START_MATCH, true, vm)
 end
 
@@ -344,6 +350,21 @@ function Client.HandleMatchEvent(eventType, eventData)
             pendingRequeue_ = false
             Client.StartMatch(lastChar_ or Settings.CharacterOrder[1], false)
         end
+    elseif name == "RankedResult" then
+        -- 服务端权威排位结算结果：直接覆盖本地排位字段，客户端不改分
+        local snap = Profile.SetRankedFromServer({
+            points = MapNum(eventData, "Points", 0),
+            wins = MapNum(eventData, "Wins", 0),
+            losses = MapNum(eventData, "Losses", 0),
+            streak = MapNum(eventData, "Streak", 0),
+            season = MapNum(eventData, "Season", 0),
+            delta = MapNum(eventData, "Delta", 0),
+            tierUp = MapNum(eventData, "TierUp", 0) == 1,
+            tierDown = MapNum(eventData, "TierDown", 0) == 1,
+        })
+        Telemetry.Log("ranked_result", { mode = "client", points = snap.points, delta = snap.delta })
+        print(string.format("[Client] 服务端排位结算：%d 分（%+d）", snap.points, snap.delta))
+        pcall(function() Menu.RefreshHome() end)
     elseif name == "Matchmaking" then
         local active = MapNum(eventData, "Active", 0) == 1
         local meFlag = MapNum(eventData, "Me", 0) == 1
@@ -424,9 +445,12 @@ local function TryRecordGameOver(dt)
         stolen = mine and (mine.stolen or 0) or 0,
         hits = mine and (mine.hits or 0) or 0,
         charId = (mine and mine.charId) or lastChar_ or Settings.CharacterOrder[1],
+        -- 联机排位局：本地不加减排位分，等服务端 RankedResult 覆盖
+        mode = (clientMode_ == "ranked") and "online" or clientMode_,
     })
     Hud.SetRecord(rec)
     Menu.RefreshCoins()
+    -- 联机局不推 clientCloud：排位由服务端 serverCloud 权威结算，避免双写覆盖
     Telemetry.Log("reward", { mode = "client", coins = rec.coinsEarned, total = rec.coins })
     print(string.format("[Client] 结算奖励：金币 +%d（当前 %d）胜=%s 入库=%d 抢帽=%d 命中=%d",
         rec.coinsEarned, rec.coins, tostring(rec.won), rec.deposited,

@@ -264,6 +264,10 @@ function Sfx.OnEvent(ev)
         Sfx.Play("sfx_pop", { gain = 0.95, pitch = 1.18 })
     elseif n == "Pick" then
         Sfx.Play("sfx_pop", { gain = 0.7, pitch = 1.3 })
+    elseif n == "BodyBump" then
+        Sfx.Play("sfx_slash", { gain = 0.5, pitch = 0.9 })
+    elseif n == "Steal" then
+        Sfx.Play("sfx_slash", { gain = 0.7, pitch = 1.35 })
     elseif n == "Throw" or n == "SnowballBurst" then
         Sfx.Play("sfx_slash")
     elseif n == "ChargeFull" then

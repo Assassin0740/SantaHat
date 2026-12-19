@@ -162,6 +162,8 @@ local modeRow_ = nil
 local modeButton_ = nil
 local actionRow_ = nil
 local shopButton_ = nil
+local rankButton_ = nil
+local homeLevelInfo_ = nil   -- 等级徽章 + 经验条控件表
 local modeHintLabel_ = nil
 local volumeSlider_ = nil
 local volumeLabel_ = nil
@@ -216,6 +218,8 @@ local wheelResultLabel_ = nil
 local wheelLegendLabel_ = nil
 local wheelCostLabel_ = nil
 local wheelRot_ = 0
+local wheelAnim_ = nil        -- 进行中的转盘动画 { t, from, to, res, prize }
+local wheelAnimStarts_ = 0    -- 动画启动次数（供验证断言「十连只转一次」）
 local wheelMsg_ = ""
 local wheelLastResult_ = nil
 local shopCoinPill_ = nil        -- 商店标题栏金币胶囊
@@ -307,7 +311,8 @@ function Menu.Init(onStart, onRestart, onDifficulty, initialDifficulty, opts)
     state_ = 0
     screen_ = "home"
     bpPicks_ = {}
-    mode_ = (opts.mode == "online" or opts.online == true) and "online" or "solo"
+    mode_ = (opts.mode == "online" or opts.online == true) and "online"
+        or (opts.mode == "duel" and "duel") or "solo"
     online_ = (mode_ == "online")
     modeHelpVisible_ = false
     mmVisible_ = false
@@ -319,6 +324,8 @@ function Menu.Init(onStart, onRestart, onDifficulty, initialDifficulty, opts)
     wheelMsg_ = ""
     wheelLastResult_ = nil
     wheelRot_ = 0
+    wheelAnim_ = nil
+    wheelAnimStarts_ = 0
     coins_ = Profile.GetCoins()
     diamonds_ = Profile.GetDiamonds()
 
@@ -331,6 +338,19 @@ function Menu.Init(onStart, onRestart, onDifficulty, initialDifficulty, opts)
 
     Menu.Build()
 
+    -- 启动即从 TapTap 云端拉回存档：删游戏重装后同一账号能把积分 / 生涯读回来
+    pcall(function()
+        local CloudRank = require("core.CloudRank")
+        CloudRank.Pull(function(ok, info)
+            if ok and info ~= nil and info.restored then
+                coins_ = Profile.GetCoins()
+                diamonds_ = Profile.GetDiamonds()
+                pcall(function() Menu.RefreshHome() end)
+                pcall(function() Menu.RefreshCoins() end)
+            end
+        end)
+    end)
+
     if opts.showHelp then
         helpWasTutorial_ = true
         Menu.ShowHelp()
@@ -340,6 +360,7 @@ end
 function Menu.Shutdown()
     UI.Shutdown()
     root_ = nil
+    Menu.board = nil
     selectPanel_ = nil
     overPanel_ = nil
     pausePanel_ = nil
@@ -356,6 +377,8 @@ function Menu.Shutdown()
     modeButton_ = nil
     actionRow_ = nil
     shopButton_ = nil
+    rankButton_ = nil
+    homeLevelInfo_ = nil
     modeHintLabel_ = nil
     volumeSlider_ = nil
     volumeLabel_ = nil
@@ -467,12 +490,18 @@ end
 
 ---@return string
 function Menu.ModeText()
-    return mode_ == "online" and Text.modeButtonOnline or Text.modeButtonSolo
+    if mode_ == "online" then return Text.modeButtonOnline end
+    if mode_ == "ranked" then return Text.modeButtonRanked end
+    if mode_ == "duel" then return "模式：单挑 1v1" end
+    return Text.modeButtonSolo
 end
 
 ---@return string
 function Menu.StartText()
-    return mode_ == "online" and Text.startMatchButton or Text.startButton
+    if mode_ == "online" then return Text.startMatchButton end
+    if mode_ == "ranked" then return Text.startRankedButton end
+    if mode_ == "duel" then return "开始单挑" end
+    return Text.startButton
 end
 
 ---@return string BP 选角确认按钮文案（随模式变化）
@@ -606,7 +635,120 @@ end
 ---@return boolean ok
 ---@return string result "ok"|"insufficient"
 ---@return string message
+--- 转盘是否正在转动（按钮禁用 / 连点拦截）；结果数据在抽奖时已立即落账，仅 UI 表现延后
+---@return boolean
+function Menu.IsWheelBusy()
+    return wheelAnim_ ~= nil
+end
+
+--- 计算目标旋转角：把中奖扇区中心转到顶部，且比当前再多转 MinTurns 整圈（旋转角递减，顺时针）
+---@param rot number 当前旋转角
+---@param targetAngle number 中奖扇区中心角
+---@return number
+local function WheelTargetRotation(rot, targetAngle)
+    local base = -targetAngle
+    local turns = Settings.Wheel.MinTurns or 3
+    local m = math.floor((rot - 360 * turns - base) / 360)
+    return base + 360 * m
+end
+
+--- 生成抽奖结果文案：十连给「汇总 + 逐奖列表」；单抽给单个奖品
+---@param res table SpinWheel 返回结果
+---@return string
+local function WheelBuildMessage(res)
+    local main = res.prize
+    if res.count == 10 then
+        local skins, coinsWon, diamondsWon = 0, 0, 0
+        for _, r in ipairs(res.results) do
+            if r.skinId ~= nil then skins = skins + 1 end
+            coinsWon = coinsWon + (r.coins or 0)
+            diamondsWon = diamondsWon + (r.diamonds or 0)
+        end
+        local parts = {}
+        for _, r in ipairs(res.results) do parts[#parts + 1] = r.label end
+        return string.format(Text.shopWheel10Format, skins, coinsWon, diamondsWon)
+            .. "\n" .. table.concat(parts, "、")
+    elseif main.kind == "skin" and main.skinId ~= nil then
+        return string.format(Text.shopWheelSkinFormat, main.skinName or "?")
+    elseif main.kind == "coins" then
+        return string.format(Text.shopWheelCoinsFormat, main.coins or 0)
+    elseif main.kind == "diamonds" then
+        return string.format(Text.shopWheelDiamondsFormat, main.diamonds or 0)
+    else
+        return main.label or ""
+    end
+end
+
+--- 转动期间禁用 / 恢复两个抽奖按钮：原生点击拦截 + 视觉压暗
+---@param enabled boolean
+local function WheelSetButtonsEnabled(enabled)
+    for _, btn in ipairs({ wheelSpinButton_, wheelSpin10Button_ }) do
+        if btn ~= nil then
+            if btn.SetProp then
+                btn:SetProp("enabled", enabled ~= false)
+                btn:SetProp("interactive", enabled ~= false)
+                btn:SetProp("pointerEvents", enabled ~= false and "auto" or "none")
+                btn:SetProp("opacity", enabled ~= false and 1 or 0.45)
+            end
+        end
+    end
+end
+
+--- 转盘每帧推进：加速 → 匀速 → 减速缓动，停稳后指针回弹并揭晓结果
+---@param dt number 秒
+function Menu.Update(dt)
+    local a = wheelAnim_
+    if a == nil then return end
+    a.t = a.t + (tonumber(dt) or 0)
+    local duration = Settings.Wheel.AnimationDuration or 2.6
+    local k = a.t / duration
+    if k >= 1 then k = 1 end
+    local A, B, P1, P2 = 0.2, 0.65, 0.2, 0.75
+    local p
+    if k <= 0 then
+        p = 0
+    elseif k >= 1 then
+        p = 1
+    elseif k <= A then
+        local u = k / A
+        p = P1 * u * u
+    elseif k <= B then
+        p = P1 + (k - A) / (B - A) * (P2 - P1)
+    else
+        local u = (k - B) / (1 - B)
+        p = P2 + (1 - P2) * (1 - (1 - u) * (1 - u))
+    end
+    wheelRot_ = a.from + (a.to - a.from) * p
+    if wheelImage_ then wheelImage_:SetProp("rotate", wheelRot_) end
+    local wobble = 0
+    if k > 0.55 and k < 1 then
+        local wobbleDeg = Settings.Wheel.PointerWobble or 6
+        local seg = (a.prize and a.prize.segment) or 0
+        wobble = math.sin((k - 0.55) / 0.45 * math.pi * (#Settings.Wheel.Prizes + seg))
+            * (1 - k) * wobbleDeg
+    end
+    if wheelPointer_ then wheelPointer_:SetProp("rotate", wobble) end
+    if k >= 1 then
+        wheelAnim_ = nil
+        wheelRot_ = a.to
+        if wheelImage_ then wheelImage_:SetProp("rotate", wheelRot_) end
+        if wheelPointer_ then wheelPointer_:SetProp("rotate", 0) end
+        wheelMsg_ = WheelBuildMessage(a.res)
+        if wheelResultLabel_ then wheelResultLabel_:SetText(wheelMsg_) end
+        if shopMsgLabel_ then shopMsgLabel_:SetText(wheelMsg_) end
+        WheelSetButtonsEnabled(true)
+    end
+end
+
+--- 幸运转盘抽奖（与点击转盘按钮等价；供 UI 与自动化验证调用）
+---@param count? integer 1 单抽 / 10 十连
+---@return boolean ok
+---@return string result "ok"|"insufficient"|"busy"
+---@return string message
 function Menu.SpinWheel(count)
+    if wheelAnim_ ~= nil then
+        return false, "busy", "转盘转动中"
+    end
     local res, reason = Profile.SpinWheel(count)
     if res == nil then
         local cost = (count == 10) and Settings.Wheel.Cost10 or Settings.Wheel.Cost
@@ -618,34 +760,13 @@ function Menu.SpinWheel(count)
         return false, "insufficient", wheelMsg_
     end
     local main = res.prize
-    -- 指针固定正上方：把中奖扇区中心转到顶部。新角度必须满足 (扇区角 + 旋转角) ≡ 0 (mod 360)，
-    -- 且比当前再顺时针多转至少 2 圈（旋转角递减）
-    local targetAngle = main.angle or 0
-    local base = -targetAngle
-    local m = math.floor((wheelRot_ - 720 - base) / 360)
-    wheelRot_ = base + 360 * m
-    if wheelImage_ then wheelImage_:SetProp("rotate", wheelRot_) end
     wheelLastResult_ = res
     shopLastResult_ = "wheel_ok"
-    if res.count == 10 then
-        local skins, coinsWon, diamondsWon = 0, 0, 0
-        for _, r in ipairs(res.results) do
-            if r.skinId ~= nil then skins = skins + 1 end
-            coinsWon = coinsWon + (r.coins or 0)
-            diamondsWon = diamondsWon + (r.diamonds or 0)
-        end
-        wheelMsg_ = string.format(Text.shopWheel10Format, skins, coinsWon, diamondsWon)
-    elseif main.kind == "skin" and main.skinId ~= nil then
-        wheelMsg_ = string.format(Text.shopWheelSkinFormat, main.skinName or "?")
-    elseif main.kind == "coins" then
-        wheelMsg_ = string.format(Text.shopWheelCoinsFormat, main.coins or 0)
-    elseif main.kind == "diamonds" then
-        wheelMsg_ = string.format(Text.shopWheelDiamondsFormat, main.diamonds or 0)
-    else
-        wheelMsg_ = main.label or ""
-    end
-    if wheelResultLabel_ then wheelResultLabel_:SetText(wheelMsg_) end
-    if shopMsgLabel_ then shopMsgLabel_:SetText(wheelMsg_) end
+    local toRot = WheelTargetRotation(wheelRot_, main.angle or 0)
+    WheelSetButtonsEnabled(false)
+    wheelAnimStarts_ = wheelAnimStarts_ + 1
+    wheelAnim_ = { t = 0, from = wheelRot_, to = toRot, res = res, prize = main }
+    wheelMsg_ = WheelBuildMessage(res)
     Menu.RefreshCoins()
     Menu.RefreshSelection()
     return true, "ok", wheelMsg_
@@ -1172,6 +1293,15 @@ local function RefreshHomeInfo()
     if homeCharLabel_ ~= nil and c ~= nil then
         homeCharLabel_:SetText(string.format(Text.homeCharFormat, c.displayName))
     end
+    if homeLevelInfo_ ~= nil then
+        local lvl = Profile.GetLevel()
+        local exp = Profile.GetExp()
+        local need = Profile.GetExpToNext()
+        homeLevelInfo_.badge:SetText("Lv." .. tostring(lvl))
+        homeLevelInfo_.expLabel:SetText(tostring(exp) .. "/" .. tostring(need))
+        local ratio = need > 0 and math.min(1, exp / need) or 0
+        homeLevelInfo_.expFill:SetProp("width", string.format("%d%%", math.floor(ratio * 100)))
+    end
     if homePortrait_ ~= nil then
         homePortrait_:SetProp("backgroundImage",
             Settings.SkinPortraitPath(Profile.GetEquippedSkinId(selected_)))
@@ -1179,11 +1309,21 @@ local function RefreshHomeInfo()
     if homeModeTag_ ~= nil then
         if mode_ == "online" then
             homeModeTag_:SetText(Text.homeModeOnline)
+        elseif mode_ == "ranked" then
+            local r = Profile.GetRanked()
+            homeModeTag_:SetText(string.format(Text.homeModeRankedFormat, r.tierName, r.points))
+        elseif mode_ == "duel" then
+            homeModeTag_:SetText("单挑 1v1 · 60 秒 · 每方 4 帽")
         else
             local d = Settings.Difficulties[difficulty_] or Settings.Difficulties[Settings.Difficulty.Normal]
             homeModeTag_:SetText(string.format(Text.homeModeSoloFormat, d.name))
         end
     end
+end
+
+--- 供异步回调（云存档拉回等）刷主界面信息
+function Menu.RefreshHome()
+    RefreshHomeInfo()
 end
 
 --- 切换 state==0 的子界面（"home" 主界面 / "bp" BP 选角）
@@ -1449,6 +1589,14 @@ function Menu.Build()
 
     -- ===================== 球球大作战风主界面（实时 AI 演示对局铺满背景，UI 悬浮其上） =====================
     -- 左上角：玩家头像 + 昵称 + 当前角色（球球大作战主界面左上角的玩家信息）
+    homeLevelInfo_ = homeLevelInfo_ or {}
+    homeLevelInfo_.frame = UI.Panel {
+        width = 38,
+        height = 38,
+        backgroundImage = Settings.FramePortraitPath(Profile.GetEquippedFrame()),
+        backgroundFit = "contain",
+        pointerEvents = "none",
+    }
     homePortrait_ = UI.Panel {
         width = 38,
         height = 38,
@@ -1462,7 +1610,7 @@ function Menu.Build()
         alignItems = "center",
         justifyContent = "center",
         flexShrink = 0,
-        children = { homePortrait_ },
+        children = { homeLevelInfo_.frame, homePortrait_ },
     }, 52))
     homeNameLabel_ = UI.Label {
         id = "homeName",
@@ -1484,6 +1632,57 @@ function Menu.Build()
         textAlign = "left",
         whiteSpace = "nowrap",
     }
+    -- 等级徽章 + 经验条（本地留存，不发联机同步字段）
+    homeLevelInfo_ = homeLevelInfo_ or {}
+    local levelBadge = UI.Label {
+        id = "homeLevelBadge",
+        text = "",
+        fontSize = 13,
+        fontWeight = "bold",
+        fontColor = { 255, 246, 200, 255 },
+        textStroke = { width = 2, color = { 8, 26, 72, 235 } },
+        textAlign = "left",
+        whiteSpace = "nowrap",
+    }
+    local expFill = UI.Panel {
+        height = "100%",
+        backgroundGradient = { direction = "to-bottom",
+            from = { 255, 236, 130, 255 }, to = { 255, 170, 40, 255 } },
+        borderRadius = 3,
+    }
+    local expBar = UI.Panel {
+        width = 110,
+        height = 8,
+        borderRadius = 4,
+        borderWidth = 1.5,
+        borderColor = { 255, 255, 255, 220 },
+        backgroundGradient = { direction = "to-bottom",
+            from = { 28, 56, 116, 220 }, to = { 18, 40, 88, 220 } },
+        children = { expFill },
+    }
+    local expLabel = UI.Label {
+        id = "homeExpLabel",
+        text = "",
+        fontSize = 10,
+        fontColor = { 232, 244, 255, 255 },
+        textAlign = "left",
+        whiteSpace = "nowrap",
+    }
+    local levelColumn = UI.Panel {
+        flexDirection = "column",
+        alignItems = "flex-start",
+        justifyContent = "center",
+        gap = 3,
+        flexShrink = 1,
+        minWidth = 0,
+        pointerEvents = "none",
+        children = { levelBadge, expBar, expLabel },
+    }
+    homeLevelInfo_.badge = levelBadge
+    homeLevelInfo_.expBar = expBar
+    homeLevelInfo_.expFill = expFill
+    homeLevelInfo_.expLabel = expLabel
+    homeLevelInfo_.column = levelColumn
     homeCoinsLabel_ = UI.Label {
         text = tostring(Profile.GetCoins()),
         fontSize = 16,
@@ -1539,6 +1738,7 @@ function Menu.Build()
                         pointerEvents = "none",
                         children = { homeNameLabel_, homeCharLabel_ },
                     },
+                    homeLevelInfo_.column,
                 },
             },
             homeCurrencyRow_,
@@ -1676,7 +1876,19 @@ function Menu.Build()
             Menu.ShowExitConfirm()
         end,
     }))
-    secondaryButtons_ = { helpButton_, shopButton_, settingsButton_, exitButton_ }
+    rankButton_ = UI.Button(SmoothButton("purple", {
+        text = Text.rankButton,
+        variant = "secondary",
+        fontSize = 13,
+        height = 40,
+        paddingHorizontal = 16,
+        onClick = function()
+            Menu.SetMode("ranked")
+            RefreshHomeInfo()
+            Menu.ShowLeaderboard()
+        end,
+    }))
+    secondaryButtons_ = { helpButton_, shopButton_, rankButton_, settingsButton_, exitButton_ }
     actionRow_ = UI.Panel {
         id = "actionRow",
         flexDirection = "row",
@@ -1857,6 +2069,36 @@ function Menu.Build()
                         justifyContent = "space-between",
                         gap = 12,
                         children = { muteToggle_, musicToggle_ },
+    },
+    UI.Panel {
+        flexDirection = "row",
+        flexWrap = "wrap",
+        allowOverflow = true,
+        gap = 10,
+        justifyContent = "center",
+        alignItems = "center",
+        children = (function()
+            local items = {}
+            homeLevelInfo_ = homeLevelInfo_ or {}
+            homeLevelInfo_.frameButtons = {}
+            for _, f in ipairs(Settings.AvatarFrames) do
+                local btn = UI.Panel {
+                    width = 44,
+                    height = 44,
+                    borderRadius = 10,
+                    backgroundImage = f.path,
+                    backgroundFit = "contain",
+                    borderWidth = 3,
+                    borderColor = { 70, 110, 180, 200 },
+                    onClick = function()
+                        Menu.EquipFrame(f.id)
+                    end,
+                }
+                homeLevelInfo_.frameButtons[f.id] = btn
+                items[#items + 1] = btn
+            end
+            return items
+        end)(),
                     },
                     UI.Button(SmoothButton("green", {
                         text = Text.settingsDone,
@@ -2042,7 +2284,7 @@ function Menu.Build()
     helpChildren[#helpChildren + 1] = helpOkButton_
     helpCard_ = UI.Panel(CardPanel {
         width = "94%",
-        maxWidth = 500,
+        maxWidth = 620,
         padding = 20,
         gap = 8,
         alignItems = "stretch",
@@ -2359,7 +2601,6 @@ function Menu.Build()
                 variant = "secondary",
                 fontSize = 16,
                 height = 54,
-                width = 190,
                 paddingHorizontal = 10,
                 borderWidth = 3,
                 onClick = function()
@@ -2369,7 +2610,6 @@ function Menu.Build()
             skinButtons_[skin.id] = btn
             local card = UI.Panel {
                 id = "shopCard_" .. skin.id,
-                width = 240,
                 padding = 12,
                 gap = 8,
                 alignItems = "center",
@@ -2428,9 +2668,8 @@ function Menu.Build()
     shopSkinPage_ = UI.Panel {
         id = "shopSkinPage",
         width = "100%",
-        height = 420,
-        flexGrow = 0,
-        flexBasis = 420,
+        flexGrow = 1,
+        flexBasis = 0,
         gap = 4,
         alignItems = "stretch",
         children = { shopHintLabel_, shopScroll_ },
@@ -2519,9 +2758,8 @@ function Menu.Build()
         id = "shopWheelPage",
         visible = false,
         width = "100%",
-        height = 420,
-        flexGrow = 0,
-        flexBasis = 420,
+        flexGrow = 1,
+        flexBasis = 0,
         gap = 8,
         alignItems = "center",
         justifyContent = "center",
@@ -2615,6 +2853,103 @@ function Menu.Build()
         },
     }
 
+    -- 天梯榜面板：句柄挂在 Menu 表上，不新增顶层 local（Menu.lua 顶层 local 已到上限）
+    Menu.board = Menu.board or {}
+    local b = Menu.board
+    b.visible = false
+    b.rows = {}
+    b.rowLabels = {}
+    b.status = UI.Label {
+        text = Text.leaderboardLoading,
+        fontSize = 13,
+        fontColor = BROWN_TEXT,
+        textAlign = "center",
+        whiteSpace = "normal",
+        maxWidth = "100%",
+    }
+    b.exchangeInfo = UI.Label {
+        text = "",
+        fontSize = 13,
+        fontColor = BROWN_TEXT,
+        textAlign = "center",
+        whiteSpace = "normal",
+        maxWidth = "100%",
+    }
+    b.exchangeMsg = UI.Label {
+        text = "",
+        fontSize = 12,
+        fontColor = BROWN_TEXT,
+        textAlign = "center",
+        whiteSpace = "normal",
+        maxWidth = "100%",
+    }
+    local boardRows = {}
+    for i = 1, 10 do
+        local row = UI.Label {
+            text = "",
+            fontSize = 14,
+            fontColor = BROWN_TEXT,
+            textAlign = "left",
+            visible = false,
+        }
+        b.rowLabels[i] = row
+        boardRows[#boardRows + 1] = row
+    end
+    b.panel = UI.Panel {
+        id = "boardPanel",
+        visible = false,
+        position = "absolute",
+        top = 0, left = 0, right = 0, bottom = 0,
+        justifyContent = "center",
+        alignItems = "center",
+        backgroundColor = { 10, 28, 74, 190 },
+        pointerEvents = "auto",
+        children = {
+            UI.Panel(CardPanel {
+                width = "88%",
+                maxWidth = 460,
+                padding = 20,
+                gap = 8,
+                alignItems = "stretch",
+                children = {
+                    UI.Label {
+                        text = Text.leaderboardTitle,
+                        fontSize = 20,
+                        fontColor = BROWN_TEXT,
+                        textAlign = "center",
+                    },
+                    b.status,
+                    UI.Panel {
+                        id = "boardList",
+                        flexDirection = "column",
+                        gap = 4,
+                        alignItems = "stretch",
+                        width = "100%",
+                        children = boardRows,
+                    },
+                    b.exchangeInfo,
+                    UI.Button(SmoothButton("gold", {
+                        text = Text.exchangeButton,
+                        variant = "secondary",
+                        fontSize = 14,
+                        onClick = function()
+                            Menu.DoExchange()
+                        end,
+                    })),
+                    b.exchangeMsg,
+                    UI.Button(SmoothButton("purple", {
+                        text = Text.leaderboardClose,
+                        variant = "primary",
+                        fontSize = 16,
+                        onClick = function()
+                            Menu.HideLeaderboard()
+                        end,
+                    })),
+                },
+            }),
+        },
+    }
+
     root_ = UI.Panel {
         id = "menuRoot",
         width = "100%",
@@ -2623,6 +2958,7 @@ function Menu.Build()
         children = {
             pauseButton_, selectPanel_, overPanel_, pausePanel_,
             settingsPanel_, exitPanel_, helpPanel_, modeHelpPanel_, mmPanel_, shopPanel_, offlinePanel_,
+            b.panel,
         },
     }
     UI.SetRoot(root_)
@@ -2637,6 +2973,37 @@ function Menu.Build()
 end
 
 --- 刷新选角：角色卡选中态（金=已选 / 蓝=未选）、头像皮肤、BP 席位与重复配色
+--- 刷新左上角头像框贴图与选中高亮
+function Menu.RefreshFrame()
+    local info = homeLevelInfo_
+    if info ~= nil and info.frame ~= nil then
+        info.frame:SetProp("backgroundImage", Settings.FramePortraitPath(Profile.GetEquippedFrame()))
+    end
+    local equipped = Profile.GetEquippedFrame()
+    local btns = info and info.frameButtons or nil
+    if btns ~= nil then
+        for _, f in ipairs(Settings.AvatarFrames) do
+            local btn = btns[f.id]
+            if btn ~= nil then
+                btn:SetProp("borderColor", f.id == equipped
+                    and { 255, 224, 120, 255 } or { 70, 110, 180, 200 })
+            end
+        end
+    end
+end
+
+--- 装备头像框入口
+function Menu.EquipFrame(frameId)
+    local ok, reason = Profile.EquipFrame(frameId)
+    if ok then Menu.RefreshFrame() end
+    return ok, reason
+end
+
+---@return table 头像框状态快照
+function Menu.GetFrameState()
+    return { equippedFrame = Profile.GetEquippedFrame(), frames = Profile.GetFrames() }
+end
+
 function Menu.RefreshSelection()
     bpPicks_[1] = selected_
     for _, id in ipairs(Settings.CharacterOrder) do
@@ -2698,10 +3065,10 @@ local function ShopDensityConfig(compact, isMobile, vw, vh, availW, availH)
     local pageH = innerH - headerH - tabH - msgH - gap * 3
     if pageH < 120 then pageH = 120 end
 
-    -- 立绘约占屏幕高度 1/4（手机基准屏约 1/4 屏高；桌面上限 260 避免过大）
-    local portrait = math.floor(vh * 0.23 + 0.5)
-    local pMin = compact and 88 or 112
-    local pMax = compact and 140 or 260
+    -- 立绘约占屏幕高度 1/4（手机/桌面基准屏都按 25% 屏高；上限避免卡面挤爆 3 列）
+    local portrait = math.floor(vh * 0.25 + 0.5)
+    local pMin = compact and 96 or 120
+    local pMax = compact and 150 or 280
     if portrait < pMin then portrait = pMin elseif portrait > pMax then portrait = pMax end
 
     local gridGap = compact and 10 or 14
@@ -2719,7 +3086,7 @@ local function ShopDensityConfig(compact, isMobile, vw, vh, availW, availH)
 
     local nameFont = compact and 15 or 20
     local roleFont = compact and 10 or 12
-    local btnH = compact and 44 or 54
+    local btnH = compact and 48 or 54
     local btnFont = compact and 14 or 17
     local btnW = math.max(90, itemW - cardPad * 2)
 
@@ -2910,9 +3277,9 @@ local function ApplyTopBars(compact, isMobile)
     local avatar, portrait, avatarR, portraitR, nameFont, charFont
     local bw, bh, bi, bg, bp, bfont, lw, lh, rowGap
     if isMobile then
-        avatar, portrait, avatarR, portraitR = 40, 27, 12, 8
-        nameFont, charFont = 15, 9
-        bw, bh, bi, bg, bp, bfont, lw, lh, rowGap = 102, 34, 18, 4, 7, 14, 48, 22, 5
+        avatar, portrait, avatarR, portraitR = 44, 30, 13, 9
+        nameFont, charFont = 16, 10
+        bw, bh, bi, bg, bp, bfont, lw, lh, rowGap = 110, 38, 20, 5, 8, 15, 52, 24, 5
     elseif compact then
         avatar, portrait, avatarR, portraitR = 44, 31, 14, 9
         nameFont, charFont = 17, 10
@@ -3242,9 +3609,9 @@ end
 
 ---@param mode string "solo"|"online"
 function Menu.SetMode(mode)
-    mode_ = (mode == "online") and "online" or "solo"
+    mode_ = (mode == "online" or mode == "ranked" or mode == "duel") and mode or "solo"
     if modeButton_ then modeButton_:SetText(Menu.ModeText()) end
-    if difficultyButton_ then difficultyButton_:SetVisible(mode_ == "solo") end
+    if difficultyButton_ then difficultyButton_:SetVisible(mode_ == "solo" or mode_ == "duel") end
     if startButton_ then
         startButton_:SetText(Menu.StartText())
         startButton_:SetProp("fontSize", HomeStartFontSize())
@@ -3263,7 +3630,7 @@ function Menu.ToggleMode()
         Menu.ShowModeHelp()
         return mode_
     end
-    local nextMode = (mode_ == "solo") and "online" or "solo"
+    local nextMode = ({ solo = "online", online = "duel", duel = "solo" })[mode_] or "solo"
     Menu.SetMode(nextMode)
     onModeChange_(nextMode)
     return mode_
@@ -3528,6 +3895,120 @@ function Menu.IsSettingsVisible()
     return settingsVisible_
 end
 
+--- 打开全服天梯榜（TapTap clientCloud 排行榜）
+function Menu.ShowLeaderboard()
+    local b = Menu.board
+    if b == nil or b.panel == nil then return end
+    b.visible = true
+    b.rows = {}
+    b.myRank = nil
+    b.statusText = Text.leaderboardLoading
+    b.panel:SetProp("visible", true)
+    for i = 1, #b.rowLabels do
+        b.rowLabels[i]:SetProp("visible", false)
+        b.rowLabels[i]:SetText("")
+    end
+    b.status:SetText(b.statusText)
+    Menu.RefreshExchange()
+    if b.exchangeMsg ~= nil then b.exchangeMsg:SetText("") end
+
+    local function setStatus(t)
+        b.statusText = t
+        b.status:SetText(t)
+    end
+
+    local CloudRank = require("core.CloudRank")
+    if not CloudRank.Available() then
+        setStatus(Text.leaderboardUnavailable)
+        return
+    end
+
+    local function renderStatus()
+        if #b.rows == 0 then return end
+        setStatus(string.format(Text.leaderboardStatusFormat,
+            #b.rows, b.myRank and tostring(b.myRank) or Text.leaderboardNotRanked))
+    end
+
+    CloudRank.FetchMyRank(function(ok, rank)
+        b.myRank = (ok and type(rank) == "number" and rank > 0) and rank or nil
+        renderStatus()
+    end)
+
+    CloudRank.FetchLeaderboard(10, function(ok, rows)
+        if not ok then
+            setStatus(Text.leaderboardFailed)
+            return
+        end
+        b.rows = rows or {}
+        if #b.rows == 0 then
+            setStatus(Text.leaderboardEmpty)
+            return
+        end
+        for i = 1, #b.rowLabels do
+            local row = b.rows[i]
+            local lbl = b.rowLabels[i]
+            if row == nil then
+                lbl:SetProp("visible", false)
+            else
+                local name = (row.nickname ~= nil and row.nickname ~= "")
+                    and row.nickname or Text.leaderboardUnknownName
+                lbl:SetText(string.format(Text.leaderboardRowFormat,
+                    row.rank, name, row.points, row.wins))
+                lbl:SetProp("visible", true)
+            end
+        end
+        renderStatus()
+    end)
+end
+
+--- 刷新钻石兑金币信息行
+function Menu.RefreshExchange()
+    local b = Menu.board
+    if b == nil or b.exchangeInfo == nil then return end
+    local u = Profile.GetExchangeUsage()
+    local E = Settings.Rewards.Exchange
+    b.exchangeInfo:SetText(string.format(Text.exchangeInfoFormat,
+        Profile.GetDiamonds(), E.CoinsPerDiamond, u.dailyLeft, u.weeklyLeft))
+end
+
+--- 钻石兑金币（一次 5 钻；额度由 Profile / RewardService 校验）
+function Menu.DoExchange()
+    local b = Menu.board
+    local n = 5
+    local res, reason = Profile.ExchangeDiamonds(n)
+    if b ~= nil and b.exchangeMsg ~= nil then
+        if res ~= nil then
+            b.exchangeMsg:SetText(string.format(Text.exchangeOkFormat, n, res.coins))
+        else
+            b.exchangeMsg:SetText(Text.exchangeFailFormat)
+        end
+    end
+    Menu.RefreshExchange()
+    pcall(function() Menu.RefreshCoins() end)
+end
+
+function Menu.HideLeaderboard()
+    local b = Menu.board
+    if b == nil then return end
+    b.visible = false
+    if b.panel ~= nil then b.panel:SetProp("visible", false) end
+end
+
+function Menu.IsLeaderboardVisible()
+    return Menu.board ~= nil and Menu.board.visible == true
+end
+
+---@return table
+function Menu.GetLeaderboardState()
+    local b = Menu.board or {}
+    return {
+        visible = b.visible == true,
+        rows = b.rows or {},
+        myRank = b.myRank,
+        status = b.statusText or "",
+    }
+end
+
 function Menu.ShowExitConfirm()
     exitVisible_ = true
     if exitPanel_ then exitPanel_:SetProp("visible", true) end
@@ -3643,6 +4124,11 @@ function Menu.GetWheelState()
         coinBalance = Profile.GetCoins(),
         spins = recs.wheelSpins or 0,
         rotation = wheelRot_,
+        busy = wheelAnim_ ~= nil,
+        animating = wheelAnim_ ~= nil,
+        animStarts = wheelAnimStarts_,
+        animationDuration = Settings.Wheel.AnimationDuration or 2.6,
+        minTurns = Settings.Wheel.MinTurns or 3,
         message = wheelMsg_ or "",
         lastResult = last,
         prizes = prizes,

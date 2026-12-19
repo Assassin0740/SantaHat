@@ -90,8 +90,8 @@ function Input.Init()
         keyBinding = "WASD",
         position = Vector2(150, -150),
         alignment = { HA_LEFT, VA_BOTTOM },
-        baseRadius = 80,
-        knobRadius = 30,
+        baseRadius = 84,
+        knobRadius = 32,
         moveRadius = 50,
     })
 
@@ -100,7 +100,7 @@ function Input.Init()
         keyBinding = "SPACE",
         position = Vector2(-90, -90),
         alignment = { HA_RIGHT, VA_BOTTOM },
-        radius = 44,
+        radius = 48,
     })
 
     chargeButton_ = VirtualControls.CreateButton({
@@ -108,7 +108,7 @@ function Input.Init()
         keyBinding = "J",
         position = Vector2(-190, -150),
         alignment = { HA_RIGHT, VA_BOTTOM },
-        radius = 52,
+        radius = 56,
         color = { 255, 255, 255 },
         pressedColor = { 255, 217, 77 },
     })
@@ -117,8 +117,8 @@ function Input.Init()
     aimWheel_ = VirtualControls.CreateJoystick({
         position = Vector2(-200, -320),
         alignment = { HA_RIGHT, VA_BOTTOM },
-        baseRadius = 60,
-        knobRadius = 24,
+        baseRadius = 64,
+        knobRadius = 26,
         moveRadius = 40,
         pressRegionRadius = 110,
     })

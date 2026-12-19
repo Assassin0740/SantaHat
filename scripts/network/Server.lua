@@ -11,6 +11,7 @@ local Telemetry = require("core.Telemetry")
 local World = require("core.World")
 local Entities = require("game.Entities")
 local Sim = require("game.Sim")
+local Ranked = require("game.Ranked")
 local Shared = require("network.Shared")
 local Matchmaking = require("network.Matchmaking")
 local PlayerSessions = require("urhox-libs.Network.PlayerSessions")
@@ -29,6 +30,16 @@ local QUEUE_BROADCAST_INTERVAL = 0.5
 -- userId -> playerId
 local userToPlayer_ = {}
 local assignedCount_ = 0
+
+-- playerId -> 本局模式（"solo"/"online"/"duel"/"ranked"），排位局由服务端权威结算
+local playerMode_ = {}
+
+-- 排位云变量 key（与客户端 CloudRank 用同一套 key，排行榜互通）
+local RANK_KEY_RP = "snowhat_rp_"
+local RANK_KEY_RW = "snowhat_rw_"
+local RANK_KEY_RL = "snowhat_rl_"
+local RANK_KEY_RS = "snowhat_rs_"
+local rankedSettled_ = false
 
 --- 向所有客户端广播一条对局/房间提示事件（事件名放在 Event 字段，可附带数值/字符串字段）
 ---@param eventName string
@@ -155,6 +166,7 @@ function Server.Start()
                 BroadcastQueueStatus()
             end
             userToPlayer_[tostring(entry.userId)] = nil
+            playerMode_[entry.state and entry.state.playerId or 0] = nil
             print(string.format("[Server] 玩家 %s 离开：%s（已转 AI）",
                 tostring(entry.userId), reason))
             BroadcastMatchEvent("PlayerLeft", entry.state and entry.state.playerId or nil)
@@ -229,11 +241,93 @@ local function StartMatchFromQueue(reason)
         if not p.isBot then humanCount = humanCount + 1 end
     end
     sim_:StartMatch(assignments)
+    rankedSettled_ = false
     Telemetry.Log("match_start", { mode = "server", reason = reason, humans = humanCount })
     print(string.format("[Server] 匹配开局（%s）：真人 %d 人，AI %d 人",
         tostring(reason), humanCount, 6 - humanCount))
     BroadcastMatchEvent("MatchStart")
     BroadcastQueueStatus()
+end
+
+-- ============================================================================
+-- 排位权威结算（防作弊）：只有服务端按引擎认证 userId 写 serverCloud
+-- ============================================================================
+
+--- 排位局结束：读云端积分 → 算分 → 写回 → 把结果单独回发给本人
+---@param winnerCamp integer
+local function SettleRanked(winnerCamp)
+    if serverCloud == nil then
+        print("[Server] serverCloud 不可用，跳过排位权威结算")
+        return
+    end
+    local season = Ranked.SeasonInfo(os.time()).seasonId
+    local rpKey = RANK_KEY_RP .. tostring(season)
+    local rwKey = RANK_KEY_RW .. tostring(season)
+    local rlKey = RANK_KEY_RL .. tostring(season)
+    local rsKey = RANK_KEY_RS .. tostring(season)
+
+    PlayerSessions.Server.ForEachOnline(function(entry, conn)
+        if entry == nil or entry.state == nil or conn == nil then return end
+        local playerId = entry.state.playerId
+        if playerMode_[playerId] ~= "ranked" then return end
+        local p = Entities.Players[playerId]
+        if p == nil or p.isBot then return end
+        local uid = entry.userId   -- 引擎认证后的 userId；不可用 connection.identity
+        if uid == nil then return end
+        local won = (p.camp == winnerCamp)
+
+        pcall(function()
+            serverCloud:BatchGet(uid)
+                :Key(rpKey):Key(rwKey):Key(rlKey):Key(rsKey)
+                :Fetch({
+                    ok = function(_, iscores)
+                        iscores = iscores or {}
+                        local points = math.floor(tonumber(iscores[rpKey]) or Settings.Ranked.InitialPoints)
+                        local wins = math.floor(tonumber(iscores[rwKey]) or 0)
+                        local losses = math.floor(tonumber(iscores[rlKey]) or 0)
+                        local streak = math.floor(tonumber(iscores[rsKey]) or 0)
+                        local res = Ranked.ApplyResult(points, won, streak)
+                        local newWins = wins + (won and 1 or 0)
+                        local newLosses = losses + (won and 0 or 1)
+
+                        serverCloud:BatchSet(uid)
+                            :SetInt(rpKey, math.floor(res.points))
+                            :SetInt(rwKey, newWins)
+                            :SetInt(rlKey, newLosses)
+                            :SetInt(rsKey, math.floor(res.newStreak))
+                            :Save("ranked settle", {
+                                ok = function()
+                                    local vm = VariantMap()
+                                    vm["Event"] = Variant("RankedResult")
+                                    vm["Points"] = Variant(math.floor(res.points))
+                                    vm["Wins"] = Variant(newWins)
+                                    vm["Losses"] = Variant(newLosses)
+                                    vm["Streak"] = Variant(math.floor(res.newStreak))
+                                    vm["Season"] = Variant(season)
+                                    vm["Delta"] = Variant(math.floor(res.delta))
+                                    vm["TierUp"] = Variant(res.tierUp and 1 or 0)
+                                    vm["TierDown"] = Variant(res.tierDown and 1 or 0)
+                                    pcall(function()
+                                        conn:SendRemoteEvent(Shared.EVENTS.MATCH_EVENT, true, vm)
+                                    end)
+                                    print(string.format(
+                                        "[Server] 排位结算 uid=%s %s %d→%d (%+d)",
+                                        tostring(uid), won and "胜" or "负",
+                                        points, math.floor(res.points), math.floor(res.delta)))
+                                end,
+                                error = function(code, reason)
+                                    print(string.format("[Server] 排位写云失败 uid=%s %s %s",
+                                        tostring(uid), tostring(code), tostring(reason)))
+                                end,
+                            })
+                    end,
+                    error = function(code, reason)
+                        print(string.format("[Server] 排位读云失败 uid=%s %s %s",
+                            tostring(uid), tostring(code), tostring(reason)))
+                    end,
+                })
+        end)
+    end)
 end
 
 -- ============================================================================
@@ -286,8 +380,10 @@ function Server.Update(dt)
 
     -- 表现事件广播
     local events = sim_:DrainEvents()
+    local gameOverWinner = nil
     if #events > 0 then
         for _, ev in ipairs(events) do
+            if ev.event == "GameOver" then gameOverWinner = ev.winner end
             local vm = VariantMap()
             vm["Event"] = Variant(ev.event)
             vm["X"] = Variant(ev.x or 0)
@@ -303,6 +399,12 @@ function Server.Update(dt)
             vm["N"] = Variant(ev.n or 0)
             network:BroadcastRemoteEvent(Shared.EVENTS.FX, true, vm)
         end
+    end
+
+    -- 排位局结束：服务端权威结算（每局只结一次）
+    if gameOverWinner ~= nil and not rankedSettled_ then
+        rankedSettled_ = true
+        SettleRanked(gameOverWinner)
     end
 end
 
@@ -338,6 +440,10 @@ function Server.HandleStartMatch(eventType, eventData)
     local immediateVar = eventData["Immediate"]
     local immediate = immediateVar ~= nil and immediateVar:GetInt() == 1
     local playerId = entry.state.playerId
+
+    -- 记录本局模式：只有 "ranked" 会在结算时走服务端权威加分
+    local modeVar = eventData["Mode"]
+    playerMode_[playerId] = (modeVar ~= nil and modeVar:GetString()) or "online"
 
     queue_:Request(playerId, charId)
     if immediate then

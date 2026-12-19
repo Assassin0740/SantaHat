@@ -28,12 +28,14 @@ Sim.REASON = REASON
 function Sim.Create(opts)
     local self = setmetatable({}, Sim)
     self.netMode = opts.netMode or LOCAL
+    self.mode = opts.mode or "team"
+    self.matchCfg = (self.mode == "duel") and Settings.Duel or Settings.Match
     self.scene = opts.scene
     self.time = 0
 
     self.state = STATE.Selecting
-    self.countdown = Settings.Match.CountdownTime
-    self.timeLeft = Settings.Match.Duration
+    self.countdown = self.matchCfg.CountdownTime
+    self.timeLeft = self.matchCfg.Duration
     self.elapsed = 0
     self.suddenDeath = false
     self.suddenBlue = 0
@@ -44,7 +46,7 @@ function Sim.Create(opts)
     self.reason = REASON.None
     self.winnerText = ""
 
-    self.neutralTimer = Settings.Match.NeutralSpawnInterval
+    self.neutralTimer = self.matchCfg.NeutralSpawnInterval
     self.baseScanTimer = 0
     self.hitStop = 0
 
@@ -54,6 +56,7 @@ function Sim.Create(opts)
     self.attractTimer = 0
     self.attractDuration = 26
     self.footShapes = {}     -- shape -> player
+    self.bumpCooldowns = {}  -- 玩家顶撞配对冷却：key="minId:maxId" -> 到期时间
     self.eventQueue = {}     -- 一次性表现事件（命中/得分/投掷…）
     self.nextPlayerId = 1
 
@@ -128,6 +131,12 @@ function Sim:OnBeginContact(shapeA, shapeB, nodeA, nodeB)
         local otherNode = (self:FindSnowballByNode(nodeA) ~= nil) and nodeB or nodeA
         self:OnSnowballContact(ball, otherNode)
     end
+    -- 玩家互相顶撞（身体碰撞）
+    local playerA = self:FindPlayerByNode(nodeA)
+    local playerB = self:FindPlayerByNode(nodeB)
+    if playerA ~= nil and playerB ~= nil then
+        self:OnPlayerBump(playerA, playerB)
+    end
 end
 
 ---@param shapeA CollisionShape2D
@@ -174,6 +183,53 @@ function Sim:FindPlayerByNode(node)
     return Entities.Players[id]
 end
 
+--- 玩家互相顶撞：双方按相对速度互推，轻震屏 / 短顿帧 / 粒子 / 音效。
+--- 防滥用：配对冷却 + 接近速度阈值 + 背帽稳定性；不眩晕、不掉帽、不刷无敌帧。
+---@param p table
+---@param q table
+function Sim:OnPlayerBump(p, q)
+    local I = Settings.Impact
+    if not self:CanControl() then return end
+    if p == nil or q == nil or p.id == q.id then return end
+    if p.invulnTimer > 0 or q.invulnTimer > 0 then return end
+    local key = p.id < q.id and (p.id .. ":" .. q.id) or (q.id .. ":" .. p.id)
+    local cd = self.bumpCooldowns[key]
+    if cd ~= nil and self.time < cd then return end
+    local pa, qa = p.node.position2D, q.node.position2D
+    local pv, qv = p.body.linearVelocity, q.body.linearVelocity
+    local dx, dy = qa.x - pa.x, qa.y - pa.y
+    local len = math.sqrt(dx * dx + dy * dy)
+    if len < 1e-4 then dx, dy, len = 1.0, 0.0, 1.0 end
+    dx, dy = dx / len, dy / len
+    local vRelX, vRelY = pv.x - qv.x, pv.y - qv.y
+    local closing = -(vRelX * dx + vRelY * dy)
+    if closing < I.MinRelativeSpeed then return end
+    local friendly = p.camp == q.camp
+    local function Resistance(pl)
+        local hats = #(pl.wornHats or {})
+        local stab = 1 / (1 + hats * I.StabilityPerHat)
+        local taken = pl.profile.knockbackTakenMultiplier or 1.0
+        return stab * taken
+    end
+    local rp, rq = Resistance(p), Resistance(q)
+    local kb = I.Knockback * (friendly and I.FriendlyKnockbackScale or 1.0)
+    p.body.linearVelocity = Vector2(-dx * kb * rp, I.KnockbackUp * rp)
+    q.body.linearVelocity = Vector2(dx * kb * rq, I.KnockbackUp * rq)
+    p.body.awake = true
+    q.body.awake = true
+    self.bumpCooldowns[key] = self.time + I.Cooldown
+    local mx, my = (pa.x + qa.x) * 0.5, (pa.y + qa.y) * 0.5
+    local power = Util.Clamp01(closing / 8.0)
+    self:Emit("BodyBump", {
+        x = mx, y = my,
+        playerId = p.id, targetId = q.id,
+        camp = q.camp,
+        power = power,
+        n = friendly and 1 or 0,
+    })
+    self.hitStop = math.max(self.hitStop, I.HitStopDuration)
+end
+
 -- ============================================================================
 -- 玩家管理
 -- ============================================================================
@@ -183,7 +239,7 @@ end
 ---@param isBot boolean
 ---@param slot integer
 ---@return table
-function Sim:AddPlayer(camp, charId, isBot, slot)
+function Sim:AddPlayer(camp, charId, isBot, slot, role)
     local p = Entities.CreatePlayer(self, {
         id = self.nextPlayerId,
         camp = camp,
@@ -193,7 +249,7 @@ function Sim:AddPlayer(camp, charId, isBot, slot)
     })
     self.nextPlayerId = self.nextPlayerId + 1
     if isBot then
-        self.bots[p.id] = Bot.Create(p)
+        self.bots[p.id] = Bot.Create(p, { role = role })
     end
     return p
 end
@@ -235,7 +291,7 @@ function Sim:SpawnBaseHats()
         local minCX = b.minX + r + 0.02
         local maxCX = b.maxX - r - 0.02
         local placed = {}
-        for i = 1, Settings.Match.StartHatsPerBase do
+        for i = 1, self.matchCfg.StartHatsPerBase do
             local x, y
             for _ = 1, 60 do
                 x = Util.Random(minCX, maxCX)
@@ -280,8 +336,8 @@ function Sim:StartMatch(assignments)
 
     self:SpawnBaseHats()
     self.state = STATE.Countdown
-    self.countdown = Settings.Match.CountdownTime
-    self.timeLeft = Settings.Match.Duration
+    self.countdown = self.matchCfg.CountdownTime
+    self.timeLeft = self.matchCfg.Duration
     self.elapsed = 0
     self:SyncState(true)
     self:Emit("CountdownStart", {})
@@ -301,6 +357,10 @@ function Sim:ClearEntitiesAndResetPlayers()
         p.isStunned = false
         p.stunTimer = 0
         p.invulnTimer = 0
+        p.isDown = false
+        p.respawnTimer = 0
+        p.respawnInvuln = 0
+        p.hp = Settings.Health.MaxHP
         p.stats = { stolen = 0, deposited = 0, hits = 0, hitTaken = 0 }
         p.nextThrowTime = 0
         p.jumpsLeft = Entities.MaxJumps(p)
@@ -323,6 +383,7 @@ function Sim:ClearEntitiesAndResetPlayers()
         p.node:SetPosition2D(spawn.x, spawn.y)
         p.body.linearVelocity = Vector2(0, 0)
     end
+    self.bumpCooldowns = {}
 end
 
 --- 重开一局：清掉所有实体，回到选角
@@ -333,8 +394,8 @@ function Sim:ResetMatch()
     self.attractBots = {}
 
     self.state = STATE.Selecting
-    self.countdown = Settings.Match.CountdownTime
-    self.timeLeft = Settings.Match.Duration
+    self.countdown = self.matchCfg.CountdownTime
+    self.timeLeft = self.matchCfg.Duration
     self.elapsed = 0
     self.suddenDeath = false
     self.blueScore = 0
@@ -342,7 +403,7 @@ function Sim:ResetMatch()
     self.winner = 0
     self.reason = REASON.None
     self.winnerText = ""
-    self.neutralTimer = Settings.Match.NeutralSpawnInterval
+    self.neutralTimer = self.matchCfg.NeutralSpawnInterval
     self:SyncState(true)
 end
 
@@ -371,7 +432,7 @@ function Sim:ResetAttractRound()
         p.node:SetVar(Settings.VARS.CharId, Variant(charId))
         Entities.UpdateMoveSpeed(p)
         if self.bots[p.id] ~= nil then
-            self.bots[p.id] = Bot.Create(p)
+            self.bots[p.id] = Bot.Create(p, { role = role })
         else
             self.attractBots[p.id] = Bot.Create(p)
         end
@@ -393,7 +454,7 @@ function Sim:ResetAttractRound()
     self.winner = 0
     self.reason = REASON.None
     self.winnerText = ""
-    self.neutralTimer = Settings.Match.NeutralSpawnInterval
+    self.neutralTimer = self.matchCfg.NeutralSpawnInterval
     self.baseScanTimer = 0
     self.hitStop = 0
     self:SyncState(true)
@@ -440,9 +501,10 @@ function Sim:SyncStats(force)
     local parts = {}
     for id, p in pairs(Entities.Players) do
         local s = p.stats
-        parts[#parts + 1] = string.format("%d,%s,%d,%d,%d,%d,%d,%d",
+        parts[#parts + 1] = string.format("%d,%s,%d,%d,%d,%d,%d,%d,%d",
             id, p.charId, p.camp, p.isBot and 1 or 0,
-            s.stolen, s.deposited, s.hits, s.hitTaken)
+            s.stolen, s.deposited, s.hits, s.hitTaken,
+            math.max(0, p.hp or Settings.Health.MaxHP))
     end
     table.sort(parts)
     n:SetVar("Stats", Variant(table.concat(parts, ";")))
@@ -519,7 +581,17 @@ end
 ---@param p table
 ---@param dt number
 function Sim:UpdatePlayer(p, dt)
-    local controllable = self:CanControl() and not p.isStunned
+    local controllable = self:CanControl() and not p.isStunned and not p.isDown
+
+    -- 倒地：锁定移动，推进复活倒计时；期间不拾取/入库/蓄力/跳跃
+    if p.isDown then
+        p.respawnTimer = p.respawnTimer - dt
+        p.body.linearVelocity = Vector2(0, p.body.linearVelocity.y)
+        if p.respawnTimer <= 0 then
+            Entities.RespawnPlayer(self, p)
+        end
+        return
+    end
 
     -- 眩晕计时
     if p.isStunned then
@@ -788,11 +860,34 @@ function Sim:OnSnowballContact(ball, otherNode)
         end
 
         local stun = Entities.SnowballStun(ball)
-        local dropped = Entities.OnHitBySnowball(self, target, stun)
-        target.invulnTimer = H.InvulnerableTime
         target.stats.hitTaken = target.stats.hitTaken + 1
         local owner = Entities.Players[ball.ownerId]
         if owner then owner.stats.hits = owner.stats.hits + 1 end
+
+        -- 命中扣血：按蓄力比在 DamageMin~DamageMax 之间取整
+        local ratio = Util.Clamp01(ball.ratio or 0)
+        local damage = Entities.DamageAmount(ratio)
+        target.hp = math.max(0, (target.hp or Settings.Health.MaxHP) - damage)
+
+        if target.hp <= 0 then
+            -- 血量归零倒地：帽子全部掉在原地（不跟回基地），进入复活倒计时
+            local droppedAll = Entities.DropAllHats(self, target)
+            Entities.DownPlayer(self, target)
+            local tp0 = target.node.position2D
+            self:Emit("HitPlayer", {
+                x = tp0.x, y = tp0.y,
+                targetId = target.id,
+                playerId = ball.ownerId,
+                dropped = droppedAll,
+                camp = target.camp,
+                power = ratio,
+            })
+            self.hitStop = H.HitStopDuration
+            return
+        end
+
+        local dropped = Entities.OnHitBySnowball(self, target, stun)
+        target.invulnTimer = H.InvulnerableTime
 
         -- 击退：沿雪球飞行方向把人打飞
         -- 雷电「重炮击退」：出手方 knockbackMultiplier ×1.4；
@@ -869,7 +964,7 @@ end
 function Sim:TickNeutralHats(dt)
     self.neutralTimer = self.neutralTimer - dt
     if self.neutralTimer > 0 then return end
-    self.neutralTimer = Settings.Match.NeutralSpawnInterval
+    self.neutralTimer = self.matchCfg.NeutralSpawnInterval
 
     local alive = 0
     for _, hat in pairs(Entities.Hats) do
@@ -877,7 +972,7 @@ function Sim:TickNeutralHats(dt)
             alive = alive + 1
         end
     end
-    if alive >= Settings.Match.MaxNeutralHats then return end
+    if alive >= self.matchCfg.MaxNeutralHats then return end
 
     local sp = Util.Pick(Settings.Level.NeutralSpawns)
     if sp == nil then return end
@@ -901,7 +996,7 @@ function Sim:CheckWin()
         return
     end
 
-    if self.elapsed < Settings.Match.EmptyBaseGrace then return end
+    if self.elapsed < self.matchCfg.EmptyBaseGrace then return end
 
     -- 清空对手：场上【所有】帽子都躺在己方基地里（含中立帽、对方背在身上的，一顶不剩）。
     -- 原工程判据只是「对手基地为 0 且自己 >0」，3v3 里开局 8 秒被抢光基地就会直接判负，
@@ -931,7 +1026,7 @@ end
 
 function Sim:EnterSuddenDeath()
     self.suddenDeath = true
-    self.timeLeft = Settings.Match.SuddenDeathTime
+    self.timeLeft = self.matchCfg.SuddenDeathTime
     self.suddenBlue = self.blueScore
     self.suddenRed = self.redScore
     self.winnerText = "加时：金帽"
@@ -985,6 +1080,15 @@ function Sim:SyncPlayers()
         if p.sync.invuln ~= inv then
             p.sync.invuln = inv
             n:SetVar("Invuln", Variant(inv))
+        end
+        if p.sync.down ~= p.isDown then
+            p.sync.down = p.isDown
+            n:SetVar(Settings.VARS.Down, Variant(p.isDown))
+        end
+        local hpNow = math.max(0, p.hp or Settings.Health.MaxHP)
+        if p.sync.hp ~= hpNow then
+            p.sync.hp = hpNow
+            n:SetVar(Settings.VARS.Hp, Variant(hpNow))
         end
         if p.sync.charging ~= p.isCharging then
             p.sync.charging = p.isCharging

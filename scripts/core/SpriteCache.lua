@@ -36,6 +36,11 @@ SpriteCache.WorldSize = {
     ["image/game/BackdropPixel.png"] = { 16.4, 9.225 },
     ["image/game/GroundPixel.png"]   = { 96 / Settings.BasePpu, 30 / Settings.BasePpu },
     ["image/game/PlatformPixel.png"] = { 112 / Settings.BasePpu, 30 / Settings.BasePpu },
+    ["image/bg/sky_moon.png"]       = { 864 / Settings.BasePpu, 360 / Settings.BasePpu },
+    ["image/bg/far_mountains.png"]  = { 480 / Settings.BasePpu, 120 / Settings.BasePpu },
+    ["image/bg/mid_trees.png"]      = { 480 / Settings.BasePpu, 100 / Settings.BasePpu },
+    ["image/bg/near_snow.png"]      = { 480 / Settings.BasePpu,  70 / Settings.BasePpu },
+    ["image/bg/under_ground.png"]   = { 480 / Settings.BasePpu,  80 / Settings.BasePpu },
     ["image/game/Left.png"]          = { 42 / 12, 22 / 12 },
     ["image/game/Down.png"]          = { 514 / 12, 8 / 12 },
 }
@@ -70,6 +75,11 @@ SpriteCache.PixelSize = {
     ["image/game/BackdropPixel.png"]  = { 480, 270 },
     ["image/game/GroundPixel.png"]    = { 96, 30 },
     ["image/game/PlatformPixel.png"]  = { 112, 30 },
+    ["image/bg/sky_moon.png"]       = { 864, 360 },
+    ["image/bg/far_mountains.png"]  = { 480, 120 },
+    ["image/bg/mid_trees.png"]      = { 480, 100 },
+    ["image/bg/near_snow.png"]      = { 480, 70 },
+    ["image/bg/under_ground.png"]   = { 480, 80 },
     ["image/fx/IntroFx.png"]          = { 64, 32 },
 }
 
@@ -166,6 +176,15 @@ function SpriteCache.Prewarm()
     -- 入场演出像素特效图集（Settings.IntroFx 与 PixelFx 独立表）
     if Settings.IntroFx ~= nil and Settings.IntroFx.path ~= nil then
         SpriteCache.Load(Settings.IntroFx.path)
+    end
+    -- 多层视差背景贴图（Settings.Parallax 独立表；未就绪时由 View 跳过 / 回退旧链）
+    if Settings.Parallax ~= nil then
+        for _, layer in ipairs(Settings.Parallax.layers or {}) do
+            if layer.path ~= nil then SpriteCache.Load(layer.path) end
+        end
+        if Settings.Parallax.under ~= nil and Settings.Parallax.under.path ~= nil then
+            SpriteCache.Load(Settings.Parallax.under.path)
+        end
     end
     local function loadTeam(path)
         if not path:find("%.png$") then return end

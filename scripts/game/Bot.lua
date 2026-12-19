@@ -615,7 +615,7 @@ function Bot.Update(sim, bot, dt)
         staleLastTotal_ = total
     end
 
-    if not sim:CanControl() or p.isStunned then
+    if not sim:CanControl() or p.isStunned or p.isDown then
         p.input.moveX = 0
         p.input.jumpHeld = false
         p.input.chargeHeld = false

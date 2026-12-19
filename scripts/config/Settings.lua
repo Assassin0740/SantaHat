@@ -69,6 +69,33 @@ Settings.Hit = {
 }
 
 -- ----------------------------------------------------------------------------
+-- 顶撞 / 抢帽（BodyBump / Steal）：玩家身体碰撞反馈与抢帽专属反馈
+-- 数值集中在此段，不散落；弱于雪球命中（Knockback 5.5 / HitStop 0.06 / Shake 0.22）。
+-- ----------------------------------------------------------------------------
+Settings.Impact = {
+    MinRelativeSpeed = 2.2,      -- 接近速度低于该值（贴地擦身 / 站立重叠）不触发顶撞
+    Cooldown = 0.6,              -- 同一对玩家顶撞冷却（秒）
+    Knockback = 3.2,             -- 顶撞水平击退速度（弱于雪球 Knockback 5.5）
+    KnockbackUp = 1.6,           -- 顶撞附带轻上抛
+    StabilityPerHat = 0.22,      -- 每顶帽子增加的抗撞稳定性：帽子越多越稳
+    FriendlyKnockbackScale = 0.3, -- 队友间顶撞的击退倍率（不互伤）
+    HitStopDuration = 0.025,     -- 顶撞短顿帧（短于雪球 HitStopDuration 0.06）
+    ShakeAmplitude = 0.08,       -- 顶撞轻震屏（弱于雪球 ShakeAmplitude 0.22）
+    ShakeDuration = 0.10,
+}
+
+-- ----------------------------------------------------------------------------
+-- 生命值 / 倒地复活（治「赖在对面基地不走」：血归零倒地，延迟回己方基地复活）
+-- ----------------------------------------------------------------------------
+Settings.Health = {
+    MaxHP = 3,                  -- 每名玩家满血值
+    DamageMin = 1,              -- 弱蓄力命中扣血
+    DamageMax = 2,              -- 满蓄力命中扣血（中间按蓄力比线性插值取整）
+    RespawnDelay = 2.5,        -- 倒地后延迟多少秒才在己方基地复活（给对手喘息）
+    RespawnInvuln = 2.0,       -- 复活后无敌时间（覆盖原有受击无敌）
+}
+
+-- ----------------------------------------------------------------------------
 -- 物理
 -- ----------------------------------------------------------------------------
 Settings.Physics = {
@@ -112,6 +139,7 @@ Settings.BasePpu = 45
 -- 物理碰撞圆半径沿用原工程 0.42，直径 2*0.42*45 = 37.8 与视觉宽度 38 只差 0.1 基准像素。
 Settings.HatBody = {
     Size = 38 / Settings.BasePpu,
+    DrawScale = 0.62,          -- 绘制缩放：原尺寸比角色身体还大，帽堆糊成一团
     ColliderHalf = 0.42,
     Restitution = 0.42,       -- 帽子撞地面/挡墙/其他帽子弹跳
     Friction = 0.16,          -- 低摩擦，掉落时在基地里滑/滚一段
@@ -246,6 +274,22 @@ Settings.Economy = {
     MaxDiamondReward = 4,
 }
 
+-- ----------------------------------------------------------------------------
+-- 等级 / 经验（本地轻量养成，不发联机同步字段，不改角色数值与对局平衡）
+-- 升级曲线：L 级升到 L+1 需要 BaseExp + (L-1) * ExpPerLevel；满级不再累积经验。
+-- ----------------------------------------------------------------------------
+Settings.Progression = {
+    MaxLevel = 30,             -- 等级上限
+    BaseExp = 60,              -- 1→2 所需经验
+    ExpPerLevel = 20,          -- 每级额外递增经验
+    MatchBase = 20,            -- 每局基础经验
+    WinBonus = 10,             -- 胜利经验加成
+    PerDeposit = 2,            -- 每顶入库帽子经验
+    PerSteal = 1,              -- 每顶抢到帽子经验
+    PerHit = 1,                -- 每次雪球命中经验
+    DailyFirstWinBonus = 30,   -- 每日首胜额外经验（按本地存档日期判断）
+}
+
 -- 幸运转盘：消耗钻石抽取「角色皮肤 / 金币 / 钻石」。
 -- 8 个扇区顺时针排布（扇区 0 在正上方，起始角 -90°，每格 45°），颜色与 gen_shop_assets.py 的 wheel 图一致。
 Settings.Wheel = {
@@ -253,16 +297,20 @@ Settings.Wheel = {
     Cost10 = 18,         -- 十连消耗钻石（9 折）
     Prizes = {
         { id = "coins30",  kind = "coins",    amount = 30,  weight = 24, label = "30 金币",  color = { 255, 205, 80, 255 } },
-        { id = "diamond1", kind = "diamonds", amount = 1,   weight = 16, label = "1 钻石",   color = { 110, 228, 255, 255 } },
-        { id = "coins60",  kind = "coins",    amount = 60,  weight = 14, label = "60 金币",  color = { 255, 172, 62, 255 } },
-        { id = "skin",     kind = "skin",     amount = 1,   weight = 6,  label = "角色皮肤", color = { 255, 132, 200, 255 } },
+        { id = "diamond1", kind = "diamonds", amount = 1,   weight = 4,  label = "1 钻石",   color = { 110, 228, 255, 255 } },
+        { id = "coins60",  kind = "coins",    amount = 60,  weight = 19, label = "60 金币",  color = { 255, 172, 62, 255 } },
+        { id = "skin",     kind = "skin",     amount = 1,   weight = 10, label = "角色皮肤", color = { 255, 132, 200, 255 } },
         { id = "coins20",  kind = "coins",    amount = 20,  weight = 26, label = "20 金币",  color = { 255, 226, 112, 255 } },
-        { id = "diamond3", kind = "diamonds", amount = 3,   weight = 5,  label = "3 钻石",   color = { 132, 198, 255, 255 } },
-        { id = "coins80",  kind = "coins",    amount = 80,  weight = 9,  label = "80 金币",  color = { 255, 150, 48, 255 } },
-        { id = "diamond5", kind = "diamonds", amount = 5,   weight = 3,  label = "5 钻石",   color = { 180, 156, 255, 255 } },
+        { id = "diamond3", kind = "diamonds", amount = 3,   weight = 2,  label = "3 钻石",   color = { 132, 198, 255, 255 } },
+        { id = "coins80",  kind = "coins",    amount = 80,  weight = 14, label = "80 金币",  color = { 255, 150, 48, 255 } },
+        { id = "diamond5", kind = "diamonds", amount = 5,   weight = 1,  label = "5 钻石",   color = { 180, 156, 255, 255 } },
     },
     -- 抽到「角色皮肤」时若已集齐全部付费皮肤，折算为金币
     SkinDuplicateCoins = 120,
+    -- 转盘旋转动画（表现层；结果数据在抽奖时立即落账，不受动画时长影响）
+    AnimationDuration = 2.6,  -- 单次转盘动画时长（秒）：加速 → 匀速 → 减速缓动
+    MinTurns = 3,             -- 抽奖至少额外转过的整圈数
+    PointerWobble = 6,        -- 减速阶段指针按扇区拨动的幅度（度）
 }
 
 -- 皮肤表：每个角色 1 个经典（免费）+ 付费皮肤（金币购买），共 10 角色 19 款（灯笼暂无付费款）。
@@ -339,6 +387,12 @@ Settings.Skins = {
       path = "image/character/Xueren_Moon.png",
       hatPath = "image/game/Hat_Moon.png",
       sparkle = "moon" },
+    { id = "denglong_blackhat", charId = "denglong", name = "黑帽灯笼", price = 60,
+      path = "image/character/Denglong.png",
+      hatPath = "image/game/Hat_Black.png" },
+    { id = "xueren_garden",  charId = "xueren", name = "花园雪人", price = 80,
+      path = "image/character/Xueren.png",
+      hatPath = "image/game/Hat_Garden.png" },
 }
 
 --- 皮肤 id 对应的圣诞帽贴图路径（未知/经典皮肤回退经典红帽）
@@ -489,6 +543,22 @@ Settings.Level = {
 }
 
 -- 投掷点：ThrowPoint 相对角色的本地偏移（原场景 (-0.48, 0.08)）
+-- ----------------------------------------------------------------------------
+-- 多层视差背景（由远到近，视差系数递增：前面走得快、后面走得慢）
+-- layers[1] 为最远层（天空/月亮），layers 末尾为近景；under 为地面以下的「底下地图」。
+-- 任一层贴图未就绪时跳过该层（不黑屏）；最底层天空未就绪则回退旧背景链。
+-- 透视：远层 y 偏上、worldH 偏小；近层 y 偏下、worldH 偏大。
+-- ----------------------------------------------------------------------------
+Settings.Parallax = {
+    layers = {
+        { path = "image/bg/sky_moon.png",      parallax = 0.02, y =  0.30, worldW = 864 / Settings.BasePpu, worldH = 360 / Settings.BasePpu, tile = false, alpha = 255 },
+        { path = "image/bg/far_mountains.png", parallax = 0.08, y = -0.55, worldW = 480 / Settings.BasePpu, worldH = 120 / Settings.BasePpu, tile = true,  alpha = 255 },
+        { path = "image/bg/mid_trees.png",     parallax = 0.20, y = -0.95, worldW = 480 / Settings.BasePpu, worldH = 100 / Settings.BasePpu, tile = true,  alpha = 255 },
+        { path = "image/bg/near_snow.png",     parallax = 0.45, y = -1.55, worldW = 480 / Settings.BasePpu, worldH =  70 / Settings.BasePpu, tile = true,  alpha = 255 },
+    },
+    under = { path = "image/bg/under_ground.png", parallax = 0.60, y = -3.35, worldW = 480 / Settings.BasePpu, worldH = 80 / Settings.BasePpu, tile = true, alpha = 220 },
+}
+
 Settings.ThrowPoint = { x = -0.48, y = 0.08 }
 
 -- 帽堆可视化（对应 GameBalance「帽子堆可视化」段 + BaseHatPile.cs）
@@ -552,6 +622,15 @@ Settings.IntroFx = {
     path = "image/fx/IntroFx.png",
     sheetW = 64, sheetH = 32,
     px = 2 / Settings.BasePpu,   -- 一个特效像素的世界尺寸（与角色像素同格）
+    -- 入场落地白闪（角色落地瞬间全身白罩 + 星芒爆闪 + 屏幕轻闪白，按 stepTime 逐角色触发）
+    flash = {
+        pulses = 2,          -- 落地白闪次数（1..3，次数内明暗交替）
+        window = 0.46,       -- 白闪总时长（秒），与 enterDur/stepTime 节奏对齐
+        bodyAlpha = 0.80,    -- 身体白罩峰值 alpha/255
+        screenFlash = 0.22,  -- 落地瞬间屏幕白闪峰值（View.flash 倍率）
+        startFlash = 0.16,   -- 开场入场整屏轻闪峰值
+        glowSize = 1.15,     -- 身体白罩世界半径倍率
+    },
     frames = {
         bit = { x = 1, y = 15, w = 4, h = 4 },
         dust = { x = 27, y = 1, w = 11, h = 7 },
@@ -694,6 +773,8 @@ Settings.VARS = {
     Carried   = "Carried",
     Owner     = "Owner",
     Golden    = "Golden",
+    Down      = "Down",
+    Hp        = "Hp",
 }
 
 -- 阵营配色
@@ -703,4 +784,114 @@ Settings.CampColor = {
     [3] = { 0.95, 0.80, 0.25 },
 }
 
+-- ----------------------------------------------------------------------------
+-- 排位赛：段位 / 积分 / 连胜 / 赛季（数值集中在本表，逻辑见 game/Ranked.lua）
+-- ----------------------------------------------------------------------------
+Settings.Ranked = {
+    InitialPoints = 1000,
+    WinDelta = 24,
+    LossDelta = -18,
+    StreakBonus = 4,
+    StreakMax = 5,
+    ProtectionPoints = 100,
+    SeasonDays = 30,
+    Tiers = {
+        { id = "bronze",   name = "青铜", minPoints = 0,    color = { 176, 128, 86, 255 } },
+        { id = "silver",   name = "白银", minPoints = 1000, color = { 176, 196, 214, 255 } },
+        { id = "gold",     name = "黄金", minPoints = 1300, color = { 255, 205, 80, 255 } },
+        { id = "platinum", name = "铂金", minPoints = 1600, color = { 126, 226, 214, 255 } },
+        { id = "diamond",  name = "钻石", minPoints = 1900, color = { 132, 198, 255, 255 } },
+        { id = "master",   name = "大师", minPoints = 2200, color = { 255, 132, 200, 255 } },
+    },
+}
+
+-- ----------------------------------------------------------------------------
+-- 排位奖励与货币价值（纯本地养成；不改角色数值 / 对局平衡）
+-- 奖励全部经 game/RewardService.lua 计算、Profile.GrantReward 幂等发放。
+-- 限定皮肤挂在现有皮肤 id 上，不新造贴图。
+-- ----------------------------------------------------------------------------
+Settings.Rewards = {
+    Tiers = {
+        { id = "bronze",    name = "青铜", rank = 0 },
+        { id = "silver",    name = "白银", rank = 1 },
+        { id = "gold",      name = "黄金", rank = 2 },
+        { id = "platinum",  name = "铂金", rank = 3 },
+        { id = "diamond",   name = "钻石", rank = 4 },
+        { id = "master",    name = "大师", rank = 5 },
+    },
+    Match = {
+        bronze   = { win = { coins = 30, diamonds = 2 }, lose = { coins = 12, diamonds = 1 } },
+        silver   = { win = { coins = 40, diamonds = 2 }, lose = { coins = 15, diamonds = 1 } },
+        gold     = { win = { coins = 50, diamonds = 3 }, lose = { coins = 18, diamonds = 1 } },
+        platinum = { win = { coins = 60, diamonds = 3 }, lose = { coins = 22, diamonds = 1 } },
+        diamond  = { win = { coins = 75, diamonds = 4 }, lose = { coins = 26, diamonds = 2 } },
+        master   = { win = { coins = 90, diamonds = 5 }, lose = { coins = 30, diamonds = 2 } },
+    },
+    Promotion = {
+        silver   = { coins = 60,  diamonds = 3,  items = {} },
+        gold     = { coins = 100, diamonds = 5,  items = { { kind = "skin", id = "baitong_gold" } } },
+        platinum = { coins = 150, diamonds = 7,  items = { { kind = "skin", id = "buding_berry" } } },
+        diamond  = { coins = 220, diamonds = 10, items = { { kind = "skin", id = "qiezi_flame" } } },
+        master   = { coins = 300, diamonds = 15, items = { { kind = "skin", id = "mogu_starry" } } },
+    },
+    Season = {
+        bronze   = { coins = 40,  diamonds = 2,  items = {} },
+        silver   = { coins = 70,  diamonds = 3,  items = {} },
+        gold     = { coins = 110, diamonds = 5,  items = {} },
+        platinum = { coins = 160, diamonds = 7,  items = { { kind = "skin", id = "fantuan_salmon" } } },
+        diamond  = { coins = 230, diamonds = 10, items = { { kind = "skin", id = "taozi_mint" } } },
+        master   = { coins = 320, diamonds = 15, items = { { kind = "skin", id = "xueren_moon" } } },
+    },
+    Exchange = {
+        CoinsPerDiamond = 40,
+        MinDiamondPack = 1,
+        DailyDiamonds = 10,
+        WeeklyDiamonds = 50,
+    },
+}
+
+-- ----------------------------------------------------------------------------
+-- 单挑（1v1 Duel）专用对局参数：节奏比 3v3 更快。字段与 Settings.Match 对齐，
+-- Sim 按当前模式取对应配置；搬运/雪球/命中/物理等未覆盖项仍沿用全局表。
+-- ----------------------------------------------------------------------------
+Settings.Duel = {
+    PerTeam = 1,               -- 每方人数
+    Duration = 60.0,           -- 单局时长（秒）
+    CountdownTime = 3.0,       -- 开局 3-2-1
+    StartHatsPerBase = 4,      -- 双方初始帽子
+    MaxNeutralHats = 2,        -- 场上中立帽上限
+    NeutralSpawnInterval = 8.0,
+    EmptyBaseGrace = 6.0,
+    SuddenDeathTime = 20.0,
+}
+
+-- ----------------------------------------------------------------------------
+-- 头像框表：6 款程序化生成（72x72，内孔 64x64，外圈 4px）
+-- default 免费；price 金币购买；minLevel 需等级系统授予
+-- ----------------------------------------------------------------------------
+Settings.AvatarFrames = {
+    { id = "wood",    name = "原木框", path = "image/ui/frame_wood.png",    rarity = "common",    default = true, desc = "默认头像框" },
+    { id = "bronze",  name = "青铜框", path = "image/ui/frame_bronze.png", rarity = "common",    price = 200,    desc = "金币商店购买" },
+    { id = "silver",  name = "白银框", path = "image/ui/frame_silver.png", rarity = "rare",      minLevel = 3,  desc = "等级达到 3 级" },
+    { id = "gold",    name = "黄金框", path = "image/ui/frame_gold.png",    rarity = "rare",      minLevel = 6,  desc = "等级达到 6 级" },
+    { id = "diamond", name = "钻石框", path = "image/ui/frame_diamond.png", rarity = "epic",      minLevel = 10, desc = "等级达到 10 级" },
+    { id = "master",  name = "大师框", path = "image/ui/frame_master.png",  rarity = "legendary", minLevel = 15, desc = "等级达到 15 级" },
+}
+
+---@param frameId string|nil
+---@return table|nil
+function Settings.FindFrame(frameId)
+    if type(frameId) ~= "string" then return nil end
+    for _, f in ipairs(Settings.AvatarFrames) do
+        if f.id == frameId then return f end
+    end
+    return nil
+end
+
+--- 头像框图路径（72x72）
+---@param frameId string
+---@return string
+function Settings.FramePortraitPath(frameId)
+    return "image/ui/frame_" .. tostring(frameId) .. ".png"
+end
 return Settings

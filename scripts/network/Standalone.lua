@@ -35,6 +35,39 @@ local attractPending_ = false
 local attractDelay_ = 0
 local ATTRACT_START_DELAY = 0.2
 
+-- 按当前模式重建席位：team=3v3（蓝 1 本地 + 5 AI），duel=1v1（蓝 1 本地 + 红 1 AI）
+local function RebuildRoster()
+    for _, p in pairs(Entities.Players) do
+        if p.node ~= nil then p.node:Dispose() end
+    end
+    Entities.Players = {}
+    sim_.bots = {}
+    sim_.footShapes = {}
+    sim_.attractBots = {}
+    sim_.nextPlayerId = 1
+    local roster
+    if mode_ == "duel" then
+        roster = {
+            { Settings.Camp.Blue, "lazi",  false, 1 },
+            { Settings.Camp.Red,  "leizi", true,  1, "Attacker" },
+        }
+    else
+        roster = {
+            { Settings.Camp.Blue, "lazi",  false, 1 },
+            { Settings.Camp.Blue, "qiezi", true, 2 },
+            { Settings.Camp.Blue, "taozi", true, 3 },
+            { Settings.Camp.Red,  "leizi", true, 1 },
+            { Settings.Camp.Red,  "lazi",  true, 2 },
+            { Settings.Camp.Red,  "qiezi", true, 3 },
+        }
+    end
+    for _, r in ipairs(roster) do
+        sim_:AddPlayer(r[1], r[2], r[3], r[4], r[5])
+    end
+    localPlayer_ = Entities.Players[1]
+    View.localPlayerId = localPlayer_.id
+end
+
 -- ============================================================================
 -- 启动
 -- ============================================================================
@@ -52,15 +85,8 @@ function Standalone.Start()
 
     -- 单机不需要同步：全部 LOCAL
     scene_ = World.Create(true)
-    sim_ = Sim.Create({ netMode = LOCAL, scene = scene_ })
-
-    -- 3v3：蓝方 1 号位是本地玩家，其余 AI
-    localPlayer_ = sim_:AddPlayer(Settings.Camp.Blue, "lazi", false, 1)
-    sim_:AddPlayer(Settings.Camp.Blue, "qiezi", true, 2)
-    sim_:AddPlayer(Settings.Camp.Blue, "taozi", true, 3)
-    sim_:AddPlayer(Settings.Camp.Red, "leizi", true, 1)
-    sim_:AddPlayer(Settings.Camp.Red, "lazi", true, 2)
-    sim_:AddPlayer(Settings.Camp.Red, "qiezi", true, 3)
+    sim_ = Sim.Create({ netMode = LOCAL, scene = scene_, mode = "team" })
+    RebuildRoster()
 
     View.Init(nvg_, scene_)
     View.localPlayerId = localPlayer_.id
@@ -226,6 +252,10 @@ function Standalone.StartMatch(charId, picks, tutorial)
 
     -- 结束选角页背景演示并恢复本地席位，随后进入正式对局
     EndAttractIfAny()
+    -- 按当前模式重建席位：duel=1v1（蓝本地 1 人 + 红 AI 1 人），其余=3v3
+    sim_.mode = (mode_ == "duel") and "duel" or "team"
+    sim_.matchCfg = (sim_.mode == "duel") and Settings.Duel or Settings.Match
+    RebuildRoster()
     RestoreLocalSeat()
 
     local assignments = {}
@@ -393,7 +423,14 @@ end
 --- 切换选角页的对战模式（单机入口只切 UI 说明，不实际联网）
 ---@param mode string "solo"|"online"
 function Standalone.SetMode(mode)
-    mode_ = (mode == "online") and "online" or "solo"
+    mode_ = (mode == "online") and "online"
+        or (mode == "duel" and "duel")
+        or (mode == "ranked" and "ranked")
+        or "solo"
+    if sim_ ~= nil and mode_ ~= "online" then
+        sim_.mode = (mode_ == "duel") and "duel" or "team"
+        sim_.matchCfg = (sim_.mode == "duel") and Settings.Duel or Settings.Match
+    end
     Telemetry.Log("mode_select", { mode = "solo", selected = mode_ })
 end
 
@@ -451,6 +488,7 @@ function Standalone.Update(dt)
     local vw, vh = Viewport.Refresh()
     View.Resize(vw, vh)
     Menu.SyncViewport()
+    Menu.Update(dt)
     Input.SyncViewport()
 
     -- 暂停：P / Esc 切换；暂停期间冻结模拟与输入，只保留 UI 交互
@@ -548,9 +586,14 @@ function Standalone.Update(dt)
                     stolen = localPlayer_.stats.stolen or 0,
                     hits = localPlayer_.stats.hits or 0,
                     charId = localPlayer_.charId,
+                    mode = mode_,
                 })
                 Hud.SetRecord(rec)
                 Menu.RefreshCoins()
+                -- 排位积分 / 生涯整包上云（失败静默，本地存档照常保留）
+                pcall(function()
+                    require("core.CloudRank").Push()
+                end)
                 Telemetry.Log("reward", {
                     mode = "solo", coins = rec.coinsEarned, total = rec.coins,
                     diamonds = rec.diamondsEarned, totalDiamonds = rec.diamonds,

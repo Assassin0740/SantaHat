@@ -1,5 +1,41 @@
 # 变更记录（CHANGELOG）
 
+
+## 2026-12-19 续（排位防作弊 + 货币/头像框完善 + 场景优化）
+
+### 防作弊：排位改服务端权威
+- **联机排位局不再由客户端加分**。`network/Server.lua` 新增 `SettleRanked(winnerCamp)`：对局 `GameOver` 时，对每个 `playerMode_ == "ranked"` 的真人，按**引擎认证 userId**（`PlayerSessions.Server.FromConnection(connection).userId`，绝不用 `connection.identity`）读 `serverCloud`（`snowhat_rp_/rw_/rl_/rs_<season>`），用 `Ranked.ApplyResult` 算分，`BatchSet` 写回，再通过 `MATCH_EVENT` 的 `RankedResult` 单独回发给本人。每局只结一次（`rankedSettled_`），开局重置。
+- 客户端 `Client.StartMatch` 透传 `Mode`；`Client.HandleMatchEvent` 收到 `RankedResult` 后用新 API `Profile.SetRankedFromServer(t)` 覆盖本地排位字段；**联机局不再调 `CloudRank.Push()`**，避免双写覆盖服务端数据。
+- `Profile.RecordMatch` 增加 `info.mode` 门控：只有排位局计排位分（缺省视为排位，保持旧存档/旧验证脚本行为）。`Standalone.SetMode` 接受 `"ranked"`。
+
+### 货币 / 头像框完善
+- **钻石兑金币 UI 入口**：排位面板内新增汇率信息行 + 「用 5 钻石兑换金币」按钮（`Menu.RefreshExchange` / `Menu.DoExchange`），额度仍由 `Profile.ExchangeDiamonds` + `RewardService` 校验（每日 10 钻 / 每周 50 钻，1 钻石 = 40 金币）。
+- **头像框等级解锁接线**：`Profile.OwnsFrame` 读 `minLevel`（达标即拥有），`Profile.AddExp` 升级时自动把达标头像框落盘。
+
+### 场景优化
+- `assets/generators/gen_parallax.py`：夜空新增三条**极光带**（与底图 45% 混合保持硬边像素感）+ **地平线辉光**；远山新增第三层更淡更冷的山脊（空气透视），层数 2 → 3。5 张贴图已重跑生成。
+
+### 修复
+- 教程面板「3 秒上手」第 4 行被按钮遮挡：`helpCard_` 的 `maxWidth` 500 → 620，操作说明不再折行。
+
+### 验证
+- `validate_cloud_rank` 35/35、`validate_progression` 28/28、`validate_duel` 14/14（此前残留的 1 条 lua_err 已随 `RewardService` require 修复消失）、`validate_frames` 19/19、`validate_parallax` 29/29、`validate_menu_prog` 4/4、`validate_solo` COMPLETED —— 全部 0 lua 错误。
+- 截图目视：对局画面（极光 + 三层远山）、天梯榜 + 兑换面板、教程面板不再遮挡。
+
+## 2026-12-19（TapTap 云存档 + 全服天梯榜）
+
+### 新功能
+- **排位积分 / 生涯上云**（`scripts/core/CloudRank.lua` + `.meta`，uuid `Cl0udRankSnowHat2026A`）：走 TapTap 客户端云变量 `clientCloud`。每局结算后 `CloudRank.Push()` 用一次 `BatchSet` 写三样：`snowhat_profile_v1`（整包生涯快照，`Set` → values）、`snowhat_rp_<seasonId>`（本赛季排位积分，`SetInt` → iscores，可上排行榜）、`snowhat_rw_<seasonId>`（本赛季胜场，`SetInt`）。启动时 `Menu.Init` 调 `CloudRank.Pull()`，云端 `cloudRev` 更高才覆盖本地；**删游戏重装后同一 TapTap 账号能把积分和生涯读回来**。读失败（`error` / `timeout`）绝不覆盖本地存档，也不按新玩家处理。未登录 / 服务端模式下 `Available()` 为 false，所有接口安全失败，本地 `Profile` 存档照常工作。
+- **全服天梯榜**：点主界面「排位赛」按钮先切排位模式再弹天梯榜面板（`Menu.ShowLeaderboard / HideLeaderboard / IsLeaderboardVisible / GetLeaderboardState`，句柄挂 `Menu.board`，不新增顶层 local，Menu.lua 顶层 local 仍为 199）。`GetRankList` 取前 10 + `GetUserNickname` 补昵称，`GetUserRank` 显示我的名次（未上榜显示「未上榜」）。10 行标签预建、按需显隐。
+- **Profile 云存档字段**：`cloudRev`（默认 0，每次成功上云 +1，只在 `ok` 回调后落本地）+ `Profile.ExportCloud / ImportCloud / GetCloudRev`。
+
+### 修复
+- `Profile.lua` 里 `local RewardService = require("game.RewardService")` 原本声明在 `RecordMatch` 之后，导致结算时取到 nil 全局、报 `attempt to index a nil value (global 'RewardService')`。已上移到文件顶部 require 区。
+
+### 验证
+- 新增 `scripts/validate_cloud_rank.lua`（uuid `CloudRankValidate2026Aa`）：35/35 PASS，0 lua 错误。覆盖无云安全失败、上云、删档重装拉回、云端更旧不覆盖、天梯榜排序/昵称/附加字段/我名次、整数取整写入。
+- 回归：`validate_progression` 28/28、`validate_menu_prog` 4/4、`validate_frames` 19/19，全部 0 错误。
+- 天梯榜面板截图目视确认：标题、状态行、排行行、关闭按钮版式正常。
 ## 2026-12-18 续 11（商店滚动大卡 + 幸运转盘 + 钻石 + 新手体验局 + 入场演出 + 像素世界 + 去跳板）
 
 ### 新功能

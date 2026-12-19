@@ -17,6 +17,7 @@ Text.homeNickname = "雪帽小将"
 Text.homeCharFormat = "当前角色 · %s"
 Text.homeModeSoloFormat = "人机对战 · AI %s"
 Text.homeModeOnline = "联机匹配 · 真人优先"
+Text.homeModeRankedFormat = "排位赛 · %s · %d 分"
 Text.gotIt = "知道了"
 Text.pauseButton = "暂停"
 Text.pausedTitle = "已暂停"
@@ -49,6 +50,7 @@ Text.modeSoloShort = "人机对战"
 Text.modeOnlineShort = "联机匹配"
 Text.modeButtonSolo = "模式：人机对战"
 Text.modeButtonOnline = "模式：联机匹配"
+Text.modeButtonRanked = "模式：排位赛"
 Text.modeHelpTitle = "对战模式说明"
 Text.modeHelpLinesSolo = {
     "人机对战（当前）：本机 1 名玩家 + 5 个 AI，可在选角页切换 AI 难度（简单/普通/困难）。",
@@ -64,6 +66,15 @@ Text.modeHelpLinesOnline = {
 }
 Text.modeHelpClose = "知道了"
 Text.startMatchButton = "开始匹配（真人优先）"
+Text.startRankedButton = "开始排位"
+Text.rankButton = "排位赛"
+Text.rankedResultFormat = "段位：%s（%+d 分）%s"
+Text.rankedTierUp = " ↑ 升段！"
+Text.rankedTierDown = " ↓ 掉段"
+Text.rankedTierSame = ""
+Text.rankedRewardFormat = "排位奖励：金币 +%d · 钻石 +%d"
+Text.rankedPromoFormat = "晋升奖励：金币 +%d · 钻石 +%d%s"
+Text.exchangeRateFormat = "1 钻石 = %d 金币（今日剩 %d · 本周剩 %d）"
 
 -- BP 选角界面（只选不Ban；可重复选，同角色不同颜色；自己的席位顶部有箭头）
 Text.bpTitle = "选择角色"
@@ -162,5 +173,23 @@ Text.lbStolen = "抢帽"
 Text.lbDeposited = "入库"
 Text.lbHits = "命中"
 Text.lbHitTaken = "被砸"
+
+-- 全服天梯榜（TapTap 云变量排行榜）
+Text.leaderboardTitle = "全服天梯榜"
+Text.leaderboardClose = "关闭"
+Text.leaderboardLoading = "正在读取云端排行…"
+Text.leaderboardEmpty = "本赛季还没有人上榜，快去打第一局"
+Text.leaderboardFailed = "排行读取失败，请稍后重试"
+Text.leaderboardUnavailable = "未登录 TapTap 账号，无法查看全服排行"
+Text.leaderboardUnknownName = "匿名玩家"
+Text.leaderboardStatusFormat = "前 %d 名 · 我的名次：%s"
+Text.leaderboardNotRanked = "未上榜"
+
+-- 钻石兑金币（排位面板内）
+Text.exchangeButton = "用 5 钻石兑换金币"
+Text.exchangeInfoFormat = "钻石 %d · 1 钻石 = %d 金币 · 今日还可换 %d 钻 / 本周 %d 钻"
+Text.exchangeOkFormat = "兑换成功：-%d 钻石，+%d 金币"
+Text.exchangeFailFormat = "兑换失败：钻石不足或超出今日/本周额度"
+Text.leaderboardRowFormat = "#%d  %s  %d 分  %d 胜"
 
 return Text

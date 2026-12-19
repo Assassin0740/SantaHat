@@ -42,6 +42,8 @@ OUTPUTS = [
     ('starry', 'Hat_Starry.png'),
     ('berry', 'Hat_Berry.png'),
     ('moon', 'Hat_Moon.png'),
+    ('black', 'Hat_Black.png'),
+    ('garden', 'Hat_Garden.png'),
 ]
 
 
@@ -114,31 +116,31 @@ def bezier(p0, p1, p2, t):
             u * u * p0[1] + 2 * u * t * p1[1] + t * t * p2[1])
 
 
-POM_CX, POM_CY = 32.2, 26.9
+POM_CX, POM_CY = 31.8, 27.2
 
 
 def cap_mask():
-    # 圆顶 + 向右下垂的贝塞尔帽尾（垂到毛球处收细）
-    dome = ellipse_mask(16.0, 22.5, 13.2, 15.2, clip_fn=lambda x, y: y <= 30)
+    # 圆顶收窄拉高 + 向右上翘起再垂下的贝塞尔帽尾（剪影更像圣诞帽，不再是一坨圆）
+    dome = ellipse_mask(15.4, 22.0, 12.2, 15.8, clip_fn=lambda x, y: y <= 30)
     tail = set()
-    p0, p1, p2 = (21.5, 10.5), (30.0, 9.0), (30.8, 21.0)
+    p0, p1, p2 = (21.0, 10.0), (30.5, 7.5), (31.2, 20.5)
     n = 40
     for i in range(n):
         t = i / (n - 1.0)
         cx, cy = bezier(p0, p1, p2, t)
-        r = 7.2 * (1 - t) ** 0.75 + 3.0
+        r = 6.6 * (1 - t) ** 0.8 + 2.8
         tail |= circle_mask(cx, cy, r)
     return set((x, y) for (x, y) in (dome | tail) if 2 <= y <= 30)
 
 
 def brim_lobes():
-    # 云朵状白绒帽檐：5 个渐小圆瓣自左向右叠成波浪边
+    # 云朵状白绒帽檐：5 个渐小圆瓣自左向右叠成波浪边（略加厚，白边更醒目）
     return [
-        (6.8, 29.8, 5.6),
-        (11.9, 29.4, 5.9),
-        (17.5, 29.6, 6.0),
-        (22.7, 30.1, 5.5),
-        (26.9, 30.7, 4.5),
+        (6.6, 29.8, 5.8),
+        (11.8, 29.4, 6.1),
+        (17.4, 29.6, 6.2),
+        (22.6, 30.1, 5.7),
+        (27.0, 30.7, 4.7),
     ]
 
 
@@ -150,12 +152,12 @@ def brim_mask():
 
 
 def pom_mask():
-    # 蓬松毛球：中心圆 + 8 个小绒瓣
-    cx, cy, r = POM_CX, POM_CY, 4.2
+    # 蓬松毛球：中心圆 + 8 个小绒瓣（略放大，小尺寸下更圆更好认）
+    cx, cy, r = POM_CX, POM_CY, 4.6
     m = circle_mask(cx, cy, r)
     for k in range(8):
         a = k * math.pi / 4 + 0.35
-        m |= circle_mask(cx + math.cos(a) * 2.9, cy + math.sin(a) * 2.9, 1.9)
+        m |= circle_mask(cx + math.cos(a) * 3.1, cy + math.sin(a) * 3.1, 2.1)
     return set((x, y) for (x, y) in m if 1 <= x <= 36 and 1 <= y <= 36)
 
 
@@ -415,6 +417,28 @@ MOON = """
 ...YYYY..
 """
 
+BELL = """
+..YYYYY..
+.YYWYYYY.
+.YYYYYYY.
+.YYYYYYY.
+.YYYYYYY.
+..YYYYY..
+...LLL...
+"""
+
+FLOWER = """
+.PP...PP.
+PPPP.PPPP
+.PPPPPPP.
+..PPWPP..
+.PPPPPPP.
+PPPP.PPPP
+.PP...PP.
+...GGG...
+...GGG...
+"""
+
 # 每款主题：帽身 5 阶 / 帽檐 5 阶 / 毛球 5 阶 + 徽记点阵与配色
 THEMES = {
     'classic': dict(
@@ -517,6 +541,26 @@ THEMES = {
         extra=[(24, 12, (255, 236, 150, 255)), (25, 12, (255, 250, 214, 255)), (24, 13, (255, 250, 214, 255)),
                (6, 20, (255, 236, 150, 255)), (7, 21, (255, 250, 214, 255)), (21, 18, (204, 220, 255, 255)),
                (9, 17, (204, 220, 255, 255))],
+    ),
+    # 黑色圣诞帽：炭黑帽身 + 白绒帽檐/白毛球（强对比），金色小铃铛徽记
+    'black': dict(
+        cap_hi=(116, 116, 136), cap_light=(76, 76, 96), cap_base=(46, 46, 60),
+        cap_dark=(30, 30, 42), cap_deep=(16, 16, 26),
+        fur_hi=(255, 255, 255), fur_base=(250, 250, 252), fur_shade=(206, 212, 232), fur_deep=(168, 178, 208),
+        pom_hi=(255, 255, 255), pom_base=(250, 250, 252), pom_shade=(206, 212, 232), pom_deep=(168, 178, 208),
+        emblem=BELL, emblem_at=(10, 12), emblem_outline=(14, 14, 22, 255),
+        emblem_pal={'Y': (255, 214, 92, 255), 'W': (255, 250, 214, 255), 'L': (226, 168, 44, 255)},
+        extra=[(7, 12, (150, 150, 176, 255)), (24, 13, (150, 150, 176, 255)), (8, 20, (120, 120, 146, 255))],
+    ),
+    # 花园系圣诞帽：嫩绿帽身 + 粉色花瓣毛球 + 五瓣小花徽记
+    'garden': dict(
+        cap_hi=(206, 246, 168), cap_light=(148, 220, 116), cap_base=(96, 182, 82),
+        cap_dark=(60, 138, 64), cap_deep=(34, 94, 50),
+        fur_hi=(255, 255, 255), fur_base=(252, 255, 246), fur_shade=(206, 234, 200), fur_deep=(170, 212, 170),
+        pom_hi=(255, 250, 252), pom_base=(255, 196, 214), pom_shade=(244, 150, 178), pom_deep=(198, 98, 132),
+        emblem=FLOWER, emblem_at=(8, 10), emblem_outline=(30, 84, 44, 255),
+        emblem_pal={'P': (255, 150, 186, 255), 'W': (255, 240, 150, 255), 'G': (86, 168, 86, 255)},
+        extra=[(6, 13, (255, 236, 150, 255)), (25, 12, (255, 236, 150, 255)), (22, 20, (255, 214, 226, 255))],
     ),
 }
 

@@ -70,8 +70,8 @@ Standalone.onTick = function(dt)
         Check("mobile_compact_detected", vw < 960 and vh < 640 and tb.compact == true and tb.mobile == true
             and Menu.IsMobileLayout() == true,
             string.format("vw=%.1f vh=%.1f compact=%s mobile=%s", vw, vh, tostring(tb.compact), tostring(tb.mobile)))
-        Check("mobile_topbar_sizes", tb.avatar == 40 and tb.badgeWidth == 102 and tb.badgeHeight == 34
-            and tb.badgeIcon == 18 and tb.badgeFont == 14 and tb.bpBadgeWidth == 102,
+        Check("mobile_topbar_sizes", tb.avatar == 44 and tb.badgeWidth == 110 and tb.badgeHeight == 38
+            and tb.badgeIcon == 20 and tb.badgeFont == 15 and tb.bpBadgeWidth == 110,
             string.format("avatar=%s badge=%sx%s icon=%s font=%s bp=%s", tostring(tb.avatar),
                 tostring(tb.badgeWidth), tostring(tb.badgeHeight), tostring(tb.badgeIcon),
                 tostring(tb.badgeFont), tostring(tb.bpBadgeWidth)))
@@ -90,7 +90,7 @@ Standalone.onTick = function(dt)
             and ss.cardWidth > 600 and ss.cardHeight <= vh and ss.cardHeight >= 400,
             string.format("card=%dx%s vw=%.0f vh=%.0f", ss.cardWidth, tostring(ss.cardHeight), vw, vh))
         Check("mobile_shop_cards", ss.cardCount == #Settings.Skins and ss.columns == 3
-            and ss.itemWidth >= 200 and ss.portrait >= 100 and ss.buttonHeight == 44
+            and ss.itemWidth >= 200 and ss.portrait >= 120 and ss.buttonHeight == 48
             and ss.canScroll == true and ss.contentHeight > ss.viewHeight + 100,
             string.format("cols=%d item=%d portrait=%d btnH=%d content=%.0f view=%.0f",
                 ss.columns, ss.itemWidth, ss.portrait, ss.buttonHeight, ss.contentHeight, ss.viewHeight))

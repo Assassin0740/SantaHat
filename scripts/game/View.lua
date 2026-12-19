@@ -66,7 +66,7 @@ View.localPlayerId = 0
 View.intro = {
     active = false, t = 0, duration = 3.0,
     stepTime = 0.40, enterDur = 0.44,
-    entries = {}, map = {}, particles = {}, spawnAcc = 0, landed = {},
+    entries = {}, map = {}, particles = {}, spawnAcc = 0, landed = {}, flashes = {},
 }
 
 -- ----------------------------------------------------------------------------
@@ -91,7 +91,7 @@ function View.Init(ctx, scene)
     View.intro = {
         active = false, t = 0, duration = 3.0,
         stepTime = 0.40, enterDur = 0.44,
-        entries = {}, map = {}, particles = {}, spawnAcc = 0, landed = {},
+        entries = {}, map = {}, particles = {}, spawnAcc = 0, landed = {}, flashes = {},
     }
     View.EnsureSize()
 end
@@ -447,6 +447,22 @@ function View.OnEvent(ev)
             and ("-" .. tostring(ev.dropped) .. " 顶帽子") or "命中!"
         View.AddFloater(ev.x, ev.y + 2.0, text,
             ev.dropped and ev.dropped > 0 and { 255, 199, 64 } or { 255, 242, 217 }, 44)
+    elseif name == "PlayerDown" then
+        View.shake = math.max(View.shake, Settings.Hit.ShakeAmplitude)
+        View.shakeTime = math.max(View.shakeTime, Settings.Hit.ShakeDuration)
+        View.AddShock(ev.x, ev.y + 0.4, 1.8, { 200, 230, 255 }, 0.28, 150)
+        View.Burst(ev.x, ev.y + 0.4, 12, {
+            speed = 3.2, up = 3.0, size = 0.08, life = 0.55,
+            shapes = { "flake", "star", "dot" }, color = { 220, 240, 255 },
+        })
+        View.AddFloater(ev.x, ev.y + 2.0, "倒地", { 255, 180, 180 }, 44)
+    elseif name == "PlayerRespawn" then
+        View.AddShock(ev.x, ev.y + 0.4, 1.8, { 200, 230, 255 }, 0.28, 150)
+        View.Burst(ev.x, ev.y + 0.4, 12, {
+            speed = 3.2, up = 3.0, size = 0.08, life = 0.55,
+            shapes = { "flake", "star", "dot" }, color = { 170, 230, 190 },
+        })
+        View.AddFloater(ev.x, ev.y + 2.0, "复活", { 170, 230, 190 }, 44)
     elseif name == "HitGround" then
         if ev.x ~= nil then
             View.shake = math.max(View.shake, 0.06)
@@ -458,6 +474,34 @@ function View.OnEvent(ev)
                 speed = 2.6, up = 1.5, size = 0.085, life = 0.48,
                 floor = true, shapes = { "chunk", "flake", "dot" },
             })
+        end
+    elseif name == "BodyBump" then
+        -- 顶撞：轻震屏 + 雪雾 / 冲击环 / 小爆星（顿帧由 Sim.hitStop 控制）
+        if ev.x ~= nil then
+            View.shake = math.max(View.shake, Settings.Impact.ShakeAmplitude)
+            View.shakeTime = math.max(View.shakeTime, Settings.Impact.ShakeDuration)
+            View.AddShock(ev.x, ev.y + 0.3, 1.1, { 214, 236, 255 }, 0.22, 120)
+            View.AddRing(ev.x, ev.y + 0.3, { 226, 244, 255 }, 0.12, 1.0, 0.26, 150, 2.5)
+            SpawnPuffs(ev.x, ev.y + 0.3, 2, {
+                speed = 1.5, up = 0.7, size = 0.105, life = 0.34, kind = "hit",
+            })
+            View.Burst(ev.x, ev.y + 0.3, 8, {
+                speed = 2.6, up = 1.6, size = 0.08, life = 0.4,
+                shapes = { "flake", "dot", "star" }, color = { 238, 246, 255 },
+            })
+        end
+    elseif name == "Steal" then
+        -- 抢帽：独立金色飘字 + 小震屏 + 金闪光环，与普通捡起（+1 帽子）区分
+        if ev.x ~= nil then
+            View.shake = math.max(View.shake, Settings.Impact.ShakeAmplitude * 0.7)
+            View.shakeTime = math.max(View.shakeTime, Settings.Impact.ShakeDuration)
+            View.AddShock(ev.x, ev.y + 0.6, 1.4, { 255, 232, 140 }, 0.28, 140)
+            View.AddRing(ev.x, ev.y + 0.5, { 255, 220, 110 }, 0.18, 1.1, 0.3, 180, 3)
+            View.Burst(ev.x, ev.y + 0.5, 9, {
+                speed = 2.8, up = 2.2, size = 0.07, life = 0.46,
+                shapes = { "star", "flake", "dot" }, color = { 255, 236, 170 },
+            })
+            View.AddFloater(ev.x, ev.y + 1.8, "抢帽!", { 255, 214, 92 }, 34)
         end
     elseif name == "Score" then
         local base = World.GetBase(ev.camp)
@@ -817,6 +861,8 @@ function View.Update(dt)
                 local tau = I.t - (e.order - 1) * I.stepTime
                 if tau >= I.enterDur then
                     I.landed[e.order] = true
+                    I.flashes[e.order] = { t = 0, x = e.x, y = e.y }
+                    View.flash = math.max(View.flash, (Settings.IntroFx.flash and Settings.IntroFx.flash.screenFlash) or 0.22)
                     local col = (e.camp == Settings.Camp.Blue) and { 150, 228, 255 } or { 255, 164, 176 }
                     View.AddRing(e.x, e.y + 0.30, { 255, 255, 255 }, 0.22, 1.45, 0.40, 225, 0.10)
                     View.AddRing(e.x, e.y + 0.30, col, 0.16, 1.15, 0.46, 190, 0.08)
@@ -846,6 +892,11 @@ function View.Update(dt)
                 p.y = p.y + p.vy * dt
                 p.vy = p.vy - 1.4 * dt
             end
+        end
+        local fWin = (Settings.IntroFx.flash and Settings.IntroFx.flash.window) or 0.46
+        for order, fl in pairs(I.flashes) do
+            fl.t = fl.t + dt
+            if fl.t >= fWin then I.flashes[order] = nil end
         end
         if I.t >= I.duration then
             I.active = false
@@ -1032,11 +1083,78 @@ function View.BackdropCoverScale(w, h, ppu)
     return s
 end
 
+--- 分层视差背景的 cover 缩放（口径同 BackdropCoverScale，按层世界尺寸与视差位移计算）
+---@param layer table
+---@param w number 视口宽
+---@param h number 视口高
+---@param ppu number
+---@return number scale
+function View.LayerCoverScale(layer, w, h, ppu)
+    if layer == nil or w == nil or h == nil or ppu == nil or w <= 0 or h <= 0 or ppu <= 0 then return 1 end
+    local halfW = (w * 0.5) / ppu
+    local cb = Settings.Level.CameraBounds
+    local maxCam = math.max(math.abs(cb.leftEdge + halfW), math.abs(cb.rightEdge - halfW))
+    local maxShift = maxCam * (layer.parallax or 0)
+    local needW = (w / ppu) + 2 * maxShift
+    local s = 1
+    if needW > layer.worldW then s = needW / layer.worldW end
+    local vh = (h / ppu) / layer.worldH
+    if vh > s then s = vh end
+    return s
+end
+
+--- 画一层视差背景：未就绪跳过；tile=true 按世界宽横向平铺，否则整幅 cover 覆盖
+---@param layer table
+function View.DrawParallaxLayer(layer)
+    local ctx = View.ctx
+    if ctx == nil or layer == nil then return end
+    local path = layer.path
+    if not (SpriteCache.IsReady(path) and SpriteCache.WorldSize[path] ~= nil) then return end
+    local w, h = View.screenW, View.screenH
+    local px = layer.parallax or 0
+    -- 视差换算：图层自身坐标 cx 对应世界坐标 cx + cameraX*(1-px)。
+    -- 这样图层随相机只按 px 比例滚动（px=0 钉在屏幕上，px=1 与世界同速）。
+    -- 旧实现写成 ToScreenX(cx - cameraX*px)，而 ToScreenX 内部已经减过 cameraX，
+    -- 等于按 (1+px) 滚动 —— 近层比前景还快、天空被推出画面左侧露出黑底。
+    local shift = View.cameraX * (1 - px)
+    local camEff = View.cameraX - shift          -- = cameraX * px
+    local alpha = (layer.alpha or 255) / 255
+    if layer.tile == true then
+        local ws = SpriteCache.WorldSize[path]
+        local tileW = ws[1]
+        local halfW = (w * 0.5) / View.ppu
+        -- 只画与视口相交的瓦片，不做额外 padding
+        local i0 = math.floor((camEff - halfW) / tileW)
+        local i1 = math.floor((camEff + halfW) / tileW)
+        for i = i0, i1 do
+            local cx = (i + 0.5) * tileW
+            SpriteCache.Draw(path, View.ToScreenX(cx + shift), View.ToScreenY(layer.y), View.ppu,
+                { alpha = alpha })
+        end
+    else
+        local scale = View.LayerCoverScale(layer, w, h, View.ppu)
+        SpriteCache.Draw(path, View.ToScreenX(shift), View.ToScreenY(layer.y), View.ppu,
+            { scale = scale, alpha = alpha })
+    end
+end
+
 function View.DrawBackground()
     local ctx = View.ctx
     local w, h = View.screenW, View.screenH
     local b = Settings.Level.Backdrop
-    -- 像素风冬夜全景（BackdropPixel.png，480x270 最近邻放大）；未就绪时回退旧矢量背景/渐变
+    local P = Settings.Parallax
+    local sky = (P ~= nil and P.layers ~= nil and P.layers[1] ~= nil) and P.layers[1] or nil
+    -- 分层视差背景：最远层（天空/月亮）就绪才走新链路；任一层缺失即跳过该层，不黑屏
+    if sky ~= nil and SpriteCache.IsReady(sky.path) and SpriteCache.WorldSize[sky.path] ~= nil then
+        for _, layer in ipairs(P.layers) do
+            View.DrawParallaxLayer(layer)
+        end
+        if P.under ~= nil then
+            View.DrawParallaxLayer(P.under)
+        end
+        return
+    end
+    -- 旧回退链：BackdropPixel → BackdropWinter → 天空渐变（贴图未就绪不黑屏）
     local path = Settings.Textures.BackdropPixel
     if not (SpriteCache.IsReady(path) and SpriteCache.WorldSize[path] ~= nil) then
         path = Settings.Textures.BackdropWinter
@@ -1137,7 +1255,9 @@ function View.StartIntro(entries)
     I.map = {}
     I.particles = {}
     I.landed = {}
+    I.flashes = {}
     I.spawnAcc = 0
+    View.flash = math.max(View.flash, (Settings.IntroFx.flash and Settings.IntroFx.flash.startFlash) or 0.16)
     local n = #I.entries
     I.enterDur = 0.44
     I.stepTime = (n > 1) and math.min(0.42, (I.duration - 0.75) / (n - 1)) or 0.42
@@ -1156,6 +1276,7 @@ function View.StopIntro()
     I.map = {}
     I.particles = {}
     I.landed = {}
+    I.flashes = {}
 end
 
 ---@return boolean
@@ -1287,9 +1408,10 @@ function View.DrawIntroTags()
     local ctx = View.ctx
     if ctx == nil or not I.active then return end
     local pxW = (Settings.IntroFx and Settings.IntroFx.px) or (2 / Settings.BasePpu)
+    local fcfg = Settings.IntroFx.flash or {}
     for _, e in ipairs(I.entries) do
         local tau = I.t - (e.order - 1) * I.stepTime
-        if tau >= -0.02 and tau < I.enterDur + 0.85 then
+        if tau >= -0.02 and tau < I.enterDur + 1.0 then
             local dx, dy = 0, 0
             local d1, d2 = IntroOffsetFor(e)
             if type(d1) == "number" then dx, dy = d1, d2 end
@@ -1316,6 +1438,29 @@ function View.DrawIntroTags()
                 rot = -spin * 1.4, tint = { 255, 250, 210, math.floor(alpha * 0.95) },
             })
             DrawPixelBadge(ctx, sx, sy - 26, e.order, scale, alpha, e.camp)
+            -- 落地白闪：身体白罩 + 星芒爆闪，按 pulses 次数明暗交替，随 window 衰减
+            local fl = I.flashes[e.order]
+            if fl ~= nil then
+                local fwin = fcfg.window or 0.46
+                local fpulses = fcfg.pulses or 2
+                local fbody = fcfg.bodyAlpha or 0.80
+                local fglow = fcfg.glowSize or 1.15
+                local fk = fl.t / fwin
+                if fk < 1 then
+                    local pulse = math.max(0, math.sin(fk * fpulses * math.pi))
+                    local fa = fbody * pulse * (1 - fk)
+                    local fx = View.ToScreenX(fl.x)
+                    local fy = View.ToScreenY(fl.y + 0.55)
+                    local gr = fglow * View.ppu
+                    SoftEllipse(ctx, fx, fy, gr, gr * 1.15, 255, 255, 255, math.floor(fa * 255))
+                    SpriteCache.DrawIntroFx("spark8", fx, fy, pxW * (1.0 + 0.3 * pulse), View.ppu, {
+                        rot = fl.t * 2.4, tint = { 255, 255, 255, math.floor(235 * pulse * (1 - fk)) },
+                    })
+                    SpriteCache.DrawIntroFx("twinkle", fx, fy - 14, pxW * 0.7, View.ppu, {
+                        rot = -fl.t * 3.0, tint = { 255, 250, 210, math.floor(220 * pulse * (1 - fk)) },
+                    })
+                end
+            end
             if tau >= I.enterDur then
                 local lk = (tau - I.enterDur) / 0.55
                 if lk < 1 then
@@ -1422,8 +1567,8 @@ function View.DrawHats(ents)
         local golden = GetBool(n, Settings.VARS.Golden, false)
         local carried = GetBool(n, Settings.VARS.Carried, false)
         local hatPath = View.HatPathFor(ents, n)
-        -- 背帽保持原始大小（不再缩小），紧贴角色身侧堆叠
-        local drawScale = 1.0
+        -- 绘制缩放走 Settings.HatBody.DrawScale（物理碰撞盒不变，只改表现尺寸）
+        local drawScale = (Settings.HatBody and Settings.HatBody.DrawScale) or 1.0
         -- 背帽随角色移动轻微上下浮动 + 左右小摆，贴合角色踏步节奏（纯绘制偏移，不改物理位置）
         local drawY, drawRot = sy, nil
         if carried then
@@ -1433,7 +1578,7 @@ function View.DrawHats(ents)
 
         -- 掉在雪地上的散帽：脚下一点软阴影，帽子不再像浮在空中
         if not carried and camp == Settings.Camp.Middle then
-            SoftEllipse(ctx, sx, sy + 0.30 * View.ppu, 0.40 * View.ppu, 0.10 * View.ppu,
+            SoftEllipse(ctx, sx, sy + 0.20 * View.ppu, 0.26 * View.ppu, 0.07 * View.ppu,
                 12, 30, 64, 78)
         end
 
@@ -1799,6 +1944,7 @@ function View.DrawPlayers(ents)
         local charId = GetStr(n, Settings.VARS.CharId, "lazi")
         local facing = GetNum(n, Settings.VARS.Facing, 1)
         local stunned = GetBool(n, Settings.VARS.Stunned, false)
+        local downed = GetBool(n, Settings.VARS.Down, false)
         local anim = GetStr(n, "Anim", "Idle")
         local isBot = GetBool(n, "IsBot", false)
         local isMe = View.localPlayerId ~= 0 and playerId == View.localPlayerId
@@ -1822,7 +1968,9 @@ function View.DrawPlayers(ents)
 
         -- 眩晕时压暗；无敌帧内闪烁
         local tint = nil
-        if stunned then
+        if downed then
+            tint = { 96, 104, 128, 255 }
+        elseif stunned then
             tint = { 140, 153, 184, 255 }
         end
         local invuln = GetBool(n, "Invuln", false)

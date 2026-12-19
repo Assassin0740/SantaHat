@@ -28,6 +28,9 @@ Shared.EVENTS = {
     ASSIGN_PLAYER  = "SnowHat_AssignPlayer",
     FX             = "SnowHat_Fx",
     MATCH_EVENT    = "SnowHat_MatchEvent",
+    -- 倒地 / 复活表现事件（复用 FX 通道，随 HitPlayer 同一组字段下发）
+    PLAYER_DOWN    = "SnowHat_PlayerDown",
+    PLAYER_RESPAWN = "SnowHat_PlayerRespawn",
 }
 
 -- 服务器接收的事件
