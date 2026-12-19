@@ -307,15 +307,35 @@ Settings.Wheel = {
         { id = "coins80",  kind = "coins",    amount = 80,  weight = 14, label = "80 金币",  color = { 255, 150, 48, 255 } },
         { id = "diamond5", kind = "diamonds", amount = 5,   weight = 1,  label = "5 钻石",   color = { 180, 156, 255, 255 } },
     },
-    -- 抽到「角色皮肤」时若已集齐全部付费皮肤，折算为金币
-    SkinDuplicateCoins = 120,
+    -- 抽到「角色皮肤」时若已集齐全部付费皮肤，按该皮肤档位价格 × SkinDuplicateRate 折算金币
+    SkinDuplicateRate = 0.1,
     -- 转盘旋转动画（表现层；结果数据在抽奖时立即落账，不受动画时长影响）
     AnimationDuration = 2.6,  -- 单次转盘动画时长（秒）：加速 → 匀速 → 减速缓动
     MinTurns = 3,             -- 抽奖至少额外转过的整圈数
     PointerWobble = 6,        -- 减速阶段指针按扇区拨动的幅度（度）
 }
 
--- 皮肤表：每个角色 1 个经典（免费）+ 付费皮肤（金币购买），共 10 角色 19 款（灯笼暂无付费款）。
+-- 皮肤档位（v4 拍板）：付费皮肤按档位定价，商店售价 = 档位价格；
+-- 转盘抽到已拥有皮肤时按「档位价格 × Wheel.SkinDuplicateRate」折算金币。
+-- 档位只影响价格与展示，不改贴图、碰撞、动画与数值。
+Settings.SkinTiers = {
+    classic   = { id = "classic",   name = "经典", price = 0,    order = 0 },
+    common    = { id = "common",    name = "普通", price = 600,  order = 1 },
+    rare      = { id = "rare",      name = "稀有", price = 1200, order = 2 },
+    epic      = { id = "epic",      name = "史诗", price = 2400, order = 3 },
+    legendary = { id = "legendary", name = "传说", price = 4800, order = 4 },
+}
+-- 商店展示顺序（低 → 高）
+Settings.SkinTierOrder = { "common", "rare", "epic", "legendary" }
+
+---@param tierId string|nil
+---@return table
+function Settings.SkinTier(tierId)
+    return Settings.SkinTiers[tierId or "classic"] or Settings.SkinTiers.classic
+end
+
+-- 皮肤表：每个角色 1 个经典（免费）+ 付费皮肤（金币购买），共 10 角色 21 款。
+-- tier 决定价格：common 600 / rare 1200 / epic 2400 / legendary 4800（见 Settings.SkinTiers）。
 -- 9 款付费皮肤均为原像素结构内的换色皮肤（冰霜垃圾桶 / 紫电雷电 / 赤焰茄子 / 薄荷桃子 / 黄金桶 / 三文鱼饭团 / 星夜蘑菇 / 草莓布丁 / 月夜雪人），
 -- 与经典角色共用同一像素骨架与逐帧轮廓，只改配色、不叠加额外像素。
 -- 只改贴图，不改碰撞、动画帧区间与角色数值；图集仍为 1472x32 46 帧。
@@ -329,53 +349,53 @@ Settings.Skins = {
     { id = "lazi_classic",   charId = "lazi",  name = "经典垃圾桶", price = 0,
       path = "image/character/Lazi.png",
       hatPath = "image/game/Hat.png" },
-    { id = "lazi_ice",       charId = "lazi",  name = "冰霜垃圾桶", price = 8000,
+    { id = "lazi_ice",       charId = "lazi",  name = "冰霜垃圾桶", price = 600, tier = "common",
       path = "image/character/Lazi_Ice.png",
       hatPath = "image/game/Hat_Ice.png" },
     { id = "leizi_classic",  charId = "leizi", name = "经典雷电", price = 0,
       path = "image/character/Leizi.png",
       hatPath = "image/game/Hat.png" },
-    { id = "leizi_thunder",  charId = "leizi", name = "紫电雷电", price = 11000,
+    { id = "leizi_thunder",  charId = "leizi", name = "紫电雷电", price = 4800, tier = "legendary",
       path = "image/character/Leizi_Thunder.png",
       hatPath = "image/game/Hat_Thunder.png",
       sparkle = "thunder" },
     { id = "qiezi_classic",  charId = "qiezi", name = "经典茄子", price = 0,
       path = "image/character/Qiezi.png",
       hatPath = "image/game/Hat.png" },
-    { id = "qiezi_flame",    charId = "qiezi", name = "赤焰茄子", price = 11000,
+    { id = "qiezi_flame",    charId = "qiezi", name = "赤焰茄子", price = 1200, tier = "rare",
       path = "image/character/Qiezi_Flame.png",
       hatPath = "image/game/Hat_Flame.png",
       sparkle = "flame" },
     { id = "taozi_classic",  charId = "taozi", name = "经典桃子", price = 0,
       path = "image/character/Taozi.png",
       hatPath = "image/game/Hat.png" },
-    { id = "taozi_mint",     charId = "taozi", name = "薄荷桃子", price = 8000,
+    { id = "taozi_mint",     charId = "taozi", name = "薄荷桃子", price = 600, tier = "common",
       path = "image/character/Taozi_Mint.png",
       hatPath = "image/game/Hat_Mint.png" },
     { id = "baitong_classic", charId = "baitong", name = "经典白桶", price = 0,
       path = "image/character/Baitong.png",
       hatPath = "image/game/Hat.png" },
-    { id = "baitong_gold",   charId = "baitong", name = "黄金桶", price = 8000,
+    { id = "baitong_gold",   charId = "baitong", name = "黄金桶", price = 1200, tier = "rare",
       path = "image/character/Baitong_Gold.png",
       hatPath = "image/game/Hat_Gold.png",
       sparkle = "gold" },
     { id = "fantuan_classic", charId = "fantuan", name = "经典饭团", price = 0,
       path = "image/character/Fantuan.png",
       hatPath = "image/game/Hat.png" },
-    { id = "fantuan_salmon", charId = "fantuan", name = "三文鱼饭团", price = 11000,
+    { id = "fantuan_salmon", charId = "fantuan", name = "三文鱼饭团", price = 600, tier = "common",
       path = "image/character/Fantuan_Salmon.png",
       hatPath = "image/game/Hat_Salmon.png" },
     { id = "mogu_classic",   charId = "mogu",   name = "经典蘑菇", price = 0,
       path = "image/character/Mogu.png",
       hatPath = "image/game/Hat.png" },
-    { id = "mogu_starry",    charId = "mogu",   name = "星夜蘑菇", price = 11000,
+    { id = "mogu_starry",    charId = "mogu",   name = "星夜蘑菇", price = 1200, tier = "rare",
       path = "image/character/Mogu_Starry.png",
       hatPath = "image/game/Hat_Starry.png",
       sparkle = "starry" },
     { id = "buding_classic", charId = "buding", name = "经典布丁", price = 0,
       path = "image/character/Buding.png",
       hatPath = "image/game/Hat.png" },
-    { id = "buding_berry",   charId = "buding", name = "草莓布丁", price = 8000,
+    { id = "buding_berry",   charId = "buding", name = "草莓布丁", price = 600, tier = "common",
       path = "image/character/Buding_Berry.png",
       hatPath = "image/game/Hat_Berry.png",
       sparkle = "berry" },
@@ -385,14 +405,14 @@ Settings.Skins = {
     { id = "xueren_classic", charId = "xueren", name = "经典雪人", price = 0,
       path = "image/character/Xueren.png",
       hatPath = "image/game/Hat.png" },
-    { id = "xueren_moon",    charId = "xueren", name = "月夜雪人", price = 8000,
+    { id = "xueren_moon",    charId = "xueren", name = "月夜雪人", price = 2400, tier = "epic",
       path = "image/character/Xueren_Moon.png",
       hatPath = "image/game/Hat_Moon.png",
       sparkle = "moon" },
-    { id = "denglong_blackhat", charId = "denglong", name = "黑帽灯笼", price = 8000,
+    { id = "denglong_blackhat", charId = "denglong", name = "黑帽灯笼", price = 2400, tier = "epic",
       path = "image/character/Denglong.png",
       hatPath = "image/game/Hat_Black.png" },
-    { id = "xueren_garden",  charId = "xueren", name = "花园雪人", price = 11000,
+    { id = "xueren_garden",  charId = "xueren", name = "花园雪人", price = 4800, tier = "legendary",
       path = "image/character/Xueren.png",
       hatPath = "image/game/Hat_Garden.png" },
 }

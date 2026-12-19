@@ -60,6 +60,21 @@ end
 
 local Menu = {}
 
+-- 广告位 UI 状态（ads.Ads 模块由并行代理实现；模块缺失时所有入口隐藏且不报错）
+-- mod: nil 未加载 / table 模块 / false 已确认不可用；inFlight: 本次请求是否进行中
+Menu._ads = {
+    mod = nil,
+    inFlight = false,
+    lastAt = 0,
+    coinsBtn = nil,
+    ticketBtn = nil,
+    diamondBtn = nil,
+    remainLabelSkin = nil,
+    remainLabelWheel = nil,
+    skinRow = nil,
+    wheelRow = nil,
+}
+
 local root_ = nil
 local viewportGen_ = nil
 local homePanel_ = nil
@@ -322,6 +337,16 @@ function Menu.Shutdown()
     root_ = nil
     Menu.board = nil
     Menu.mobileFit = nil
+    Menu._ads.mod = nil
+    Menu._ads.inFlight = false
+    Menu._ads.lastAt = 0
+    Menu._ads.coinsBtn = nil
+    Menu._ads.ticketBtn = nil
+    Menu._ads.diamondBtn = nil
+    Menu._ads.remainLabelSkin = nil
+    Menu._ads.remainLabelWheel = nil
+    Menu._ads.skinRow = nil
+    Menu._ads.wheelRow = nil
     selectPanel_ = nil
     overPanel_ = nil
     pausePanel_ = nil
@@ -492,6 +517,18 @@ local function SkinButtonText(skin)
     return string.format(Text.shopPriceFormat, skin.name, skin.price)
 end
 
+--- 皮肤档位标签文案：经典款显示「经典 · 免费」，付费款显示档位名（普通/稀有/史诗/传说）
+---@param skin table
+---@return string
+function Menu.SkinTierText(skin)
+    if skin == nil then return "" end
+    if (skin.price or 0) <= 0 then
+        return Text.tierClassic .. " · " .. Text.skinFreeTag
+    end
+    local tier = Settings.SkinTier(skin.tier)
+    return tier.name or ""
+end
+
 function Menu.RefreshShopButtons()
     for skinId, btn in pairs(skinButtons_) do
         local skin = Settings.FindSkin(skinId)
@@ -505,10 +542,230 @@ function Menu.RefreshShopButtons()
     end
 end
 
---- 刷新转盘按钮文案（钻石不足时仍可点击并提示差额）
+-- ----------------------------------------------------------------------------
+-- 激励视频广告接线（ads.Ads 模块由并行代理按契约提供；这里只做 UI 状态与回调）
+-- ----------------------------------------------------------------------------
+
+--- 懒加载 ads.Ads 模块；模块缺失/报错时返回 nil（入口隐藏，不抛错）
+---@return table|nil
+function Menu._adsModule()
+    local state = Menu._ads
+    if state.mod == nil then
+        local ok, mod = pcall(require, "ads.Ads")
+        if ok and type(mod) == "table" then
+            if type(mod.Init) == "function" then pcall(mod.Init) end
+            state.mod = mod
+        else
+            state.mod = false
+        end
+    end
+    return state.mod == false and nil or state.mod
+end
+
+--- 广告整体是否可用：配置开关 + 模块 IsEnabled() 双重判断
+---@return boolean
+function Menu._adsEnabled()
+    local mod = Menu._adsModule()
+    if mod == nil then return false end
+    local cfg = require("config.Ads")
+    if cfg.Enabled == false then return false end
+    if type(mod.IsEnabled) == "function" and mod.IsEnabled() == false then return false end
+    return true
+end
+
+--- 今日剩余可看次数（所有广告位合计；跨日刷新由 ads.Ads 内部负责）
+---@return integer
+function Menu._adsRemaining()
+    local mod = Menu._adsModule()
+    local cfg = require("config.Ads")
+    local limit = tonumber(cfg.DailyLimit) or 10
+    if mod and type(mod.Remaining) == "function" then
+        local r = tonumber(mod.Remaining())
+        if r ~= nil then return math.max(0, math.floor(r)) end
+    end
+    local used = 0
+    if mod and type(mod.Used) == "function" then used = tonumber(mod.Used()) or 0 end
+    return math.max(0, limit - used)
+end
+
+--- 单个广告位可否观看；返回 can, reason
+---@param placement string
+---@return boolean, string|nil
+function Menu._adsCanWatch(placement)
+    local mod = Menu._adsModule()
+    if mod == nil then return false, Text.adsUnavailable end
+    if type(mod.CanWatch) == "function" then
+        local ok, reason = mod.CanWatch(placement)
+        return ok == true, reason
+    end
+    return true, nil
+end
+
+--- 广告位按钮文案 / 奖励文案 / 配色 / 数量配置
+---@param placement string
+---@return table
+function Menu._adsEntry(placement)
+    local cfg = require("config.Ads")
+    local p = cfg.Placement(placement) or {}
+    local amount = tonumber(p.amount) or 0
+    if placement == "coins" then
+        return {
+            text = string.format(Text.adsCoinsButton, amount),
+            rewardFmt = Text.adsRewardCoinsFormat,
+            tone = "gold",
+            amount = amount,
+        }
+    elseif placement == "wheel" then
+        return {
+            text = Text.adsWheelButton,
+            rewardFmt = Text.adsRewardTicketFormat,
+            tone = "green",
+            amount = amount,
+        }
+    end
+    return {
+        text = string.format(Text.adsDiamondButton, amount),
+        rewardFmt = Text.adsRewardDiamondsFormat,
+        tone = "blue",
+        amount = amount,
+    }
+end
+
+--- 写入商店消息条（皮肤/转盘/广告共用一条提示）
+---@param msg string
+function Menu._setShopMessage(msg)
+    shopMsg_ = msg or ""
+    if shopMsgLabel_ then shopMsgLabel_:SetText(shopMsg_) end
+end
+
+--- 禁用/恢复广告按钮（与转盘按钮同一套原生点击拦截 + 视觉压暗）
+---@param btn table
+---@param enabled boolean
+function Menu._setAdButtonEnabled(btn, enabled)
+    if btn == nil then return end
+    if btn.SetProp then
+        btn:SetProp("enabled", enabled ~= false)
+        btn:SetProp("interactive", enabled ~= false)
+        btn:SetProp("pointerEvents", enabled ~= false and "auto" or "none")
+        btn:SetProp("opacity", enabled ~= false and 1 or 0.45)
+    end
+    if btn.SetDisabled then btn:SetDisabled(enabled ~= true) end
+end
+
+--- 刷新全部广告入口：可见性 / 播放中禁用 / 次数用尽禁用 / 剩余次数文案
+function Menu._refreshAdsEntries()
+    local state = Menu._ads
+    local enabled = Menu._adsEnabled()
+    if state.skinRow then state.skinRow:SetVisible(enabled) end
+    if state.wheelRow then state.wheelRow:SetVisible(enabled) end
+    if not enabled then return end
+
+    local remaining = Menu._adsRemaining()
+    local limit = tonumber((require("config.Ads").DailyLimit)) or 10
+    local exhausted = remaining <= 0
+    local inFlight = state.inFlight
+
+    for _, btn in ipairs({ state.coinsBtn, state.ticketBtn, state.diamondBtn }) do
+        if btn ~= nil then
+            if inFlight then
+                Menu._setAdButtonEnabled(btn, false)
+                btn:SetText(Text.adsPlaying)
+            elseif exhausted then
+                Menu._setAdButtonEnabled(btn, false)
+            else
+                Menu._setAdButtonEnabled(btn, true)
+            end
+        end
+    end
+
+    local remainText = exhausted
+        and string.format(Text.adsLimitReached, limit)
+        or string.format(Text.adsRemainingFormat, remaining, limit)
+    if state.remainLabelSkin then state.remainLabelSkin:SetText(remainText) end
+    if state.remainLabelWheel then state.remainLabelWheel:SetText(remainText) end
+end
+
+--- 安全读取转盘券数量（Profile.WheelTickets 由并行代理落地；缺失按 0 处理）
+---@return integer
+function Menu._wheelTicketCount()
+    local ok, n = pcall(function() return Profile.WheelTickets() end)
+    if ok and type(n) == "number" then return math.max(0, math.floor(n)) end
+    return 0
+end
+
+--- 安全消耗一张转盘券；返回是否扣取成功
+---@return boolean
+function Menu._consumeTicket()
+    local ok, res = pcall(function() return Profile.ConsumeWheelTicket() end)
+    return ok and res == true
+end
+
+--- 观看激励视频广告：防连点 + 进行中禁用 + 一次性完成状态，成功后刷新余额显示
+---@param placement string
+function Menu._watchAd(placement)
+    local state = Menu._ads
+    local mod = Menu._adsModule()
+    if mod == nil then
+        Menu._setShopMessage(Text.adsUnavailable)
+        Menu._refreshAdsEntries()
+        return
+    end
+    if state.inFlight then return end
+
+    local cfg = require("config.Ads")
+    local now = os.clock()
+    local debounce = tonumber(cfg.Debounce) or 0.6
+    if now - state.lastAt < debounce then return end
+
+    local can, reason = Menu._adsCanWatch(placement)
+    if not can then
+        Menu._setShopMessage((reason and reason ~= "") and reason or Text.adsLimitReached)
+        Menu._refreshAdsEntries()
+        return
+    end
+
+    local entry = Menu._adsEntry(placement)
+    state.inFlight = true
+    state.lastAt = now
+    Menu._refreshAdsEntries()
+
+    local done = false
+    local function finishReward(payload)
+        if done then return end
+        done = true
+        state.inFlight = false
+        -- 奖励由 ads.Ads 模块内部落账，这里只刷新余额显示与提示文案
+        Menu.RefreshCoins()
+        local amt = payload and (payload.amount or payload.coins or payload.diamonds or payload.tickets) or entry.amount
+        Menu._setShopMessage(string.format(entry.rewardFmt, amt))
+        Menu._refreshAdsEntries()
+    end
+    local function finishFail()
+        if done then return end
+        done = true
+        state.inFlight = false
+        Menu._setShopMessage(Text.adsFailed)
+        Menu._refreshAdsEntries()
+    end
+
+    local accepted = false
+    pcall(function()
+        accepted = mod.Watch(placement, { onReward = finishReward, onFail = finishFail })
+    end)
+    if accepted == false then
+        finishFail()
+    end
+end
+
+--- 刷新转盘按钮文案：有券优先显示免费抽券；无券走原有钻石消耗文案
 local function RefreshWheelButtons()
+    local tickets = Menu._wheelTicketCount()
     if wheelSpinButton_ and wheelSpinButton_.SetText then
-        wheelSpinButton_:SetText(string.format(Text.shopWheelSpinFormat, Settings.Wheel.Cost))
+        if tickets > 0 then
+            wheelSpinButton_:SetText(string.format(Text.adsSpinFreeFormat, tickets))
+        else
+            wheelSpinButton_:SetText(string.format(Text.shopWheelSpinFormat, Settings.Wheel.Cost))
+        end
     end
     if wheelSpin10Button_ and wheelSpin10Button_.SetText then
         wheelSpin10Button_:SetText(string.format(Text.shopWheelSpin10Format, Settings.Wheel.Cost10))
@@ -545,6 +802,7 @@ function Menu.RefreshCoins()
     end
     RefreshWheelButtons()
     Menu.RefreshShopButtons()
+    Menu._refreshAdsEntries()
     return coins_
 end
 
@@ -710,7 +968,14 @@ function Menu.SpinWheel(count)
     if wheelAnim_ ~= nil then
         return false, "busy", "转盘转动中"
     end
-    local res, reason = Profile.SpinWheel(count)
+    -- 单抽有券时优先消耗券（免费抽）；券扣取失败不扣钻石，回退钻石路径也不先扣
+    local free = false
+    if count == 1 and Menu._wheelTicketCount() > 0 then
+        if Menu._consumeTicket() then
+            free = true
+        end
+    end
+    local res, reason = Profile.SpinWheel(count, free)
     if res == nil then
         local cost = (count == 10) and Settings.Wheel.Cost10 or Settings.Wheel.Cost
         local need = math.max(0, cost - Profile.GetDiamonds())
@@ -2481,6 +2746,14 @@ function Menu.Build()
                 textAlign = "center",
                 whiteSpace = "nowrap",
             }
+            local tierLabel = UI.Label {
+                text = Menu.SkinTierText(skin),
+                fontSize = 12,
+                fontWeight = "bold",
+                fontColor = BROWN_SOFT,
+                textAlign = "center",
+                whiteSpace = "nowrap",
+            }
             local btn = UI.Button(SmoothButton("blue", {
                 text = SkinButtonText(skin),
                 variant = "secondary",
@@ -2505,11 +2778,12 @@ function Menu.Build()
                 boxShadow = {
                     { x = 4, y = 4, blur = 0, spread = 0, color = { 16, 62, 168, 130 } },
                 },
-                children = { nameLabel, roleLabel, box, btn },
+                children = { nameLabel, roleLabel, tierLabel, box, btn },
             }
             local entry = {
                 skinId = skin.id, charId = charId, skin = skin,
                 card = card, nameLabel = nameLabel, roleLabel = roleLabel,
+                tierLabel = tierLabel,
                 box = box, inner = inner, btn = btn,
             }
             shopCards_[#shopCards_ + 1] = entry
@@ -2547,6 +2821,37 @@ function Menu.Build()
         fontColor = BROWN_SOFT,
         textAlign = "center",
     }
+
+    -- 金币广告位（皮肤商店页）：看完 +200 金币；剩余次数与转盘页广告位合计
+    local coinsAdEntry = Menu._adsEntry("coins")
+    local coinsAdBtn = UI.Button(SmoothButton(coinsAdEntry.tone, {
+        id = "adsCoinsButton",
+        text = coinsAdEntry.text,
+        variant = "secondary",
+        fontSize = 14,
+        height = 44,
+        paddingHorizontal = 12,
+        borderWidth = 3,
+        onClick = function() Menu._watchAd("coins") end,
+    }))
+    local remainSkinLabel = UI.Label {
+        text = "",
+        fontSize = 12,
+        fontWeight = "bold",
+        fontColor = BROWN_SOFT,
+        textAlign = "center",
+        whiteSpace = "nowrap",
+    }
+    local skinAdRow = UI.Panel {
+        id = "adsSkinRow",
+        flexDirection = "row",
+        alignItems = "center",
+        justifyContent = "center",
+        gap = 10,
+        width = "100%",
+        children = { coinsAdBtn, remainSkinLabel },
+    }
+
     shopSkinPage_ = UI.Panel {
         id = "shopSkinPage",
         width = "100%",
@@ -2554,7 +2859,7 @@ function Menu.Build()
         flexBasis = 0,
         gap = 4,
         alignItems = "stretch",
-        children = { shopHintLabel_, shopScroll_ },
+        children = { shopHintLabel_, shopScroll_, skinAdRow },
     }
 
     -- 幸运转盘页：像素转盘 + 指针 + 抽奖按钮 + 结果/奖池说明
@@ -2636,6 +2941,52 @@ function Menu.Build()
         borderWidth = 3,
         onClick = function() Menu.SpinWheel(10) end,
     }))
+
+    -- 转盘广告位：免费转盘券位 + 钻石位；剩余次数与金币位广告合计
+    local ticketAdEntry = Menu._adsEntry("wheel")
+    local ticketAdBtn = UI.Button(SmoothButton(ticketAdEntry.tone, {
+        id = "adsWheelButton",
+        text = ticketAdEntry.text,
+        variant = "secondary",
+        fontSize = 14,
+        height = 44,
+        flex = 1,
+        minWidth = 0,
+        paddingHorizontal = 8,
+        borderWidth = 3,
+        onClick = function() Menu._watchAd("wheel") end,
+    }))
+    local diamondAdEntry = Menu._adsEntry("diamond")
+    local diamondAdBtn = UI.Button(SmoothButton(diamondAdEntry.tone, {
+        id = "adsDiamondButton",
+        text = diamondAdEntry.text,
+        variant = "secondary",
+        fontSize = 14,
+        height = 44,
+        flex = 1,
+        minWidth = 0,
+        paddingHorizontal = 8,
+        borderWidth = 3,
+        onClick = function() Menu._watchAd("diamond") end,
+    }))
+    local remainWheelLabel = UI.Label {
+        text = "",
+        fontSize = 12,
+        fontWeight = "bold",
+        fontColor = BROWN_SOFT,
+        textAlign = "center",
+        whiteSpace = "nowrap",
+    }
+    local wheelAdRow = UI.Panel {
+        id = "adsWheelRow",
+        flexDirection = "row",
+        alignItems = "center",
+        gap = 10,
+        width = "100%",
+        maxWidth = 560,
+        children = { ticketAdBtn, diamondAdBtn, remainWheelLabel },
+    }
+
     shopWheelPage_ = UI.Panel {
         id = "shopWheelPage",
         visible = false,
@@ -2653,6 +3004,7 @@ function Menu.Build()
                 alignItems = "center",
                 children = { wheelSpinButton_, wheelSpin10Button_ },
             },
+            wheelAdRow,
             wheelCostLabel_,
             wheelLegendLabel_,
         },
@@ -2686,6 +3038,16 @@ function Menu.Build()
         pointerEvents = "auto",
         children = { shopCard_ },
     }
+
+    -- 登记广告入口控件并按当前可用状态刷新可见性 / 禁用态 / 剩余次数
+    Menu._ads.coinsBtn = coinsAdBtn
+    Menu._ads.ticketBtn = ticketAdBtn
+    Menu._ads.diamondBtn = diamondAdBtn
+    Menu._ads.remainLabelSkin = remainSkinLabel
+    Menu._ads.remainLabelWheel = remainWheelLabel
+    Menu._ads.skinRow = skinAdRow
+    Menu._ads.wheelRow = wheelAdRow
+    Menu._refreshAdsEntries()
 
     offlineLabel_ = UI.Label {
         text = Text.offlineDefault,
@@ -3002,7 +3364,8 @@ local function ShopDensityConfig(compact, isMobile, vw, vh, availW, availH)
     local stageMax = tight and wfit.StageMaxTight
         or (short and wfit.StageMaxShort
             or (compact and 300 or 360))
-    local stage = pageH - (wheelResultH + wheelBtnH + wheelCostH + wheelLegendH + wheelGap * 4)
+    local adRowH = tight and wfit.TightBtnH or (compact and 40 or 44)
+    local stage = pageH - (wheelResultH + wheelBtnH + adRowH + wheelCostH + wheelLegendH + wheelGap * 5)
     if stage > stageMax then stage = stageMax end
     if stage < 120 then stage = 120 end
     if stage > innerW - 20 then stage = math.max(80, innerW - 20) end
@@ -3026,7 +3389,7 @@ local function ShopDensityConfig(compact, isMobile, vw, vh, availW, availH)
         titleFont = titleFont, closeH = closeH, closeW = closeW, closeFont = closeFont, closePad = closePad,
         wheelStage = stage, wheelResultH = wheelResultH, wheelBtnH = wheelBtnH, wheelBtnFont = wheelBtnFont,
         wheelCostH = wheelCostH, wheelCostFont = wheelCostFont,
-        wheelLegendFont = wheelLegendFont, wheelGap = wheelGap,
+        wheelLegendFont = wheelLegendFont, wheelGap = wheelGap, adRowH = adRowH,
         wheelPtrW = ptrW, wheelPtrH = ptrH,
         wheelPtrLeft = math.floor((stage - ptrW) / 2),
         wheelPtrTop = -math.floor(ptrH / 3),
@@ -3109,6 +3472,7 @@ local function ApplyShopDensity(compact, isMobile, vw, vh, availW, availH)
         entry.card:SetProp("borderRadius", 0)
         SetLabelFont(entry.nameLabel, cfg.nameFont)
         SetLabelFont(entry.roleLabel, cfg.roleFont)
+        if entry.tierLabel then SetLabelFont(entry.tierLabel, cfg.roleFont) end
         entry.box:SetProp("width", cfg.boxSize)
         entry.box:SetProp("height", cfg.boxSize)
         entry.box:SetProp("borderRadius", 0)
@@ -3139,6 +3503,13 @@ local function ApplyShopDensity(compact, isMobile, vw, vh, availW, availH)
     for _, btn in ipairs({ wheelSpinButton_, wheelSpin10Button_ }) do
         if btn then
             btn:SetProp("height", cfg.wheelBtnH)
+            btn:SetProp("fontSize", cfg.wheelBtnFont)
+            btn:SetProp("paddingHorizontal", cfg.compact and 4 or 8)
+        end
+    end
+    for _, btn in ipairs({ Menu._ads.coinsBtn, Menu._ads.ticketBtn, Menu._ads.diamondBtn }) do
+        if btn then
+            btn:SetProp("height", cfg.adRowH)
             btn:SetProp("fontSize", cfg.wheelBtnFont)
             btn:SetProp("paddingHorizontal", cfg.compact and 4 or 8)
         end

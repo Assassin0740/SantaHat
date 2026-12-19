@@ -11,6 +11,8 @@ local Viewport = require("core.Viewport")
 local Entities = require("game.Entities")
 local Sfx = require("core.Sfx")
 local Skin = require("config.HudSkin")
+local AdsConfig = require("config.Ads")
+local Profile = require("core.Profile")
 
 local Hud = {}
 
@@ -33,6 +35,209 @@ Hud.insets = { left = 0, top = 0, right = 0, bottom = 0 }  -- 当前帧安全区
 Hud.tutorial = false   -- 首次新手体验局：对局内分步实战提示
 Hud.tutorialTime = 0
 Hud.tutorialText = nil
+
+-- 结算广告翻倍位状态（ads.Ads 模块可能尚未落地；require 一律 pcall，缺失即隐藏按钮）
+Hud.ads = {
+    visible = false,       -- 本帧结算面板是否展示翻倍位
+    mode = "hidden",        -- hidden|ready|playing|claimed|limit|failed|unavailable
+    rect = nil,            -- 按钮矩形 {x,y,w,h}（基准像素，供命中测试）
+    offerCoins = 0,        -- 本局可翻倍的结算金币
+    claimed = false,       -- 本局已翻倍（防重复发奖兜底）
+    playing = false,       -- 广告播放中
+    debounceUntil = 0,     -- 防连点时间戳（Hud.time）
+    prevMouseDown = false, -- 上一帧左键是否按下（边沿检测）
+    touchIds = {},         -- 上一帧活动触摸 id（边沿检测）
+    module = nil,          -- 缓存的 ads.Ads 模块（nil = 未加载 / 缺失）
+    moduleChecked = false,
+}
+
+-- ----------------------------------------------------------------------------
+-- 结算广告翻倍位
+-- ads.Ads 模块可能尚未落地：require 一律 pcall 包裹，模块缺失时隐藏按钮且不得报错。
+-- 联机 / 服务端权威结算由 Ads.OfferResult 判定为不可用，按钮不显示。
+-- ----------------------------------------------------------------------------
+
+--- 读取 ads.Ads 模块（缓存；模块缺失返回 nil）
+local function GetAdsModule()
+    local ads = Hud.ads
+    if not ads.moduleChecked then
+        ads.moduleChecked = true
+        local ok, mod = pcall(require, "ads.Ads")
+        if ok and type(mod) == "table" then ads.module = mod end
+    end
+    return ads.module
+end
+
+--- 广告总开关：配置表 + 模块 IsEnabled 双重判定
+local function AdsSwitchOn()
+    if AdsConfig.Enabled == false then return false end
+    local mod = GetAdsModule()
+    if mod == nil then return false end
+    if type(mod.IsEnabled) == "function" then
+        local ok, on = pcall(mod.IsEnabled)
+        return ok and on == true
+    end
+    return true
+end
+
+--- 清理本局结算广告 offer（新一局 / 离开结算面板时调用，避免跨局复用）
+local function ClearResultOffer()
+    local mod = GetAdsModule()
+    if mod ~= nil and type(mod.ClearResultOffer) == "function" then
+        pcall(mod.ClearResultOffer)
+    end
+end
+
+--- 读取本局可翻倍的结算金币（模块不可用返回 0）
+local function AdsOfferCoins()
+    local mod = GetAdsModule()
+    if mod == nil or type(mod.ResultOfferCoins) ~= "function" then return 0 end
+    local ok, v = pcall(mod.ResultOfferCoins)
+    if ok and type(v) == "number" then return v end
+    return 0
+end
+
+--- 本局是否已翻倍（模块权威标记 + 本地兜底）
+local function AdsResultClaimed()
+    local mod = GetAdsModule()
+    if mod ~= nil and type(mod.ResultClaimed) == "function" then
+        local ok, v = pcall(mod.ResultClaimed)
+        if ok then return v == true end
+    end
+    return Hud.ads.claimed
+end
+
+--- 当前广告位是否可立即观看（次数 / 忙闲 / 防抖由模块判定）
+local function AdsCanWatch()
+    local mod = GetAdsModule()
+    if mod == nil then return false end
+    if type(mod.CanWatch) ~= "function" then return true end
+    local ok, ret = pcall(mod.CanWatch, "result")
+    return ok and ret ~= false
+end
+
+--- 重置本局广告位状态（新一局 / 重开 / 回选角 / 关停时调用）
+local function ResetAdsState()
+    ClearResultOffer()
+    local ads = Hud.ads
+    ads.visible = false
+    ads.mode = "hidden"
+    ads.rect = nil
+    ads.offerCoins = 0
+    ads.claimed = false
+    ads.playing = false
+    ads.debounceUntil = 0
+    ads.prevMouseDown = false
+    ads.touchIds = {}
+end
+
+--- 结算面板刷新广告按钮状态；返回是否展示按钮
+local function RefreshAdsResult(rec)
+    local ads = Hud.ads
+    ads.visible = false
+    ads.mode = "hidden"
+    ads.rect = nil
+    ads.offerCoins = 0
+    if rec == nil then return false end
+    local coins = rec.coinsEarned
+    if coins == nil then return false end
+    if not AdsSwitchOn() then return false end
+
+    -- 联机 / 服务端权威结算：OfferResult 返回 false，不展示翻倍位
+    local mod = GetAdsModule()
+    local okOffer, offer = false, false
+    if mod ~= nil and type(mod.OfferResult) == "function" then
+        okOffer, offer = pcall(mod.OfferResult, coins)
+    end
+    if not okOffer or offer ~= true then return false end
+
+    ads.visible = true
+    ads.offerCoins = AdsOfferCoins()
+
+    if AdsResultClaimed() then
+        ads.mode = "claimed"
+        ads.claimed = true
+        ads.playing = false
+        return true
+    end
+    if ads.playing then
+        ads.mode = "playing"
+        return true
+    end
+    if not AdsCanWatch() then
+        ads.mode = "limit"
+        return true
+    end
+    ads.mode = "ready"
+    return true
+end
+
+--- 点击翻倍位：请求激励视频；成功入账并刷新显示，任何失败路径都不发奖
+local function TryWatchResult()
+    local ads = Hud.ads
+    if not ads.visible or ads.claimed or ads.playing then return end
+    if Hud.time < ads.debounceUntil then return end
+    local mod = GetAdsModule()
+    if mod == nil then
+        ads.mode = "unavailable"
+        return
+    end
+    if not AdsCanWatch() then
+        ads.mode = "limit"
+        return
+    end
+
+    local debounce = AdsConfig.Debounce or 0.6
+    ads.debounceUntil = Hud.time + debounce
+    ads.playing = true
+    ads.mode = "playing"
+
+    local accepted = false
+    local ok, ret = pcall(mod.Watch, "result", {
+        onReward = function(payload)
+            -- 一次性完成状态：已翻倍 / 迟到回调一律忽略，绝不重复发奖
+            if ads.claimed then return end
+            ads.claimed = true
+            ads.playing = false
+            -- payload.extraCoins 为模块已入账的额外金币；这里同步本局记录的金币总数用于刷新显示
+            if Profile ~= nil and type(Profile.GetCoins) == "function" then
+                local total = Profile.GetCoins()
+                if Hud.record ~= nil then Hud.record.coins = total end
+            end
+            ads.mode = "claimed"
+            -- 同步主菜单/商店的金币徽标（Menu 未加载或未暴露刷新接口时忽略）
+            local mOk, MenuMod = pcall(require, "ui.Menu")
+            if mOk and type(MenuMod) == "table" and type(MenuMod.RefreshCoins) == "function" then
+                pcall(MenuMod.RefreshCoins)
+            end
+        end,
+        onFail = function(reason)
+            ads.playing = false
+            ads.debounceUntil = Hud.time + debounce
+            -- 次数用尽 → 限制提示；其余（提前关闭 / 加载失败 / 超时 / 未受理）→ 失败或不可用
+            local r = type(reason) == "string" and reason or ""
+            if r == "limit" then
+                ads.mode = "limit"
+            elseif r == "unavailable" or r == "timeout" or r == "error" or r == "busy" then
+                ads.mode = "unavailable"
+            else
+                ads.mode = "failed"
+            end
+        end,
+    })
+    accepted = ok and ret ~= false
+    if not accepted then
+        ads.playing = false
+        ads.mode = "unavailable"
+    end
+end
+
+--- 命中测试：点是否落在按钮矩形内
+local function AdsHit(x, y)
+    local r = Hud.ads.rect
+    if r == nil then return false end
+    return x >= r.x and x <= r.x + r.w and y >= r.y and y <= r.y + r.h
+end
 
 -- ----------------------------------------------------------------------------
 -- 初始化
@@ -58,6 +263,7 @@ function Hud.Init(sim, localPlayer, onStart, onRestart)
     Hud.tutorial = false
     Hud.tutorialTime = 0
     Hud.tutorialText = nil
+    ResetAdsState()
 end
 
 --- 联机客户端：告诉结算面板“我是谁”（用于显示胜负/个人战绩）
@@ -71,6 +277,7 @@ end
 ---@param rec table|nil
 function Hud.SetRecord(rec)
     Hud.record = rec
+    if rec == nil then ResetAdsState() end
     Sfx.OnMatchResult(rec)
 end
 
@@ -93,6 +300,7 @@ function Hud.Shutdown()
     Hud.matchNode = nil
     Hud.record = nil
     Hud.notice = nil
+    ResetAdsState()
 end
 
 --- 联机客户端：指定从哪个节点读对局状态
@@ -107,6 +315,7 @@ function Hud.OnMatchStart(tutorial)
     Hud.tutorial = tutorial == true
     Hud.tutorialTime = 0
     Hud.tutorialText = nil
+    ResetAdsState()
 end
 
 function Hud.OnMatchReset()
@@ -114,6 +323,7 @@ function Hud.OnMatchReset()
     Hud.tutorial = false
     Hud.tutorialTime = 0
     Hud.tutorialText = nil
+    ResetAdsState()
 end
 
 ---@param text string
@@ -172,6 +382,42 @@ function Hud.Update(dt)
         end
     else
         Hud.tutorialText = nil
+    end
+
+    -- 结算广告翻倍位：鼠标 / 触摸按下命中（物理像素 → 基准像素换算）
+    local ads = Hud.ads
+    if ads.visible then
+        local hitX, hitY = nil, nil
+        if input ~= nil then
+            local mouseDown = input:GetMouseButtonDown(MOUSEB_LEFT) == true
+            if mouseDown and not ads.prevMouseDown then
+                local mp = input.mousePosition
+                if mp ~= nil then hitX, hitY = Viewport.ToLogical(mp.x, mp.y) end
+            end
+            ads.prevMouseDown = mouseDown
+            local nowIds = {}
+            local nT = tonumber(input.numTouches) or 0
+            for i = 0, nT - 1 do
+                local t = input:GetTouch(i)
+                if t ~= nil and t.position ~= nil then
+                    local id = t.touchID or i
+                    nowIds[id] = true
+                    if ads.touchIds[id] ~= true then
+                        hitX, hitY = Viewport.ToLogical(t.position.x, t.position.y)
+                    end
+                end
+            end
+            ads.touchIds = nowIds
+        else
+            ads.prevMouseDown = false
+            ads.touchIds = {}
+        end
+        if hitX ~= nil and AdsHit(hitX, hitY) then
+            TryWatchResult()
+        end
+    else
+        ads.prevMouseDown = false
+        ads.touchIds = {}
     end
 end
 
@@ -962,6 +1208,49 @@ function Hud.DrawGameOver(ctx, w, h, st)
             nvgFillColor(ctx, nvgRGBA(120, 210, 255, 255))
             nvgText(ctx, startX + iconSize + gap, textY, diaText, nil)
             nvgTextAlign(ctx, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE)
+        end
+
+        -- 结算广告翻倍位（仅本地/单机结算；联机与服务端权威结算不显示）
+        RefreshAdsResult(rec)
+        if Hud.ads.visible then
+            local btnW = math.min(300, cardW - 40)
+            local btnH = 30
+            local btnX = ux - btnW * 0.5
+            local btnY = lineY + 55
+            Hud.ads.rect = { x = btnX, y = btnY, w = btnW, h = btnH }
+
+            local panelImg = "surface"
+            local fill = Skin.color.surface
+            local rim = Skin.color.border
+            local textColor = { Skin.color.textSecondary[1], Skin.color.textSecondary[2],
+                Skin.color.textSecondary[3], 245 }
+            local label = Text.adsResultButton
+            if Hud.ads.mode == "ready" then
+                panelImg, fill, rim = "gold", Skin.color.warning, Skin.color.warningDark
+                textColor = { 96, 42, 0, 255 }
+            elseif Hud.ads.mode == "playing" then
+                label = Text.adsPlaying
+            elseif Hud.ads.mode == "claimed" then
+                label = Text.adsResultClaimed
+            elseif Hud.ads.mode == "limit" then
+                local limit = AdsConfig.DailyLimit
+                local mod = GetAdsModule()
+                if mod ~= nil and type(mod.Limit) == "function" then
+                    local okL, v = pcall(mod.Limit)
+                    if okL and type(v) == "number" then limit = v end
+                end
+                label = string.format(Text.adsLimitReached, limit)
+            elseif Hud.ads.mode == "failed" then
+                label = Text.adsFailed
+            elseif Hud.ads.mode == "unavailable" then
+                label = Text.adsUnavailable
+            end
+
+            PixelPanel(ctx, btnX, btnY, btnW, btnH, panelImg, fill, rim, Skin.shadowBtn, 1)
+            nvgFontSize(ctx, Skin.fontSize.coin)
+            nvgTextAlign(ctx, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE)
+            nvgFillColor(ctx, nvgRGBA(textColor[1], textColor[2], textColor[3], textColor[4] or 255))
+            nvgText(ctx, ux, btnY + btnH * 0.5 - 1, label, nil)
         end
     end
 end

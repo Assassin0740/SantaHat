@@ -531,9 +531,15 @@ function Standalone.IsAttractActive()
     return sim_ ~= nil and sim_.attract == true and sim_.state == Sim.STATE.Selecting
 end
 
+-- 广告看门狗（scripts/ads/Ads.lua）：模块缺失或未启用时忽略，不影响主流程
+local adsOk_, AdsModule_ = pcall(require, "ads.Ads")
+
 ---@param dt number
 function Standalone.Update(dt)
     dt = Util.ClampDt(dt)
+    if adsOk_ and type(AdsModule_) == "table" and type(AdsModule_.Update) == "function" then
+        pcall(AdsModule_.Update, dt)
+    end
     -- 基准像素视口（高 DPR 按 scale 换算）；视口变化时同步安全区与虚拟控件
     local vw, vh = Viewport.Refresh()
     View.Resize(vw, vh)

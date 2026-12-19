@@ -68,6 +68,9 @@ CLAUDE.md
 /.opencode
 **/.pack-write-*
 
+
+/.cache/
+
 # >>> TapTap Maker AI dev kit (local only) >>>
 .DS_Store
 .agents\skills\custom-lobby/
@@ -80,6 +83,7 @@ CLAUDE.md
 .agents\skills\setup-achievements/
 .agents\skills\setup-ads/
 .agents\skills\setup-fsm/
+.agents\skills\setup-iap/
 .agents\skills\skill-creator/
 .agents\skills\sprite-gen/
 .agents\skills\texture-baker/
@@ -107,4 +111,3 @@ templates/
 tools/
 urhox-libs/
 # <<< TapTap Maker AI dev kit (local only) <<<
-/.cache/

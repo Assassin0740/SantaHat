@@ -187,7 +187,7 @@ Standalone.onTick = function(dt)
             string.format("settled=%s aligned=%s rot=%.1f msg=%s",
                 tostring(settled), tostring(aligned), ws1.rotation, tostring(ws1.message)))
 
-        -- 5) 十连（固定 0.48 → 皮肤扇区，权重累计 46~51）：11 款付费皮肤里拿 10 款，无重复折算
+        -- 5) 十连（固定 0.48 → 皮肤扇区，权重累计 46~51）：11 款付费皮肤里拿 10 款，未集齐无重复折算（v4 档位价不影响转盘流程）
         Profile.SetWheelRandom(function() return 0.48 end)
         local coinsBefore10 = Profile.GetCoins()
         local startsBefore = ws1.animStarts or 0

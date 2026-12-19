@@ -6,6 +6,9 @@
 ---@type table
 local Module = nil
 
+-- 广告模块（scripts/ads/Ads.lua）：仅客户端/单机初始化；模块缺失或初始化失败都不影响启动
+local adsOk, AdsModule = pcall(require, "ads.Ads")
+
 function Start()
     graphics.windowTitle = "雪帽大作战"
 
@@ -18,6 +21,10 @@ function Start()
     else
         print("[main] 单机模式")
         Module = require("network.Standalone")
+    end
+
+    if not IsServerMode() and adsOk and type(AdsModule) == "table" and type(AdsModule.Init) == "function" then
+        pcall(AdsModule.Init)
     end
 
     Module.Start()

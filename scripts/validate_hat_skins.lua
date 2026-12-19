@@ -82,7 +82,7 @@ Check("hat_path_unknown_fallback", Settings.HatPathForSkin("no_such_skin") == ba
 Profile.Reload()
 Profile.ResetProgress()
 Profile.SetTutorialSeen(true)
--- 皮肤价格已改为 8000/11000（见 ECONOMY_PLAN.md），这里按 Settings 真实价格给够金币
+-- 皮肤价格取 Settings v4 档位价（普通 600 / 稀有 1200 / 史诗 2400 / 传说 4800），这里给够金币
 local iceSkin = Settings.FindSkin("lazi_ice")
 Profile.AddCoins((iceSkin and iceSkin.price or 0) + 1000)
 Profile.BuySkin("lazi_ice")
@@ -227,7 +227,7 @@ Standalone.onTick = function(dt)
                 if s.charId == otherPlayer.charId and s.price > 0 then paid = s break end
             end
             if paid ~= nil then
-                -- 付费皮肤 8000/11000：先按真实价格补够金币，否则 BuySkin 会因余额不足失败
+                -- 付费皮肤按 v4 档位价：先按真实价格补够金币，否则 BuySkin 会因余额不足失败
                 Profile.AddCoins((paid.price or 0) + 1000)
                 Profile.BuySkin(paid.id)
                 Profile.EquipSkin(paid.id)

@@ -84,7 +84,7 @@ Check("equip_not_owned", ok == false and reason == "not_owned"
 ok, reason = Profile.EquipSkin("nope")
 Check("equip_unknown", ok == false and reason == "unknown", tostring(reason))
 
--- 购买冰霜垃圾桶（价格取 Settings 真实值，v3 数值下为 8000）
+-- 购买冰霜垃圾桶（v4 普通档 600；价格取 Settings 真实值）
 local iceSkin = Settings.FindSkin("lazi_ice")
 local icePrice = iceSkin and iceSkin.price or 0
 Profile.AddCoins(icePrice + 60)
@@ -145,6 +145,27 @@ end
 Check("skin_table_count", #Settings.Skins == 21 and classicN == #Settings.CharacterOrder,
     "count=" .. #Settings.Skins .. " classic=" .. classicN)
 Check("skin_per_char", perChar, "每角色 1 经典免费 + 其余为付费皮肤")
+
+-- v4 档位定价：经典 0 / 普通 600 / 稀有 1200 / 史诗 2400 / 传说 4800；付费 11 款 + 经典 10 款，商店总价 20400
+local paidN, classicPaidN, totalPrice = 0, 0, 0
+local tierPriceOk = true
+for _, s in ipairs(Settings.Skins) do
+    local tier = Settings.SkinTier(s.tier)
+    if s.price > 0 then
+        paidN = paidN + 1
+        totalPrice = totalPrice + s.price
+        if tier.price ~= s.price then tierPriceOk = false end
+    else
+        classicPaidN = classicPaidN + 1
+        if tier.price ~= 0 then tierPriceOk = false end
+    end
+end
+Check("skin_tier_prices", paidN == 11 and classicPaidN == 10 and totalPrice == 20400 and tierPriceOk,
+    string.format("paid=%d classic=%d total=%d tierOk=%s", paidN, classicPaidN, totalPrice, tostring(tierPriceOk)))
+Check("skin_tier_order", #Settings.SkinTierOrder == 4
+    and Settings.SkinTierOrder[1] == "common" and Settings.SkinTierOrder[2] == "rare"
+    and Settings.SkinTierOrder[3] == "epic" and Settings.SkinTierOrder[4] == "legendary",
+    table.concat(Settings.SkinTierOrder, ","))
 local pathsOk = true
 local seen = {}          -- 图集路径 -> 该路径上已出现过的 hatPath
 local sharedAtlases = 0  -- 复用同一张图集的次数（只允许「仅换帽皮」变体）
@@ -167,8 +188,8 @@ Check("skin_paths_unique", pathsOk,
 
 -- 幸运转盘（纯逻辑：权重、消耗、皮肤奖、重复折算、存档）
 local W = Settings.Wheel
-Check("wheel_config", W.Cost == 2 and W.Cost10 == 18 and #W.Prizes == 8 and W.SkinDuplicateCoins == 120,
-    string.format("cost=%d cost10=%d prizes=%d", W.Cost, W.Cost10, #W.Prizes))
+Check("wheel_config", W.Cost == 2 and W.Cost10 == 18 and #W.Prizes == 8 and W.SkinDuplicateRate == 0.1,
+    string.format("cost=%d cost10=%d prizes=%d rate=%s", W.Cost, W.Cost10, #W.Prizes, tostring(W.SkinDuplicateRate)))
 local weightSum = 0
 for _, pz in ipairs(W.Prizes) do weightSum = weightSum + pz.weight end
 Check("wheel_weights", weightSum == 100, "sum=" .. weightSum)
@@ -183,7 +204,21 @@ Check("wheel_spin1_coins", wres ~= nil and wreason == "ok" and wres.prize.index 
     and Profile.Records().wheelSpins == 1,
     string.format("coins=%d diamonds=%d spins=%d", Profile.GetCoins(), Profile.GetDiamonds(), Profile.Records().wheelSpins))
 
--- 十连抽全中「皮肤」扇区（权重累计 24/28/46/51，0.48 * 100 = 48 落在 [46,51)）：先拿完剩余未拥有的付费皮肤，集齐后折算 120 金币/次
+-- 重复皮肤折算：floor(档位价 × SkinDuplicateRate 0.1) → 普通 60 / 稀有 120 / 史诗 240 / 传说 480
+local dupCoinsByTier = {}
+for _, sk in ipairs(Settings.Skins) do
+    if sk.price > 0 then
+        dupCoinsByTier[sk.id] = math.floor(sk.price * W.SkinDuplicateRate)
+    end
+end
+Check("wheel_duplicate_rate", dupCoinsByTier["lazi_ice"] == 60 and dupCoinsByTier["taozi_mint"] == 60
+    and dupCoinsByTier["qiezi_flame"] == 120 and dupCoinsByTier["baitong_gold"] == 120
+    and dupCoinsByTier["xueren_moon"] == 240 and dupCoinsByTier["denglong_blackhat"] == 240
+    and dupCoinsByTier["leizi_thunder"] == 480 and dupCoinsByTier["xueren_garden"] == 480,
+    "common60/rare120/epic240/legendary480")
+
+-- 十连抽全中「皮肤」扇区（权重累计 24/28/46/51，0.48 * 100 = 48 落在 [46,51)）：先拿完剩余未拥有的付费皮肤，
+-- 集齐后按所在档位 floor(价 × 0.1) 折算金币
 local paidTotal, ownedBefore = 0, 0
 for _, sk in ipairs(Settings.Skins) do
     if sk.price > 0 then
@@ -196,9 +231,17 @@ Profile.SetWheelRandom(function() return 0.48 end)
 local dBefore10, cBefore10 = Profile.GetDiamonds(), Profile.GetCoins()
 local w10, wr10 = Profile.SpinWheel(10)
 local skinsGot, dupCount, dupCoins = 0, 0, 0
+local dupCoinsOk = true
 if w10 then
     for _, r in ipairs(w10.results) do
-        if r.duplicate then dupCount = dupCount + 1; dupCoins = dupCoins + (r.coins or 0)
+        if r.duplicate then
+            dupCount = dupCount + 1
+            dupCoins = dupCoins + (r.coins or 0)
+            local valid = false
+            for _, amt in pairs(dupCoinsByTier) do
+                if r.coins == amt then valid = true break end
+            end
+            if not valid then dupCoinsOk = false end
         elseif r.skinId ~= nil then skinsGot = skinsGot + 1 end
     end
 end
@@ -208,10 +251,10 @@ for _, sk in ipairs(Settings.Skins) do
 end
 local expectDup = 10 - unownedBefore
 Check("wheel_spin10_skins", w10 ~= nil and wr10 == "ok" and w10.count == 10 and w10.cost == 18
-    and skinsGot == unownedBefore and dupCount == expectDup and dupCoins == expectDup * 120
-    and w10.coinsWon == expectDup * 120
+    and skinsGot == unownedBefore and dupCount == expectDup and dupCoinsOk
+    and w10.coinsWon == dupCoins
     and ownedPaid == paidTotal and Profile.GetDiamonds() == dBefore10 - 18
-    and Profile.GetCoins() == cBefore10 + expectDup * 120 and Profile.Records().wheelSpins == 11,
+    and Profile.GetCoins() == cBefore10 + dupCoins and Profile.Records().wheelSpins == 11,
     string.format("skins=%d(unowned=%d) dup=%d dupCoins=%d ownedPaid=%d/%d coins=%d diamonds=%d",
         skinsGot, unownedBefore, dupCount, dupCoins, ownedPaid, paidTotal, Profile.GetCoins(), Profile.GetDiamonds()))
 

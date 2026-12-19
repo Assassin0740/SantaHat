@@ -12,12 +12,13 @@ local Text = {}
 --   1. 对战结算（Settings.Economy）：参与奖 MatchBase 10；获胜 WinBonus 20；
 --      入库 PerDeposit 3/顶；抢帽 PerSteal 1/顶；雪球命中 PerHit 1/次；单局封顶 MaxReward 120。
 --   2. 排位单局奖励（Settings.Rewards.Match）：按段位胜负额外发放金币（青铜胜 30 … 大师胜 90）。
---   3. 幸运转盘（Settings.Wheel）：金币扇区 20/30/60/80；集齐付费皮肤后重复皮肤折算 120 金币。
+--   3. 幸运转盘（Settings.Wheel）：金币扇区 20/30/60/80；抽到已拥有付费皮肤按「档位价格 × 10%」折算金币。
 --   4. 钻石兑金币（Settings.Rewards.Exchange）：1 钻石 = 40 金币。
 --   5. 晋升奖励 / 赛季结算奖励（Settings.Rewards.Promotion / Season）。
+--   6. 激励视频广告（config/Ads.lua）：金币位 +200；结算位本局结算金币 ×2；每日所有广告位合计上限 10 次。
 --
 -- 【金币消耗】
---   1. 付费皮肤：60 / 80 金币（Settings.Skins，经典皮肤免费）。
+--   1. 付费皮肤：按档位定价 普通 600 / 稀有 1200 / 史诗 2400 / 传说 4800（Settings.SkinTiers，经典皮肤免费）。
 --   2. 青铜头像框：200 金币（Settings.AvatarFrames）；白银/黄金/钻石/大师框等级解锁。
 --
 -- 【钻石来源】
@@ -257,5 +258,34 @@ Text.exchangeInfoFormat = "钻石 %d · 1 钻石 = %d 金币 · 今日还可换 
 Text.exchangeOkFormat = "兑换成功：-%d 钻石，+%d 金币"
 Text.exchangeFailFormat = "兑换失败：钻石不足或超出今日/本周额度"
 Text.leaderboardRowFormat = "#%d  %s  %d 分  %d 胜"
+
+-- 激励视频广告（config/Ads.lua；逻辑在 scripts/ads/Ads.lua）
+Text.adsTitle = "看广告领奖励"
+Text.adsRemainingFormat = "今日剩余 %d/%d 次"
+Text.adsWatch = "看广告"
+Text.adsPlaying = "广告播放中…"
+Text.adsUnavailable = "广告暂不可用，稍后再试"
+Text.adsLimitReached = "今日广告次数已用完（每天 %d 次）"
+Text.adsFailed = "未完整观看广告，未发放奖励"
+Text.adsRewardCoinsFormat = "广告奖励：+%d 金币"
+Text.adsRewardDiamondsFormat = "广告奖励：+%d 钻石"
+Text.adsRewardTicketFormat = "广告奖励：免费转盘 ×%d"
+Text.adsRewardResultFormat = "广告奖励：本局结算金币 ×2（+%d）"
+Text.adsCoinsButton = "看广告 +%d 金币"
+Text.adsWheelButton = "看广告 免费抽一次"
+Text.adsDiamondButton = "看广告 +%d 钻石"
+Text.adsResultButton = "看广告 结算金币 ×2"
+Text.adsResultClaimed = "本局已翻倍"
+Text.adsTicketFormat = "免费转盘 ×%d"
+Text.adsSpinFreeFormat = "免费抽一次（券 ×%d）"
+Text.skinTierFormat = "%s"
+
+-- 皮肤档位名（Settings.SkinTiers.name 的兜底副本，UI 可直接用 Settings.SkinTier(tier).name）
+Text.tierClassic = "经典"
+Text.tierCommon = "普通"
+Text.tierRare = "稀有"
+Text.tierEpic = "史诗"
+Text.tierLegendary = "传说"
+Text.skinFreeTag = "免费"
 
 return Text

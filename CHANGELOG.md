@@ -1,5 +1,52 @@
 # 变更记录（CHANGELOG）
 
+## 2026-12-19 续五（看广告得金币 / 转盘看广告得物品 / 皮肤分档定价）
+
+> 本轮在 **3K-20251226ONPC** 上执行（`D:\Unity Project\SnowHatMaker`，基线 `d361e36`）。价格与广告位由主控直接拍板，5 路并行落地，主控负责接线与回归。
+
+### 1. 拍板数值
+- **皮肤 4 档定价**：普通 **600** / 稀有 **1200** / 史诗 **2400** / 传说 **4800**，经典款仍 0 元。
+- 11 款付费皮肤分档：普通＝冰霜垃圾桶 / 薄荷桃子 / 三文鱼饭团 / 草莓布丁；稀有＝赤焰茄子 / 黄金桶 / 星夜蘑菇；史诗＝月夜雪人 / 黑帽灯笼；传说＝紫电雷电 / 花园雪人。
+- 商店总价 **20400**（旧 v3 为 5×8000+6×11000=**106000**，便宜约 5.2 倍）。
+- 转盘抽到已拥有皮肤不再固定折算 120 金币，改为 **档位价格 × 10%**（普通 60 / 稀有 120 / 史诗 240 / 传说 480）。
+- **广告**：每日**总上限 10 次，所有广告位合计**（按本地日期跨日重置）；4 个广告位——金币位 +200 金币（皮肤商店页）、转盘券位 免费单抽 1 次（转盘页）、钻石位 +2 钻石（转盘页）、结算位 本局结算金币 ×2（结算面板，仅本地/单机结算）。
+
+### 2. 皮肤分档落地
+- `Settings.SkinTiers`（classic 0 / common 600 / rare 1200 / epic 2400 / legendary 4800）+ `Settings.SkinTier(tierId)` + `Settings.SkinTierOrder`；11 款付费皮肤补 `tier` 字段并改价，贴图 / 碰撞 / 动画 / 数值一律未动。
+- `Settings.Wheel.SkinDuplicateCoins` 删除，改为 `SkinDuplicateRate = 0.1`；`Profile.SpinWheel` 集齐后按 `floor(档位价 × rate)` 折算。
+- 商店卡片新增档位标签（经典 · 免费 / 普通 / 稀有 / 史诗 / 传说），价格仍由购买按钮展示。
+
+### 3. 广告系统
+- 新增 `scripts/config/Ads.lua`（配置真源：`Enabled` / `DailyLimit=10` / `RequestTimeout=90` / `Debounce=0.6` / 4 个 `Placements`；表内 id 只是游戏侧逻辑键名，**不含任何平台广告位 ID**）。
+- 新增 `scripts/ads/Ads.lua`：公开契约 `Init / IsEnabled / Limit / Used / Remaining / IsBusy / CanWatch / Watch / OfferResult / ResultOfferCoins / ResultClaimed / ClearResultOffer / Update`，外加测试注入 `SetProvider / SetClock / SetModeOverride`。
+- 发奖唯一依据 `result.success == true`；**提前关闭（`embed manual close`）/ 加载失败 / 未受理（返回 false）/ 无回调超时 / 冷却** 一律不发奖、不扣每日次数、按钮恢复可用；每次请求分配递增 token，重复回调、迟到回调、连点、页面重建都只发奖一次。
+- 真实路径只走全局 `sdk:ShowRewardVideoAd(callback)`；未硬编码广告位 ID、未直接调用 `urhox-libs/FakeAd`、无循环重试。
+- 存档：`profile.ads = { date, used }`、`profile.wheelTickets`，旧存档缺字段按 0 处理不报错；`Profile.WheelTickets / AddWheelTickets / ConsumeWheelTicket`。
+- 结算×2 额外奖励封顶 `Settings.Economy.MaxReward`（120），每局只能翻倍一次；联机 / 服务端权威结算不开该广告位。
+
+### 4. UI 接线
+- `Menu.lua`：皮肤商店页底部「看广告 +200 金币」、转盘页「看广告 免费抽一次」「看广告 +2 钻石」，每处显示「今日剩余 N/10 次」；播放中禁用、次数用尽禁用并提示、失败恢复可用、0.6 秒防连点；`Ads.IsEnabled()==false` 或模块缺失时整行隐藏。转盘单抽有券时优先消耗券（按钮显示券数），无券才走钻石。顶层 local 仍 **197**（上限 200）。
+- `Hud.lua`：结算面板新增「看广告 结算金币 ×2」，仅本地/单机结算显示（由 `Ads.OfferResult` 判定），翻倍后显示「本局已翻倍」并禁用；新一局 / 重开 / 回选角 / 关停时清空 offer。
+
+### 5. 主控接线与回归阶段修掉的问题
+- `Profile.SpinWheel(count, free)` 新增 `free` 参数（券已由 UI 扣除时不扣钻石，十连不支持免费）。
+- `main.lua` 启动时（非服务端）`Ads.Init()`；`Standalone.Update` / `Client.Update` 每帧 `Ads.Update(dt)` 驱动无回调看门狗；均为 pcall 兜底，模块缺失不影响启动与主流程。
+- **结算翻倍位永不显示（已修）**：`Hud.lua` 以 `pcall(mod.OfferResult, mod, coins)` 方式把模块当 `self` 传入，而 `ads.Ads` 是点号风格接口，导致 `coins` 收到模块表、`OfferResult` 恒返回 false；8 处调用全部改为点号风格后按钮正常显示（临时强制本地模式截图已核对）。
+- `validate_ads.lua` 补 `result_offer_blocked_online` 断言并改用 `Ads.SetModeOverride("standalone")` 测发奖；`Watch` 的失败原因改为从 `onFail` 回调取值（`Watch` 只返回受理布尔）。
+
+### 6. 验证
+- 回归（`--mode both --network`）：**28 个 `validate_*` 入口断言全部 0 fail** —— ads 27、economy 41、shop_wheel 21、shop_mobile 9、wheel_anim 13、ui_modes 32、hat_skins 14、result 3、result_shot 4、menu_prog 4、parallax 29、charge_hats 13、health 17、matchmaking 25、ranked_server 23、cloud_rank 35、safearea 9、touch 33、duel 14、frames 19、frames_level 17、progression 28、difficulty 8、impact 24、settings 10、intro 12。
+- 工具层：`validate_ads` 因是纯逻辑入口（无场景渲染，截图全黑判 `NOT_READY`）报 tool FAIL，脚本断言 27/27 全绿；`validate_ui_modes` / `validate_result` 首轮因单帧耗时尖峰（5062ms，阈值 1500ms）判 FAIL，重跑即恢复（断言本身全绿）。
+- 静态检查：`luaparse` 解析 **91 个 .lua，0 语法错误**；全工程已无 `SkinDuplicateCoins` 引用。
+- 截图核对：皮肤商店档位标签与「看广告 +200 金币 / 今日剩余 10/10 次」、转盘页两个广告位、结算面板「看广告 结算金币 ×2」均正常渲染。
+- 数值（`tools/sim_economy.py` 实际跑通，300 次）：混合口径（对局+转盘+每日 10 次广告）集齐全部皮肤——重度 4.2 天 / 日常 7.3 天 / 休闲 10.3 天 / 白嫖 12.3 天；纯购买为 33.0 / 85.0 / 235.0 / 680.0 天。
+
+### 7. 遗留 / 待办
+- **广告平台未开通**：`.project/settings.json` 无 `@runtime.ad`、`.project/project.json` 无 `app_id` / `developer_id`，本会话拿不到 `get_ad_config`，因此**真实广告可用性未验证**，本地只能走引擎内置 FakeAd；需在 Maker 侧开通并同步配置后真机验证。
+- 结算×2 位的触摸命中走全局输入轮询，真机触控未验证。
+- `tools/` 被 `.gitignore` 忽略（`sim_economy.py` 不入库，报告 `ECONOMY_PLAN.md` 入库）；新增 3 个 Lua 的 `.meta` 为手工生成（uuid 随机），Unity 刷新工程时会自行接管。
+- 皮肤价格档位为本次拍板值，若要调整只需改 `Settings.SkinTiers` 与各皮肤 `tier`。
+
 ## 2026-12-19 续四（10 条新需求：帽子改回第一代 / 地面雪多变体 / 背景大改 / 极光重做 / 雪山接缝 / 树屋优化 / 血量重做 / 像素 UI 规范 / 钻石转盘数值 / 排位匹配策略）
 
 > 本轮在 **3K-20251226ONPC** 上执行（`D:\Unity Project\SnowHatMaker`，从 GitHub 克隆，基线 `39a0486`）。

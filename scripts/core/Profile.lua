@@ -48,6 +48,8 @@ local DEFAULT = {
     ownedFrames = {},
     equippedFrame = "wood",
     cloudRev = 0,               -- 云存档版本号：每次成功上云 +1，云端更高才覆盖本地
+    wheelTickets = 0,           -- 转盘免费券（广告位发放；单抽优先消耗，等同 0 钻石单抽）
+    ads = { date = "", used = 0 }, -- 广告每日计数（按本地日期跨日重置；缺字段按 0 处理）
 }
 
 local data_ = nil
@@ -124,6 +126,15 @@ local function Sanitize(raw)
     d.rankedStreak = ClampInt(raw.rankedStreak, 0, 100000000, 0)
     d.rankedSeason = ClampInt(raw.rankedSeason, 0, 1000000000, 0)
     d.cloudRev = ClampInt(raw.cloudRev, 0, 1000000000000, 0)
+    d.wheelTickets = ClampInt(raw.wheelTickets, 0, 1000000000, 0)
+    if type(raw.ads) == "table" then
+        d.ads = {
+            date = type(raw.ads.date) == "string" and raw.ads.date or "",
+            used = ClampInt(raw.ads.used, 0, 1000000000, 0),
+        }
+    else
+        d.ads = { date = "", used = 0 }
+    end
     if type(raw.claimedRewards) == "table" then
         for k, v in pairs(raw.claimedRewards) do
             if type(k) == "string" and v == true then d.claimedRewards[k] = true end
@@ -211,6 +222,9 @@ local function Encode(d)
     parts[#parts + 1] = "\"rankedStreak\":" .. tostring(d.rankedStreak)
     parts[#parts + 1] = "\"rankedSeason\":" .. tostring(d.rankedSeason or 0)
     parts[#parts + 1] = "\"cloudRev\":" .. tostring(d.cloudRev or 0)
+    parts[#parts + 1] = "\"wheelTickets\":" .. tostring(d.wheelTickets or 0)
+    parts[#parts + 1] = "\"ads\":{\"date\":" .. q(d.ads and d.ads.date or "")
+        .. ",\"used\":" .. tostring(d.ads and d.ads.used or 0) .. "}"
     local claimed = {}
     local ckeys = {}
     for k, v in pairs(d.claimedRewards or {}) do
@@ -981,6 +995,7 @@ function Profile.ResetProgress()
     d.exchangeWeekly = { week = "", diamonds = 0 }
     d.ownedFrames = {}
     d.equippedFrame = "wood"
+    d.wheelTickets = 0
     Profile.Save()
     return d
 end
@@ -1007,6 +1022,33 @@ function Profile.AddDiamonds(amount, countAsTotal)
     end
     Profile.Save()
     return d.diamonds
+end
+
+--- 转盘免费券数量（广告位发放；单抽优先消耗，等同 0 钻石单抽）
+---@return integer
+function Profile.WheelTickets()
+    return ClampInt(Profile.Load().wheelTickets, 0, 1000000000, 0)
+end
+
+--- 增加转盘免费券；返回最新券数
+---@param n integer 张数（负数按 0 处理）
+---@return integer
+function Profile.AddWheelTickets(n)
+    local add = ClampInt(n, 0, 1000000000, 0)
+    local d = Profile.Load()
+    d.wheelTickets = math.min(1000000000, (d.wheelTickets or 0) + add)
+    Profile.Save()
+    return d.wheelTickets
+end
+
+--- 消耗一张免费券；有券则 -1 返回 true，无券返回 false
+---@return boolean
+function Profile.ConsumeWheelTicket()
+    local d = Profile.Load()
+    if (d.wheelTickets or 0) <= 0 then return false end
+    d.wheelTickets = d.wheelTickets - 1
+    Profile.Save()
+    return true
 end
 
 --- 转盘随机源注入（测试用；传 nil 恢复默认 math.random）
@@ -1053,14 +1095,31 @@ local function RollUnownedPaidSkin()
     return pool[idx]
 end
 
+--- 已集齐时：随机挑一款付费皮肤作为重复折算的档位依据（全部已拥有，取任意一款档位价格）
+---@return table|nil
+local function RollPaidSkinForDup()
+    local pool = {}
+    for _, s in ipairs(Settings.Skins) do
+        if s.price > 0 then
+            pool[#pool + 1] = s
+        end
+    end
+    if #pool == 0 then return nil end
+    local idx = math.floor(WheelRandom() * #pool) + 1
+    if idx < 1 then idx = 1 elseif idx > #pool then idx = #pool end
+    return pool[idx]
+end
+
 --- 幸运转盘抽奖（消耗钻石，抽角色皮肤 / 金币 / 钻石）
 ---@param count? integer 1=单抽 / 10=十连
+---@param free? boolean true=UI 已消耗 1 张转盘券的免费单抽（不扣钻石；十连不支持免费）
 ---@return table|nil result { results, prize, count, cost, coins, diamonds, coinsWon, diamondsWon }
 ---@return string reason "ok"|"insufficient"
-function Profile.SpinWheel(count)
+function Profile.SpinWheel(count, free)
     local W = Settings.Wheel
     local n = (count == 10) and 10 or 1
     local cost = (n == 10) and (W.Cost10 or W.Cost * 10) or W.Cost
+    if free == true and n == 1 then cost = 0 end
     local d = Profile.Load()
     d.diamonds = d.diamonds or 0
     d.totalDiamonds = d.totalDiamonds or 0
@@ -1103,7 +1162,12 @@ function Profile.SpinWheel(count)
                 res.skinName = skin.name
                 res.charId = skin.charId
             else
-                local amt = W.SkinDuplicateCoins or 120
+                -- 已集齐：按代表付费皮肤的档位价格 × 重复折算率折算金币
+                local dupSkin = RollPaidSkinForDup()
+                local tier = Settings.SkinTier(dupSkin and dupSkin.tier)
+                local rate = W.SkinDuplicateRate or 0.1
+                local amt = math.floor((tier.price or 0) * rate)
+                if amt < 0 then amt = 0 end
                 d.coins = math.min(1000000000, d.coins + amt)
                 d.totalEarned = math.min(1000000000, d.totalEarned + amt)
                 res.duplicate = true

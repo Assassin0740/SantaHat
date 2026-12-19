@@ -81,7 +81,7 @@ Standalone.onTick = function(dt)
             string.format("menu=%s diff=%s hint=%s", tostring(Menu.GetMode()),
                 tostring(Menu.IsDifficultyVisible()), tostring(Menu.IsModeHintVisible())))
 
-        -- 3) 商店：初始状态与金币不足（价格取 Settings 真实值，v3 数值下 8000 / 11000）
+        -- 3) 商店：初始状态与金币不足（价格取 Settings v4 档位价：普通 600 / 稀有 1200 / 传说 4800）
         local icePrice = Settings.FindSkin("lazi_ice").price
         local thunderPrice = Settings.FindSkin("leizi_thunder").price
         local flamePrice = Settings.FindSkin("qiezi_flame").price

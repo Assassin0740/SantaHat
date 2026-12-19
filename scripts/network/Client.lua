@@ -530,9 +530,15 @@ local function TryRecordGameOver(dt)
         mine and (mine.stolen or 0) or 0, mine and (mine.hits or 0) or 0))
 end
 
+-- 广告看门狗（scripts/ads/Ads.lua）：模块缺失或未启用时忽略，不影响主流程
+local adsOk_, AdsModule_ = pcall(require, "ads.Ads")
+
 ---@param dt number
 function Client.Update(dt)
     dt = Util.ClampDt(dt)
+    if adsOk_ and type(AdsModule_) == "table" and type(AdsModule_.Update) == "function" then
+        pcall(AdsModule_.Update, dt)
+    end
     local vw, vh = Viewport.Refresh()
     View.Resize(vw, vh)
     Menu.SyncViewport()
