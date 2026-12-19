@@ -187,16 +187,16 @@ Standalone.onTick = function(dt)
             string.format("settled=%s aligned=%s rot=%.1f msg=%s",
                 tostring(settled), tostring(aligned), ws1.rotation, tostring(ws1.message)))
 
-        -- 5) 十连（固定 0.55 → 皮肤扇区）：9 款付费皮肤全拿 + 1 次重复折算 120 金币
-        Profile.SetWheelRandom(function() return 0.55 end)
+        -- 5) 十连（固定 0.48 → 皮肤扇区，权重累计 46~51）：11 款付费皮肤里拿 10 款，无重复折算
+        Profile.SetWheelRandom(function() return 0.48 end)
         local coinsBefore10 = Profile.GetCoins()
         local startsBefore = ws1.animStarts or 0
         local ok10, res10, msg10 = Menu.SpinWheel(10)
         local ws2 = Menu.GetWheelState()
         Check("wheel_spin10_immediate", ok10 == true and res10 == "ok" and ws2.diamondBalance == 10
-            and ws2.coinBalance == coinsBefore10 + 120 and ws2.spins == 11
+            and ws2.coinBalance == coinsBefore10 and ws2.spins == 11
             and ws2.lastResult ~= nil and ws2.lastResult.count == 10 and ws2.lastResult.diamondsWon == 0
-            and ws2.lastResult.coinsWon == 120 and ws2.animating == true,
+            and ws2.lastResult.coinsWon == 0 and ws2.animating == true,
             string.format("ok=%s res=%s coins=%d diamonds=%d spins=%d count=%d anim=%s",
                 tostring(ok10), tostring(res10), ws2.coinBalance, ws2.diamondBalance,
                 ws2.spins, ws2.lastResult.count, tostring(ws2.animating)))
@@ -215,7 +215,7 @@ Standalone.onTick = function(dt)
         local prize2 = ws2.lastResult.prize
         local aligned2 = math.abs((prize2.angle + ws2.rotation) % 360) < 0.01
         Check("wheel_spin10_settled", settled and ws2.animating == false and aligned2
-            and ownedPaid == 9 and ws2.lastResult.diamondsWon == 0 and ws2.lastResult.coinsWon == 120
+            and ownedPaid == 10 and ws2.lastResult.diamondsWon == 0 and ws2.lastResult.coinsWon == 0
             and string.find(ws2.message, "十连抽", 1, true) ~= nil,
             string.format("settled=%s aligned=%s ownedPaid=%d rot=%.1f msg=%s",
                 tostring(settled), tostring(aligned2), ownedPaid, ws2.rotation, tostring(ws2.message)))

@@ -47,7 +47,9 @@ Check("diamond_reward", dLose == E.DiamondBase and dWin == E.DiamondBase + E.Dia
     string.format("lose=%d win=%d", dLose, dWin))
 
 -- RecordMatch：叠加金币并写档
-local rec = Profile.RecordMatch({ won = true, deposited = 2, stolen = 1, hits = 3, charId = "lazi" })
+-- 注意：mode 缺省会被当作排位局，额外发段位对局奖励（RewardService.MatchReward），
+-- 这里只验基础奖励公式，所以显式传 mode = "solo"；排位奖励由 validate_ranked_server / validate_cloud_rank 覆盖。
+local rec = Profile.RecordMatch({ won = true, deposited = 2, stolen = 1, hits = 3, charId = "lazi", mode = "solo" })
 Check("record_coins", rec.coinsEarned == 40 and rec.coins == 40 and Profile.GetCoins() == 40,
     string.format("earned=%d coins=%d", rec.coinsEarned, rec.coins))
 Check("record_breakdown", rec.reward ~= nil and rec.reward.base == 10 and rec.reward.win == 20
@@ -82,15 +84,17 @@ Check("equip_not_owned", ok == false and reason == "not_owned"
 ok, reason = Profile.EquipSkin("nope")
 Check("equip_unknown", ok == false and reason == "unknown", tostring(reason))
 
--- 购买冰霜垃圾桶（60 金币）
-Profile.AddCoins(60)
-Check("add_coins", Profile.GetCoins() == 100 and Profile.Records().totalEarned == 100,
-    string.format("coins=%d", Profile.GetCoins()))
+-- 购买冰霜垃圾桶（价格取 Settings 真实值，v3 数值下为 8000）
+local iceSkin = Settings.FindSkin("lazi_ice")
+local icePrice = iceSkin and iceSkin.price or 0
+Profile.AddCoins(icePrice + 60)
+Check("add_coins", Profile.GetCoins() == 100 + icePrice and Profile.Records().totalEarned == 100 + icePrice,
+    string.format("coins=%d price=%d", Profile.GetCoins(), icePrice))
 ok, reason = Profile.BuySkin("lazi_ice")
-Check("buy_ok", ok == true and reason == "bought" and Profile.GetCoins() == 40 and Profile.IsSkinOwned("lazi_ice"),
+Check("buy_ok", ok == true and reason == "bought" and Profile.GetCoins() == 100 and Profile.IsSkinOwned("lazi_ice"),
     string.format("ok=%s reason=%s coins=%d", tostring(ok), tostring(reason), Profile.GetCoins()))
 ok, reason = Profile.BuySkin("lazi_ice")
-Check("buy_owned_no_charge", ok == true and reason == "owned" and Profile.GetCoins() == 40, tostring(reason))
+Check("buy_owned_no_charge", ok == true and reason == "owned" and Profile.GetCoins() == 100, tostring(reason))
 ok, reason = Profile.EquipSkin("lazi_ice")
 Check("equip_ok", ok == true and reason == "equipped" and Profile.GetEquippedSkinId("lazi") == "lazi_ice",
     tostring(reason))
@@ -99,9 +103,11 @@ Check("equip_per_char", Profile.GetEquippedSkinId("leizi") == "leizi_classic"
     and Profile.GetEquippedSkinId("taozi") == "taozi_classic",
     "未买皮肤的角色回退经典")
 
-Profile.AddCoins(80)
+local thunderSkin = Settings.FindSkin("leizi_thunder")
+local thunderPrice = thunderSkin and thunderSkin.price or 0
+Profile.AddCoins(thunderPrice + 80)
 ok, reason = Profile.BuySkin("leizi_thunder")
-Check("buy_thunder", ok == true and reason == "bought" and Profile.GetCoins() == 40, tostring(reason))
+Check("buy_thunder", ok == true and reason == "bought" and Profile.GetCoins() == 180, tostring(reason))
 Profile.EquipSkin("leizi_thunder")
 Check("default_skin_fallback", Settings.DefaultSkinFor("lazi").id == "lazi_classic"
     and Settings.GetSkin("lazi", "leizi_thunder").id == "lazi_classic"
@@ -117,11 +123,12 @@ Profile.EquipSkin("lazi_ice")
 loaded = Profile.Reload()
 Check("persist_skins", loaded.ownedSkins["lazi_ice"] == true and loaded.ownedSkins["leizi_thunder"] == true
     and loaded.equippedSkins["lazi"] == "lazi_ice" and loaded.equippedSkins["leizi"] == "leizi_thunder"
-    and loaded.coins == 40,
+    and loaded.coins == 180,
     string.format("coins=%d lazi=%s leizi=%s", loaded.coins,
         tostring(loaded.equippedSkins["lazi"]), tostring(loaded.equippedSkins["leizi"])))
 
--- 皮肤配置表完整性（10 角色：各 1 经典免费 + 付费皮肤 9 款，灯笼暂无付费款）
+-- 皮肤配置表完整性（10 角色：各 1 经典免费 + 付费皮肤 11 款；
+-- 其中 denglong_blackhat / xueren_garden 是「仅换帽皮」变体，复用基础图集、只有 hatPath 不同）
 local perChar, classicN = true, 0
 for _, charId in ipairs(Settings.CharacterOrder) do
     local list = Settings.SkinsFor(charId)
@@ -135,18 +142,28 @@ for _, charId in ipairs(Settings.CharacterOrder) do
     end
     classicN = classicN + 1
 end
-Check("skin_table_count", #Settings.Skins == 19 and classicN == #Settings.CharacterOrder,
+Check("skin_table_count", #Settings.Skins == 21 and classicN == #Settings.CharacterOrder,
     "count=" .. #Settings.Skins .. " classic=" .. classicN)
 Check("skin_per_char", perChar, "每角色 1 经典免费 + 其余为付费皮肤")
 local pathsOk = true
-local seen = {}
+local seen = {}          -- 图集路径 -> 该路径上已出现过的 hatPath
+local sharedAtlases = 0  -- 复用同一张图集的次数（只允许「仅换帽皮」变体）
 for _, s in ipairs(Settings.Skins) do
-    if type(s.path) ~= "string" or seen[s.path] or not string.find(s.path, "image/character/", 1, true) then
+    if type(s.path) ~= "string" or not string.find(s.path, "image/character/", 1, true) then
         pathsOk = false
+    else
+        local hats = seen[s.path]
+        if hats == nil then
+            seen[s.path] = { [tostring(s.hatPath)] = true }
+        else
+            sharedAtlases = sharedAtlases + 1
+            if hats[tostring(s.hatPath)] then pathsOk = false end
+            hats[tostring(s.hatPath)] = true
+        end
     end
-    seen[s.path] = true
 end
-Check("skin_paths_unique", pathsOk, #Settings.Skins .. " 个不同图集路径")
+Check("skin_paths_unique", pathsOk,
+    string.format("%d 款皮肤，复用图集 %d 次（仅换帽皮变体）", #Settings.Skins, sharedAtlases))
 
 -- 幸运转盘（纯逻辑：权重、消耗、皮肤奖、重复折算、存档）
 local W = Settings.Wheel
@@ -154,7 +171,7 @@ Check("wheel_config", W.Cost == 2 and W.Cost10 == 18 and #W.Prizes == 8 and W.Sk
     string.format("cost=%d cost10=%d prizes=%d", W.Cost, W.Cost10, #W.Prizes))
 local weightSum = 0
 for _, pz in ipairs(W.Prizes) do weightSum = weightSum + pz.weight end
-Check("wheel_weights", weightSum == 103, "sum=" .. weightSum)
+Check("wheel_weights", weightSum == 100, "sum=" .. weightSum)
 
 Profile.AddDiamonds(20, true)
 local dBefore, cBefore = Profile.GetDiamonds(), Profile.GetCoins()
@@ -166,7 +183,7 @@ Check("wheel_spin1_coins", wres ~= nil and wreason == "ok" and wres.prize.index 
     and Profile.Records().wheelSpins == 1,
     string.format("coins=%d diamonds=%d spins=%d", Profile.GetCoins(), Profile.GetDiamonds(), Profile.Records().wheelSpins))
 
--- 十连抽全中「皮肤」扇区（0.55 * 103 = 56.65 落在权重 [54,60)）：先拿完剩余未拥有的付费皮肤，集齐后折算 120 金币/次
+-- 十连抽全中「皮肤」扇区（权重累计 24/28/46/51，0.48 * 100 = 48 落在 [46,51)）：先拿完剩余未拥有的付费皮肤，集齐后折算 120 金币/次
 local paidTotal, ownedBefore = 0, 0
 for _, sk in ipairs(Settings.Skins) do
     if sk.price > 0 then
@@ -175,7 +192,7 @@ for _, sk in ipairs(Settings.Skins) do
     end
 end
 local unownedBefore = paidTotal - ownedBefore
-Profile.SetWheelRandom(function() return 0.55 end)
+Profile.SetWheelRandom(function() return 0.48 end)
 local dBefore10, cBefore10 = Profile.GetDiamonds(), Profile.GetCoins()
 local w10, wr10 = Profile.SpinWheel(10)
 local skinsGot, dupCount, dupCoins = 0, 0, 0
@@ -198,7 +215,7 @@ Check("wheel_spin10_skins", w10 ~= nil and wr10 == "ok" and w10.count == 10 and 
     string.format("skins=%d(unowned=%d) dup=%d dupCoins=%d ownedPaid=%d/%d coins=%d diamonds=%d",
         skinsGot, unownedBefore, dupCount, dupCoins, ownedPaid, paidTotal, Profile.GetCoins(), Profile.GetDiamonds()))
 
--- 0.9 * 103 = 92.7 落在 [91,100) → 80 金币扇区；用光剩余 2 钻石后不足
+-- 0.9 * 100 = 90 落在 [85,99) → 80 金币扇区；用光剩余 2 钻石后不足
 Profile.SetWheelRandom(function() return 0.9 end)
 local cBefore80 = Profile.GetCoins()
 local wCoins80 = Profile.SpinWheel(1)
@@ -212,8 +229,8 @@ Check("wheel_insufficient", wInsuf == nil and rInsuf == "insufficient"
     and Profile.GetDiamonds() == 0 and Profile.Records().wheelSpins == 12,
     string.format("reason=%s diamonds=%d", tostring(rInsuf), Profile.GetDiamonds()))
 
--- 0.98 * 103 = 100.94 落在 [99,102) → 5 钻石扇区
-Profile.SetWheelRandom(function() return 0.98 end)
+-- 0.995 * 100 = 99.5 落在 [99,100) → 5 钻石扇区
+Profile.SetWheelRandom(function() return 0.995 end)
 Profile.AddDiamonds(2, true)
 local wDia = Profile.SpinWheel(1)
 Check("wheel_spin1_diamond5", wDia ~= nil and wDia.prize.index == 8 and wDia.diamondsWon == 5

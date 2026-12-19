@@ -3,7 +3,7 @@
 ## 2026-12-19 续四（10 条新需求：帽子改回第一代 / 地面雪多变体 / 背景大改 / 极光重做 / 雪山接缝 / 树屋优化 / 血量重做 / 像素 UI 规范 / 钻石转盘数值 / 排位匹配策略）
 
 > 本轮在 **3K-20251226ONPC** 上执行（`D:\Unity Project\SnowHatMaker`，从 GitHub 克隆，基线 `39a0486`）。
-> 运行时验证（taptap-maker preview validate）**本轮未跑**：CLI 需要写 `C:\Users\Administrator\.taptap-maker\preview\...`，沙箱拒绝（EPERM），提权弹窗未放行。已改用静态检查兜底（见「验证」）。
+> 运行时验证**已跑通**：`taptap-maker preview validate --target-dir ... --mode both --network`（打通 TapTap Maker 登录 + 授权 `AppData\Local\UrhoX` 后），22 个 `validate_*` 回归全绿，详见「验证」。
 
 ### 1. 帽子改回用户画的第一代圣诞帽风格（12 张帽皮）
 - 造型来源：git 历史初代 `6d7c940`(32x32) / `ecf1bde`(38x38)，把 38x38 剪影压成点阵，12 顶帽皮共用同一剪影。
@@ -43,15 +43,28 @@
 - 服务端人数探测结论：**本环境拿不到实测在线人数**。云端封装只有 `BatchGet/BatchSet` / `GetRankList` / `GetUserRank` / `GetRankTotal`，没有 key 枚举与在线计数接口；实时在线只能由服务端进程内 `PlayerSessions.Server.CountOnline()` 得到，客户端只能从队列广播的 `Humans` 字段间接读。因此策略用「在线真人 + 赛季榜单人数兜底」双信号。
 - 单机伪造抬分：回落人机的局按 `solo` 记、本地排位分不变且跳过 `CloudRank.Push()`；联机排位仍是服务端权威结算。残留风险（直接改本地存档后打休闲局触发 `Push()`）与四条彻底方案见交付报告。
 
+### 7. 回归阶段发现并修掉的问题
+- **玩法说明面板文字重叠**（用户截图反馈）：`Menu.ApplyDensity` 用 `SetLabelFont` 把 `whiteSpace="normal"` 的三段说明行高度钉成「单行」，折行后的第 2 行直接压在下一行上 → 改为只 `SetFontSize`，让 Label 按折行结果自己撑高；实测 1920x1080 下三段说明不再重叠。
+- **商店缺 2 张皮肤预览图**（运行时 `Could not find resource image/ui/skin_denglong_blackhat.png` / `skin_xueren_garden.png`，曾让 `validate_ui_modes` / `validate_shop_wheel` 各报 2 条资源错误）：`gen_ui.py` 的 `SKINS` 补上这两款「仅换帽皮」变体（复用基础图集）并重新生成，各 64x64 + `.meta`。
+- **5 个验证脚本按 v3 数值与现行实现更新**（不改断言意图，只让它们跟上真实数据）：
+  - `validate_economy.lua`：皮肤数 19→21；`skin_paths_unique` 允许「仅换帽皮」变体复用同一图集（要求 `hatPath` 必须不同）；`RecordMatch` 显式传 `mode="solo"`（缺省会被当排位局，额外发段位对局奖励）；买皮肤前按 `Settings.FindSkin(...).price` 给够金币；转盘权重和 103→100；皮肤扇区随机值 0.55→0.48、5 钻石扇区 0.98→0.995。
+  - `validate_hat_skins.lua`：买付费皮肤前按真实价格补金币（原写死 1000）。
+  - `validate_shop_wheel.lua`：十连固定 0.48 落皮肤扇区；11 款付费皮肤下十连拿 10 款、无重复折算（原断言 9 款 + 120 金币折算）。
+  - `validate_ui_modes.lua`：模式是三档循环 `solo → online → duel → solo`，补 `toggle_duel` 断言；商店段全部按真实价格给金币。
+  - `validate_intro.lua`：`pixel_assets_ready` 改为进入对局后最多等 8 秒再判定（原逻辑与异步贴图加载抢跑，会偶发误报）。
+
 ### 验证
+- 环境：打通 TapTap Maker 登录（`taptap-maker pat set`）并授权 `C:\Users\Administrator\AppData\Local\UrhoX`（未授权时引擎反复 `Failed to create directory .../UrhoX/`、截图被判 `bootstrap_incomplete`）；本机 UrhoXRuntime 1.43.0 的 `Res/Textures/LogoLarge.png`（引擎启动闪屏贴图）缺失，补一张后资源类错误归零。
+- 回归（`--mode both --network`，截图帧 1700 / 校验帧 1800，帽皮类 2600/2800）：**22 个 `validate_*` 入口脚本断言全部 0 fail** —— parallax 29、hat_shot、hat_skins 14、charge_hats 13、health 17、menu_prog 4、economy 38、matchmaking 25、ranked_server 23、cloud_rank 35、ui_modes 32、shop_wheel 21、safearea 9、touch 33、duel 14、frames 19、frames_level 17、progression 28、difficulty 8、impact 24、settings 10、intro 12；截图均为 `bootstrap` 完成后有效画面（黑屏比 0~0.012）。
+- 工具层 `report.result` 22/22 PASS：首轮里 economy / frames_level 只因**单帧耗时尖峰**（2176ms / 3404ms，阈值 1500ms）判 FAIL，脚本断言本身全绿，重跑即恢复（尖峰出现在 bootstrap 完成帧，属本机负载抖动）。
 - 静态检查：`luaparse` 解析工程内 **88 个 .lua 文件，0 个语法错误**；`require` 路径（`config.Matchmaking` / `network.Matchmaking`）与 `Settings.Network.MaxPlayers`、`Settings.Matchmaking.Timeout`、`Settings.Ranked.Tiers`（`id` / `minPoints`）已核对存在。
 - 美术自检：12 张帽皮 38x38、alpha 差 0；3 张地面 96x30、接缝 mismatch 0、顶边轮廓达标；背景三层接缝放大复测无切峰 / 无越界植被；HUD 7 张 PNG 尺寸与九宫格边距未变。
-- 运行时验证（`validate_*` 回归、实机截图）**未跑**，原因见本节开头；恢复方式：在本机放行一次提权命令（或手动跑 `taptap-maker preview validate --target-dir "D:\Unity Project\SnowHatMaker" --mode both --network --entry validate_parallax.lua --json`）。
 
 ### 遗留 / 待接线
-- `validate_economy.lua` 第 157 行 `weightSum == 103` 断言是旧版残留（当前权重和本就是 100），未改。
 - 排位：单机 → 联机真正拉起对局（目前 Standalone 联机路由只弹模式说明）、服务端权威段位判定、离线提示文案进 `Text.lua`、防作弊四条彻底方案。
-- 赛季结算奖励 `HasPendingSeasonReward` 尚未接 UI 弹窗 / 红点；商店缺 `image/ui/skin_denglong_blackhat.png`、`skin_xueren_garden.png` 两张预览图。
+- 赛季结算奖励 `HasPendingSeasonReward` 尚未接 UI 弹窗 / 红点。
+- 「仅换帽皮」的两款付费皮肤（`denglong_blackhat` / `xueren_garden`）头像与经典款同图（它们复用基础图集），商店里只能靠名称和价格区分；后续要单独出图。
+- 皮肤价格 8000/11000 仍是待产品拍板方案（备选：压对局金币 + 1800/2400）。
 - `validate_impact.lua` 仍有 2 条 `DIAG` 调试打印；`HANDOFF.md` / `GOAL.md` 本轮未更新。
 
 ## 2026-12-19 续三（8 条画面诉求：帽子贴地 / 地面左端 / 基地接地 / 远景重做 / 月亮+动态极光 / 菜单与 HUD 像素风 / 删 AI 难度标签）

@@ -28,6 +28,8 @@ local cameraAtStart = nil
 local checkedHalf = false
 local checkedPlaying = false
 local checkedFreeze = false
+local checkedAssets = false
+local assetTimer = 0
 local freezeTick = 0
 
 local function P(fmt, ...)
@@ -181,19 +183,27 @@ Standalone.onTick = function(dt)
             Check("tutorial_hint_active", Hud.tutorial == true and type(Hud.tutorialText) == "string"
                 and #Hud.tutorialText > 0,
                 string.format("tutorial=%s text=%s", tostring(Hud.tutorial), tostring(Hud.tutorialText)))
+            assetTimer = 0
+        end
+        -- 像素贴图是异步加载的：进入对局后最多等 8 秒再判定，避免和加载时序抢跑
+        if checkedPlaying and not checkedAssets then
+            assetTimer = assetTimer + (dt or 0)
             local ready = true
             for _, path in ipairs({ "image/game/BackdropPixel.png", "image/game/GroundPixel.png",
                 "image/game/PlatformPixel.png", "image/fx/IntroFx.png" }) do
                 if not SpriteCache.IsReady(path) then ready = false end
             end
-            Check("pixel_assets_ready", ready,
-                string.format("backdrop=%s ground=%s platform=%s fx=%s",
-                    tostring(SpriteCache.IsReady("image/game/BackdropPixel.png")),
-                    tostring(SpriteCache.IsReady("image/game/GroundPixel.png")),
-                    tostring(SpriteCache.IsReady("image/game/PlatformPixel.png")),
-                    tostring(SpriteCache.IsReady("image/fx/IntroFx.png"))))
-            P("RESULT pass=%d fail=%d", pass, fail)
-            phase = "shot"
+            if ready or assetTimer > 8.0 then
+                checkedAssets = true
+                Check("pixel_assets_ready", ready,
+                    string.format("backdrop=%s ground=%s platform=%s fx=%s waited=%.2fs",
+                        tostring(SpriteCache.IsReady("image/game/BackdropPixel.png")),
+                        tostring(SpriteCache.IsReady("image/game/GroundPixel.png")),
+                        tostring(SpriteCache.IsReady("image/game/PlatformPixel.png")),
+                        tostring(SpriteCache.IsReady("image/fx/IntroFx.png")), assetTimer))
+                P("RESULT pass=%d fail=%d", pass, fail)
+                phase = "shot"
+            end
         end
         return
     end

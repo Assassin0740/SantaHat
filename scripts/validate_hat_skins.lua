@@ -1,7 +1,7 @@
 -- ============================================================================
 -- validate_hat_skins.lua — 圣诞帽新贴图 + 皮肤专属帽皮验证（逻辑 + 截图）
--- 覆盖：19 款皮肤 hatPath 配置（经典共用红帽 / 9 款付费皮肤 9 张唯一主题帽皮）→
---       10 张帽贴图世界尺寸 38/45、资源异步就绪 38x38 →
+-- 覆盖：21 款皮肤 hatPath 配置（经典共用红帽 / 11 款付费皮肤 11 张唯一帽皮）→
+--       12 张帽贴图世界尺寸 38/45、资源异步就绪 38x38 →
 --       本地玩家装备「冰霜垃圾桶」背着 3 顶帽子时 View.HatPathFor 返回 Hat_Ice.png →
 --       切回经典皮肤立即回退 Hat.png、再装备冰霜恢复 Hat_Ice.png →
 --       地上散帽与其他玩家（即使其角色装备付费皮肤）背着的帽子均用经典 Hat.png；
@@ -82,7 +82,9 @@ Check("hat_path_unknown_fallback", Settings.HatPathForSkin("no_such_skin") == ba
 Profile.Reload()
 Profile.ResetProgress()
 Profile.SetTutorialSeen(true)
-Profile.AddCoins(1000)
+-- 皮肤价格已改为 8000/11000（见 ECONOMY_PLAN.md），这里按 Settings 真实价格给够金币
+local iceSkin = Settings.FindSkin("lazi_ice")
+Profile.AddCoins((iceSkin and iceSkin.price or 0) + 1000)
 Profile.BuySkin("lazi_ice")
 Profile.EquipSkin("lazi_ice")
 
@@ -225,6 +227,8 @@ Standalone.onTick = function(dt)
                 if s.charId == otherPlayer.charId and s.price > 0 then paid = s break end
             end
             if paid ~= nil then
+                -- 付费皮肤 8000/11000：先按真实价格补够金币，否则 BuySkin 会因余额不足失败
+                Profile.AddCoins((paid.price or 0) + 1000)
                 Profile.BuySkin(paid.id)
                 Profile.EquipSkin(paid.id)
             end

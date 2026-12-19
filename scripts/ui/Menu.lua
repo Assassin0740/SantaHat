@@ -3380,7 +3380,12 @@ ApplyDensity = function()
         helpCard_:SetProp("gap", compact and 2 or 8)
         if helpTitleLabel_ then SetLabelFont(helpTitleLabel_, compact and 20 or 24) end
         for _, lbl in ipairs(helpLineLabels_ or {}) do
-            SetLabelFont(lbl, compact and 12 or 13)
+            -- 说明行是 whiteSpace="normal" 的自动换行文本：SetLabelFont 会把高度钉成「单行」，
+            -- 折行后的第 2 行就会压在下一行上（实测 1920x1080 教程面板三段全部重叠）。
+            -- 这里只改字号，让 Label 自己按折行结果撑高。
+            if lbl ~= nil and lbl.SetFontSize ~= nil then
+                lbl:SetFontSize(compact and 12 or 13)
+            end
         end
         if helpOkButton_ then
             helpOkButton_:SetProp("height", compact and 44 or 48)

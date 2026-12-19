@@ -36,6 +36,9 @@ SKINS = [
     ('denglong_classic', 'Denglong.png'),
     ('xueren_classic', 'Xueren.png'),
     ('xueren_moon', 'Xueren_Moon.png'),
+    # 仅换帽皮的付费款（Settings 里 path 复用基础图集，只有 hatPath 不同）
+    ('denglong_blackhat', 'Denglong.png'),
+    ('xueren_garden', 'Xueren.png'),
 ]
 
 

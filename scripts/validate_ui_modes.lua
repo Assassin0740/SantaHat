@@ -71,13 +71,20 @@ Standalone.onTick = function(dt)
             string.format("sim=%d modeHelp=%s", sim.state, tostring(Menu.IsModeHelpVisible())))
         Menu.HideModeHelp()
         Check("mode_help_hidden", Menu.IsModeHelpVisible() == false)
+        -- 模式是三档循环：solo → online → duel → solo
+        Menu.ToggleMode()
+        Check("toggle_duel", Menu.GetMode() == "duel",
+            string.format("menu=%s", tostring(Menu.GetMode())))
         Menu.ToggleMode()
         Check("toggle_back_solo", Menu.GetMode() == "solo" and Standalone.GetMode() == "solo"
             and Menu.IsDifficultyVisible() == true and Menu.IsModeHintVisible() == false,
             string.format("menu=%s diff=%s hint=%s", tostring(Menu.GetMode()),
                 tostring(Menu.IsDifficultyVisible()), tostring(Menu.IsModeHintVisible())))
 
-        -- 3) 商店：初始状态与金币不足
+        -- 3) 商店：初始状态与金币不足（价格取 Settings 真实值，v3 数值下 8000 / 11000）
+        local icePrice = Settings.FindSkin("lazi_ice").price
+        local thunderPrice = Settings.FindSkin("leizi_thunder").price
+        local flamePrice = Settings.FindSkin("qiezi_flame").price
         Check("shop_hidden_initially", Menu.IsShopVisible() == false)
         Menu.ShowShop()
         Check("shop_open", Menu.IsShopVisible() == true)
@@ -85,45 +92,52 @@ Standalone.onTick = function(dt)
         Check("shop_initial_state", ss.coins == 0 and #ss.skins == #Settings.Skins, string.format("coins=%d skins=%d", ss.coins, #ss.skins))
         local ok, res, msg = Menu.SkinAction("lazi_ice")
         Check("shop_insufficient_initial", ok == false and res == "insufficient"
-            and string.find(msg, "金币不足", 1, true) ~= nil and string.find(msg, "60", 1, true) ~= nil
+            and string.find(msg, "金币不足", 1, true) ~= nil
+            and string.find(msg, tostring(icePrice), 1, true) ~= nil
             and Profile.GetCoins() == 0, msg)
 
-        -- 4) 一局胜利结算金币 → 菜单金币刷新
-        local rec = Profile.RecordMatch({ won = true, deposited = 2, stolen = 1, hits = 2, charId = "lazi" })
+        -- 4) 一局胜利结算金币 → 菜单金币刷新（mode="solo"：只验基础奖励，不含排位段位奖励）
+        local rec = Profile.RecordMatch({ won = true, deposited = 2, stolen = 1, hits = 2, charId = "lazi", mode = "solo" })
         Menu.RefreshCoins()
         Check("coins_after_match", rec.coinsEarned == 39 and Menu.GetCoinsShown() == 39 and Profile.GetCoins() == 39,
             string.format("earned=%d ui=%d", rec.coinsEarned, Menu.GetCoinsShown()))
         ok, res, msg = Menu.SkinAction("lazi_ice")
         Check("shop_still_insufficient", ok == false and res == "insufficient"
-            and string.find(msg, "21", 1, true) ~= nil and Profile.GetCoins() == 39, msg)
+            and string.find(msg, tostring(icePrice - 39), 1, true) ~= nil and Profile.GetCoins() == 39, msg)
 
         -- 5) 购买并自动装备
-        Profile.AddCoins(100)
+        Profile.AddCoins(icePrice + 100)
         Menu.RefreshCoins()
-        Check("coins_added", Menu.GetCoinsShown() == 139, "coins=" .. tostring(Menu.GetCoinsShown()))
+        local coinsAfterBuy = 139   -- 39 + (icePrice + 100) - icePrice
+        Check("coins_added", Menu.GetCoinsShown() == 39 + icePrice + 100,
+            "coins=" .. tostring(Menu.GetCoinsShown()))
         ok, res, msg = Menu.SkinAction("lazi_ice")
-        Check("shop_buy_equip", ok == true and res == "bought" and Profile.GetCoins() == 79
+        Check("shop_buy_equip", ok == true and res == "bought" and Profile.GetCoins() == coinsAfterBuy
             and Profile.GetEquippedSkinId("lazi") == "lazi_ice"
             and string.find(msg, "购买成功", 1, true) ~= nil, msg)
         local ice, classic = SkinState("lazi_ice"), SkinState("lazi_classic")
         Check("shop_state_after_buy", ice ~= nil and ice.owned == true and ice.equipped == true
             and classic ~= nil and classic.owned == true and classic.equipped == false, "lazi_ice=equipped")
-        Check("shop_ui_coins_synced", Menu.GetCoinsShown() == 79 and Menu.GetShopState().coins == 79, "coins=79")
+        Check("shop_ui_coins_synced", Menu.GetCoinsShown() == coinsAfterBuy
+            and Menu.GetShopState().coins == coinsAfterBuy, "coins=" .. tostring(coinsAfterBuy))
 
         -- 6) 点击已拥有皮肤：只装备不扣钱
         ok, res, msg = Menu.SkinAction("lazi_classic")
         Check("shop_equip_classic", ok == true and res == "equipped"
-            and Profile.GetEquippedSkinId("lazi") == "lazi_classic" and Profile.GetCoins() == 79, msg)
+            and Profile.GetEquippedSkinId("lazi") == "lazi_classic" and Profile.GetCoins() == coinsAfterBuy, msg)
         ok, res, msg = Menu.SkinAction("lazi_ice")
         Check("shop_equip_owned", ok == true and res == "equipped"
-            and Profile.GetEquippedSkinId("lazi") == "lazi_ice" and Profile.GetCoins() == 79, msg)
+            and Profile.GetEquippedSkinId("lazi") == "lazi_ice" and Profile.GetCoins() == coinsAfterBuy, msg)
         ok, res, msg = Menu.SkinAction("lazi_ice")
-        Check("shop_reclick_no_charge", ok == true and res == "equipped" and Profile.GetCoins() == 79, msg)
+        Check("shop_reclick_no_charge", ok == true and res == "equipped" and Profile.GetCoins() == coinsAfterBuy, msg)
 
-        -- 7) 差 1 金币买不起紫电雷电（80）
+        -- 7) 差 1 金币买不起紫电雷电
+        Profile.AddCoins(thunderPrice - 1 - Profile.GetCoins())
+        Menu.RefreshCoins()
         ok, res, msg = Menu.SkinAction("leizi_thunder")
         Check("shop_insufficient_one", ok == false and res == "insufficient"
-            and string.find(msg, "还差 1 金币", 1, true) ~= nil and Profile.GetCoins() == 79, msg)
+            and string.find(msg, "还差 1 金币", 1, true) ~= nil
+            and Profile.GetCoins() == thunderPrice - 1, msg)
         Profile.AddCoins(1)
         Menu.RefreshCoins()
         ok, res, msg = Menu.SkinAction("leizi_thunder")
@@ -145,16 +159,17 @@ Standalone.onTick = function(dt)
             and loaded.equippedSkins["leizi"] == "leizi_thunder",
             string.format("coins=%d", loaded.coins))
 
-        -- 10) 准备最终截图状态：150 金币 → 买冰霜垃圾桶+赤焰茄子，再点紫电雷电显示金币不足
+        -- 10) 准备最终截图状态：买冰霜垃圾桶 + 赤焰茄子后剩 10 金币，再点紫电雷电显示金币不足
         Profile.ResetProgress()
-        Profile.AddCoins(150)
+        Profile.AddCoins(icePrice + flamePrice + 10)
         Menu.RefreshCoins()
         Menu.ShowShop()
-        Menu.SkinAction("lazi_ice")     -- -60 → 90
-        Menu.SkinAction("qiezi_flame")  -- -80 → 10
-        local okLast, resLast, msgLast = Menu.SkinAction("leizi_thunder")  -- 差 70
+        Menu.SkinAction("lazi_ice")     -- -icePrice
+        Menu.SkinAction("qiezi_flame")  -- -flamePrice → 剩 10
+        local okLast, resLast, msgLast = Menu.SkinAction("leizi_thunder")
         Check("shot_state_ready", okLast == false and resLast == "insufficient"
-            and Profile.GetCoins() == 10 and string.find(msgLast, "还差 70 金币", 1, true) ~= nil,
+            and Profile.GetCoins() == 10
+            and string.find(msgLast, "还差 " .. tostring(thunderPrice - 10) .. " 金币", 1, true) ~= nil,
             string.format("coins=%d msg=%s", Profile.GetCoins(), tostring(msgLast)))
         phase = "sprites"
         phaseTimer = 0
