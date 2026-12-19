@@ -1,5 +1,43 @@
 # 变更记录（CHANGELOG）
 
+## 2026-12-19 续三（8 条画面诉求：帽子贴地 / 地面左端 / 基地接地 / 远景重做 / 月亮+动态极光 / 菜单与 HUD 像素风 / 删 AI 难度标签）
+
+### 1. 帽子悬空（根因是缩放与碰撞盒不匹配，不是物理问题）
+- 诊断脚本实测：`ColliderHalf = 0.42` 是按 38px 原图（世界 38/45 = 0.844）设计的，而绘制走 `DrawScale = 0.62` → 贴图半高只有 0.2618，**贴图底边比碰撞盒底边高 0.158 世界单位（≈18px）**，每顶帽子都是这个值。
+- 修法：新增 `Settings.HatBody.GroundDrawScale = 0.92`；`View.DrawHats` 对「地上/空中」的帽子改用该缩放，并把贴图底边对齐到碰撞盒底边（`drawY = sy + (max(0, colliderHalf - visHalf) + 1/45*scale) * ppu`），软阴影同步移到碰撞盒底边；**背着**的帽子保持 0.62 与浮动/摆动。0.92 让叠放的两顶帽子几乎相接（0.62 时会差 0.3）。
+- 背帽位置同步收紧：`Settings.Carry.StackOffsetY 0.28 → 0.22`、`SideOffsetX 0.78 → 0.62`（原值按原尺寸帽子算，缩小后帽子会离身体悬空）。
+- 物理侧核实：12 顶帽子中 7 顶贴地、2 顶叠在别的帽子上（碰撞盒底正好落在下方帽子顶上）、3 顶被背起，**没有任何一顶是物理悬空**。
+
+### 2. 最左边地面空缺
+- `View.DrawLevel` 瓦片中心在 `(i+0.5)*tileW`（左闭右开不对称），却把 i 夹到 `±floor(w/2/tileW)`，左端只铺到 -21.33，而地面碰撞盒是 `[-21.42, 21.42]`、相机左边界 -21.44。改为 `span = ceil(w/2/tileW)`、`i ∈ [-span, span-1]`，两端都留余量。
+
+### 3. 基地悬空 + 黑边
+- `gen_bases.py`：底部 7~8 行厚雪堆、底行不描边、外描边由近黑改 `(22,30,54)`（与角色描边一致，不再和夜空糊在一起）、墙脚雪堆两端内收。
+- 新增 `assets/image/game/BaseSkirt.png`(140x18) + meta：前景雪条，`View.DrawBases` 画在基地之后、门洞光斑之前，位置 `ToScreenY(base.y - 0.93)`；`SpriteCache` 补 WorldSize(140/45 × 18/45) / PixelSize(140,18)。基地尺寸仍 120x62、门洞位置未动。
+
+### 4. 背景草/树太丑 → 四层远景重画
+- 重写 `assets/generators/gen_parallax.py`（`RENDER_SKY = False`），重画 `far_mountains`(480x120) / `mid_trees`(480x100) / `near_snow`(480x70) / `under_ground`(480x80)，尺寸与 `.meta` 未动。空气透视三层山脊、右上受光、覆雪雪松分层枝、暖光窗小木屋、雪坡脊线高光、深蓝灰描边、去掉噪点抖动；已校验左右无缝、alpha 仅 0/255、生成器幂等。
+
+### 5. 月亮 + 动态极光
+- 重画 `sky_moon.png`(864x360)：色阶带夜空 + 像素星 + 干净月亮，**不含极光、无抖动光晕**（原来的抖动光晕实机非常脏）。
+- 新增 `assets/generators/gen_sky.py` + 三条横向无缝极光带 `aurora_green`(288x96) / `aurora_teal`(288x112) / `aurora_violet`(288x80) + 新模块 `scripts/game/SkyFx.lua`（`SkyFx.DrawAurora(ctx, env)`，三条带各自速度横向流动 + alpha 正弦呼吸 + 纵向轻摆，贴图未就绪只跳过该条），`View.DrawBackground` 在 sky 层之后、远山之前接入。
+
+### 6. 按钮全部像素风 + 右侧「抢帽子」提示像素化
+- 菜单：新增 `scripts/config/UiSkin.lua`（PixelForge 主题 + 红/蓝/绿/金/紫语义配色）；`Menu.lua` 圆角全部清 0、上下果冻渐变改 flat 三态填色、模糊投影改 3px(按钮)/4px(卡片) 零模糊硬投影、描边统一 2px。**Menu 顶层 local 199 → 197**（硬上限 200）。
+- 触控尺寸：主页 Dock 五按钮 40→44（并 `math.max(44, …)` 钳制，防止被 `Settings.MobileFit.Dock` 的 32/28 覆盖）、暂停 46→48、BP 返回/难度/模式 compact 38→44、商店页签 compact 40→44、商店关闭 compact 36→44、转盘按钮 ≥44、设置静音/音乐 Toggle 行高→44、头像框 swatch radius 0 / borderWidth 2。
+- HUD：新增 `scripts/config/HudSkin.lua` + `assets/generators/gen_hud.py` + `assets/image/hud/` 7 张 PNG（5 张九宫格面板 + 血量格/空格）；提示条 36/42/38→44、结算比分格 44→48、倒计时徽章 Ø176 圆→176x176 直角方牌、名次徽章改方徽章；HUD 侧新增 `UseFont(ctx)` 兜底注册像素字体，不会静默掉到默认字体。
+- 局内引导：`View.DrawGuides` 新增 `PixelBox`（直角 + 2px 内描边 + 无模糊硬投影），顶部提示牌改像素方牌 + 方形阵营色块，屏幕外箭头改方形底座 + 阶梯像素三角，去掉圆角/渐变/Glow。
+- 像素字体：`assets/Fonts/NanoPyongHanHei-Regular.ttf`(+xml+meta) 拷入；UI 主题 `sans`/`sans-bold` 指向它；`Standalone.lua` / `Client.lua` 的 View 上下文 `"sans"` 改绑像素字体（加载失败回退 MiSans）。
+
+### 7. 左上角「AI难度：普通」标签
+- 已从 `Hud.lua` 删除整段胶囊绘制；保留 `Hud.difficulty` 字段与 `SetDifficulty`（`validate_difficulty` 16/16 仍通过），`Text.difficultyHudFormat` 留在 Text.lua 但不再被引用。
+
+### 验证
+- 本轮 18 个脚本实跑：**16 个 PASS**（含本轮修好的 `validate_hat_skins` 14/14、`validate_charge_hats` 26/26），0 lua / 0 资源 / 0 引擎错误（除下述两个既有失败）。
+- `validate_ui_modes`(34/62) 与 `validate_shop_wheel`(38/42) 失败，但在 HEAD 基线 `9a18b50` 的独立工作树上跑出**完全相同**的失败与明细（`toggle_back_solo menu=duel`、`wheel_spin10_*`、缺 `image/ui/skin_denglong_blackhat.png` 与 `skin_xueren_garden.png`），属既有问题，非本轮引入。
+- 修好的两个验证脚本：`validate_hat_skins` / `validate_charge_hats` 在 `StartMatch` 之后重新取 `sim`/`me`（`StartMatch` 会 `RebuildRoster` 重建全部玩家，旧 node 被 Dispose → `invalid 'self'`），并预加载 12 张帽皮贴图（懒加载 + 异步队列，实测要 ~580 帧才就绪，等待上限 6s → 30s）。
+- 新增 `scripts/validate_hat_shot.lua`：开局 → 本地玩家背 3 顶 → 打印每顶帽子位置/速度/碰撞盒底/贴图底/悬空量 → 停在 Playing 供截图。
+
 ## 2026-12-19 续二（基地美术重做 + 五路并行改动 + 两个真 bug 修复）
 
 ### 基地外观重做（`assets/generators/gen_bases.py` 新增）

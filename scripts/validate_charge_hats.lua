@@ -21,12 +21,19 @@ Standalone.Start()
 local sim = Standalone.GetSim()
 local me = Standalone.GetLocalPlayer()
 
-sim.bots = {}
-for id, p in pairs(Entities.Players) do
-    if id ~= me.id and p.body ~= nil then
-        pcall(function() p.body:SetEnabled(false) end)
+-- StartMatch 会重建全部玩家实体（RebuildRoster / RestoreLocalSeat），旧 node 被 Dispose，
+-- 所以开局后必须重新取 sim / me 并重新清 bot，否则会拿到已销毁节点（invalid 'self'）。
+local function Refresh()
+    sim = Standalone.GetSim()
+    me = Standalone.GetLocalPlayer()
+    if sim ~= nil then sim.bots = {} end
+    for id, p in pairs(Entities.Players) do
+        if me ~= nil and id ~= me.id and p.body ~= nil then
+            pcall(function() p.body:SetEnabled(false) end)
+        end
     end
 end
+Refresh()
 
 local t, tick = 0, 0
 local phase = "menu"
@@ -84,6 +91,7 @@ Standalone.onTick = function(dt)
             Profile.SetTutorialSeen(true)
             Menu.HideHelp()
             Standalone.StartMatch("lazi")
+            Refresh()
             phase, phaseTimer = "countdown", 0
         end
         return

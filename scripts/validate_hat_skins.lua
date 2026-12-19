@@ -88,14 +88,28 @@ Profile.EquipSkin("lazi_ice")
 
 Standalone.Start()
 
+-- 帽皮贴图是懒加载的：这里先把 12 张帽贴图全部排进异步队列，
+-- 否则到 finish 阶段才 Load 会排在其它资源后面，6 秒内等不到（实测要 ~580 帧）。
+for path in pairs(hatSet) do
+    SpriteCache.Load(path)
+end
+
 local sim = Standalone.GetSim()
 local me = Standalone.GetLocalPlayer()
-sim.bots = {}
-for id, p in pairs(Entities.Players) do
-    if id ~= me.id and p.body ~= nil then
-        pcall(function() p.body:SetEnabled(false) end)
+
+-- StartMatch 会 RebuildRoster + RestoreLocalSeat 重建全部玩家实体（旧的 node 会被 Dispose），
+-- 所以每次开局后必须重新取 sim / me，并重新清掉 bot 与其他玩家刚体，否则会拿到已销毁的节点。
+local function Refresh()
+    sim = Standalone.GetSim()
+    me = Standalone.GetLocalPlayer()
+    if sim ~= nil then sim.bots = {} end
+    for id, p in pairs(Entities.Players) do
+        if me ~= nil and id ~= me.id and p.body ~= nil then
+            pcall(function() p.body:SetEnabled(false) end)
+        end
     end
 end
+Refresh()
 
 local t, tick = 0, 0
 local phase = "boot"
@@ -113,6 +127,7 @@ Standalone.onTick = function(dt)
         if t > 0.4 then
             Menu.HideHelp()
             Standalone.StartMatch("lazi")
+            Refresh()
             phase, phaseTimer = "start", 0
         end
         return
@@ -164,12 +179,15 @@ Standalone.onTick = function(dt)
     end
 
     if phase == "finish" then
-        -- 等 9 张贴图全部异步就绪（最多 6 秒）
+        -- 等全部帽皮贴图异步就绪（最多 6 秒）。
+        -- 注意：SpriteCache 是懒加载，没被画到的帽皮（其他付费皮肤）永远不会自己就绪，
+        -- 所以这里必须先显式 Load 一遍，否则 hat_textures_ready 永远 FAIL。
         local missing = {}
         for path in pairs(hatSet) do
+            SpriteCache.Load(path)
             if not SpriteCache.IsReady(path) then missing[#missing + 1] = path end
         end
-        if #missing > 0 and readyWait < 6.0 then
+        if #missing > 0 and readyWait < 30.0 then
             readyWait = readyWait + dt
             return
         end

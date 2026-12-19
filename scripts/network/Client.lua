@@ -95,7 +95,10 @@ function Client.Start()
         print("[Client] 无法创建 NanoVG 上下文")
         return
     end
-    Util.CreateFont(nvg_, "sans", "Fonts/MiSans-Regular.ttf")
+    -- 局内文字统一用像素字体（与菜单/HUD 一致）；加载失败回退 MiSans
+    if not Util.CreateFont(nvg_, "sans", "Fonts/NanoPyongHanHei-Regular.ttf") then
+        Util.CreateFont(nvg_, "sans", "Fonts/MiSans-Regular.ttf")
+    end
 
     -- 客户端不建物理：只拿静态几何用于渲染
     scene_ = World.Create(false)

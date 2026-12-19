@@ -18,6 +18,18 @@ from PIL import Image
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 OUT_DIR = os.path.join(ROOT, 'assets', 'image', 'game')
 
+# 与 gen_bases.py 同一套明暗（光源左上）：雪脊 + 冰砖 + 深蓝灰暗部。
+SNOW = (248, 252, 255)
+SNOW_HI = (232, 244, 254)
+SNOW_SHADE = (204, 226, 246)
+SNOW_DEEP = (160, 196, 230)
+SNOW_DARK = (128, 170, 218)
+BRICK = (170, 206, 236)
+BRICK_LT = (218, 240, 252)
+BRICK_DK = (120, 162, 204)
+MORTAR = (84, 120, 166)
+DEEP = (52, 84, 138)
+
 
 def ensure_meta(path):
     meta = path + '.meta'
@@ -291,71 +303,74 @@ def build_ground():
     W, H = 96, 30
     img = Image.new('RGBA', (W, H), (0, 0, 0, 0))
     px = img.load()
-    snow_top = (255, 255, 255, 255)
-    snow_hi = (240, 249, 255, 255)
-    snow_mid = (214, 234, 255, 255)
-    snow_shade = (176, 204, 242, 255)
-    ice = (122, 168, 224, 255)
-    ice_hi = (166, 204, 246, 255)
-    ice_lo = (84, 126, 190, 255)
-    seam = (64, 100, 162, 255)
-    deep = (40, 70, 128, 255)
     rnd = random.Random(77)
 
-    # 顶部雪脊：轻微起伏（左右边缘高度一致保证无缝）
-    profile = [3, 2, 2, 3, 4, 3, 2, 2, 3, 4, 4, 3]
-    top_y = [profile[(x * len(profile)) // W] for x in range(W)]
+    # 顶部雪脊：32px 周期 profile（32 整除 96），首尾列强制等高，保证横向无缝平铺
+    K = 32
+    prof = []
+    for j in range(K):
+        v = 3 + int(round(1.5 * math.cos(2 * math.pi * j / K)
+                          + 1.0 * math.cos(2 * math.pi * j / 16 + 1.3)))
+        prof.append(v)
+    prof[K - 1] = prof[0]
+
+    def ridge(x):
+        return prof[x % K]
+
+    # 冰砖：两排错缝，砖宽 16（整除 96），第二排错 8
+    brick_rows = ((8, 9), (17, 10))
+    for row, (y0, bh) in enumerate(brick_rows):
+        off = 8 if row == 1 else 0
+        for bx in range(-1, 7):
+            x0 = (bx * 16 + off) % W
+            for k in range(16):
+                xx = (x0 + k) % W
+                for yy in range(y0, min(y0 + bh, H)):
+                    if k == 0:
+                        c = MORTAR
+                    elif k == 1:
+                        c = BRICK_DK
+                    elif yy == y0:
+                        c = MORTAR
+                    elif yy == y0 + 1:
+                        c = BRICK_LT
+                    elif yy == y0 + bh - 1:
+                        c = BRICK_DK
+                    else:
+                        c = BRICK
+                    # 砖面左上高光 / 右下阴影笔触（光从左上）
+                    if k in (2, 3) and yy == y0 + 2:
+                        c = BRICK_LT
+                    elif k >= 13 and yy >= y0 + bh - 2:
+                        c = BRICK_DK
+                    px[xx, yy] = c + (255,)
+
+    # 雪脊压在砖墙上沿（与基地墙脚雪堆同一套色阶）
     for x in range(W):
-        ty = top_y[x]
-        for y in range(ty, H):
-            dy = y - ty
+        t = ridge(x)
+        for y in range(t, min(t + 6, H)):
+            dy = y - t
             if dy == 0:
-                c = snow_top
+                c = SNOW
             elif dy <= 2:
-                c = snow_hi if (x + y) % 7 != 0 else snow_top
-            elif dy <= 5:
-                c = snow_mid if (x // 4 + y) % 2 == 0 else snow_shade
+                c = SNOW_HI
+            elif dy <= 4:
+                c = SNOW_SHADE
             else:
-                c = ice
-            px[x, y] = c
-        # 雪沿垂下的圆润滴边
-        if (x * 5 + 3) % 17 < 3:
-            px[x, ty + 6] = snow_shade
-            px[x, ty + 7] = ice_hi
+                c = SNOW_DEEP
+            px[x, y] = c + (255,)
 
-    # 冰砖：上下两排错缝砖块（96 宽可分 6 块 16px，错开 8px 仍无缝）
-    for row, y0 in enumerate((10, 19)):
-        for brick in range(-1, 7):
-            bx = (brick * 16 + (8 if row == 1 else 0)) % W
-            # 横向砖缝（深色）
-            for x in range(16):
-                xx = (bx + x) % W
-                if y0 < H:
-                    px[xx, y0] = seam if (x + row) % 3 != 0 else ice_lo
-                if y0 + 1 < H:
-                    px[xx, y0 + 1] = ice_hi if x in (1, 2, 3) else ice
-            # 竖向砖缝 2px
-            for yy in range(y0 + 1, min(H, y0 + 9)):
-                px[bx % W, yy] = seam
-                px[(bx + 1) % W, yy] = ice_lo
-        # 砖面高光块
-        for i in range(8):
-            hx = (i * 12 + 4 + row * 3) % W
-            hy = y0 + 3
-            if hy < H - 1:
-                px[hx, hy] = ice_hi
-                px[(hx + 1) % W, hy] = ice_hi
-                px[hx, (hy + 1) % H] = ice_hi
-
-    # 底部深色收边 + 冰面暗纹
+    # 底部深蓝收边（不是近黑；x%6 周期整除 96，卷绕不翻边）
     for x in range(W):
-        px[x, H - 1] = deep
-        px[x, H - 2] = seam if (x // 3) % 2 == 0 else deep
-        px[x, H - 3] = ice_lo
-    for _ in range(26):
+        px[x, H - 1] = DEEP + (255,)
+        px[x, H - 2] = MORTAR + (255,) if x % 6 < 3 else DEEP + (255,)
+        px[x, H - 3] = BRICK_DK + (255,)
+
+    # 零散雪点（确定性抖动）
+    for _ in range(22):
         x = rnd.randrange(0, W)
-        y = rnd.randrange(11, H - 4)
-        px[x, y] = snow_top if rnd.random() < 0.25 else ice_hi
+        y = rnd.randrange(9, H - 4)
+        px[x, y] = SNOW_HI + (255,) if rnd.random() < 0.3 else BRICK_LT + (255,)
 
     save(img, 'GroundPixel.png')
 
@@ -367,77 +382,70 @@ def build_platform():
     W, H = 112, 30
     img = Image.new('RGBA', (W, H), (0, 0, 0, 0))
     px = img.load()
-    white = (255, 255, 255, 255)
-    hi = (242, 250, 255, 255)
-    mid = (212, 232, 255, 255)
-    shade = (170, 200, 240, 255)
-    ice = (120, 166, 224, 255)
-    ice_hi = (166, 204, 246, 255)
-    ice_lo = (80, 122, 186, 255)
-    seam = (58, 94, 156, 255)
-    deep = (36, 64, 120, 255)
+    CX = W // 2
 
-    # 雪台圆角轮廓（左右各收 3px 台阶）
+    # 雪台圆角轮廓（左右台阶收边）
     def half_w(y):
         if y < 4:
-            return 50 - (4 - y) * 2 if y < 4 else 50
-        if y > 24:
-            return max(40, 50 - (y - 24) * 2)
-        return 50
+            return 46 - (4 - y) * 3
+        if y > 23:
+            return max(36, 46 - (y - 23) * 3)
+        return 46
 
     for y in range(H):
         hw = half_w(y)
-        for x in range(56 - hw, 56 + hw):
+        for x in range(CX - hw, CX + hw):
             if x < 0 or x >= W:
                 continue
             if y < 3:
-                c = white
+                c = SNOW
             elif y < 5:
-                c = hi
+                c = SNOW_HI
             elif y < 8:
-                c = mid if (x // 4 + y) % 2 == 0 else white
+                c = SNOW_SHADE if (x // 4 + y) % 2 == 0 else SNOW_HI
             elif y < 10:
-                c = shade
+                c = SNOW_DEEP
             elif y < 23:
-                c = ice
+                c = BRICK
             elif y < 26:
-                c = ice_lo
+                c = BRICK_DK
             else:
-                c = deep
-            px[x, y] = c
+                c = DEEP
+            px[x, y] = c + (255,)
 
     # 顶部雪鼓包
-    for cx in (14, 34, 56, 78, 98):
+    for cx in (16, 38, 56, 74, 96):
         for dx in range(-7, 8):
             if abs(dx) <= 6:
                 yy = 2 - int(math.sqrt(max(0, 12 - dx * dx)) // 2)
                 xx = cx + dx
                 if 0 <= xx < W and 0 <= yy < H:
-                    px[xx, yy] = white
+                    px[xx, yy] = SNOW + (255,)
                     if 0 <= yy + 1 < H:
-                        px[xx, yy + 1] = hi
+                        px[xx, yy + 1] = SNOW_HI + (255,)
 
-    # 冰砖错缝
+    # 冰砖错缝（裁在轮廓内）
     for row, y0 in enumerate((11, 17)):
-        for x in range(W):
-            if 10 <= x < W - 10:
-                px[x, y0] = seam if (x + row * 3) % 5 != 0 else ice_lo
+        for x in range(CX - 40, CX + 40):
+            if 0 <= x < W:
+                px[x, y0] = MORTAR + (255,) if (x + row * 3) % 5 != 0 else BRICK_DK + (255,)
                 if y0 + 1 < H:
-                    px[x, y0 + 1] = ice_hi if (x % 12) in (1, 2, 3) else ice
-        for bx in range(12 + row * 8, W - 10, 16):
-            for yy in range(y0 + 1, min(26, y0 + 6)):
-                px[bx, yy] = seam
-                px[bx + 1, yy] = ice_lo
+                    px[x, y0 + 1] = BRICK_LT + (255,) if (x % 12) in (1, 2, 3) else BRICK + (255,)
+        for bx in range(14 + row * 8, W - 14, 16):
+            for yy in range(y0 + 1, min(25, y0 + 6)):
+                if 0 <= bx < W:
+                    px[bx, yy] = MORTAR + (255,)
+                    px[bx + 1, yy] = BRICK_DK + (255,)
 
     # 垂下的像素小冰棱（3 根）
-    for ix, il in ((26, 4), (54, 5), (84, 4)):
+    for ix, il in ((28, 4), (56, 5), (84, 4)):
         for k in range(il):
             w = max(0, 2 - k // 2)
             for dx in range(-w, w + 1):
                 xx = ix + dx
                 yy = H - il + k
                 if 0 <= xx < W and 0 <= yy < H:
-                    px[xx, yy] = (196, 226, 255, 255) if dx == 0 else (150, 194, 242, 255)
+                    px[xx, yy] = SNOW_HI + (255,) if dx == 0 else SNOW_DEEP + (255,)
 
     save(img, 'PlatformPixel.png')
 
@@ -446,6 +454,24 @@ def main():
     build_backdrop()
     build_ground()
     build_platform()
+
+    # 平铺预览：地面横向 4 连 + 平台（落在工程根 .tmp/）
+    g = Image.open(os.path.join(OUT_DIR, 'GroundPixel.png'))
+    p = Image.open(os.path.join(OUT_DIR, 'PlatformPixel.png'))
+    scale = 4
+    gw, gh = g.size
+    pw, ph = p.size
+    sheet = Image.new('RGBA', (gw * 4 * scale + 20, gh * scale + ph * scale + 30),
+                       (120, 150, 190, 255))
+    for i in range(4):
+        gz = g.resize((gw * scale, gh * scale), Image.NEAREST)
+        sheet.paste(gz, (10 + i * gw * scale, 10), gz)
+    pz = p.resize((pw * scale, ph * scale), Image.NEAREST)
+    sheet.paste(pz, ((sheet.width - pw * scale) // 2, 10 + gh * scale + 8), pz)
+    prev = os.path.normpath(os.path.join(ROOT, '.tmp', 'ground_platform_preview.png'))
+    os.makedirs(os.path.dirname(prev), exist_ok=True)
+    sheet.save(prev)
+    print('written:', prev)
 
 
 if __name__ == '__main__':

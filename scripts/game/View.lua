@@ -9,6 +9,7 @@ local Viewport = require("core.Viewport")
 local SafeArea = require("core.SafeArea")
 local World = require("core.World")
 local SpriteCache = require("core.SpriteCache")
+local SkyFx = require("game.SkyFx")
 local Profile = require("core.Profile")
 
 local View = {}
@@ -1210,8 +1211,21 @@ function View.DrawBackground()
     local sky = (P ~= nil and P.layers ~= nil and P.layers[1] ~= nil) and P.layers[1] or nil
     -- 分层视差背景：最远层（天空/月亮）就绪才走新链路；任一层缺失即跳过该层，不黑屏
     if sky ~= nil and SpriteCache.IsReady(sky.path) and SpriteCache.WorldSize[sky.path] ~= nil then
-        for _, layer in ipairs(P.layers) do
+        for idx, layer in ipairs(P.layers) do
             View.DrawParallaxLayer(layer)
+            -- 动态极光：夹在天空层之后、远山之前，山体会挡住极光下缘。
+            -- SkyFx 只吃 env 传参，不依赖 View/Settings 全局；贴图未就绪时自己跳过。
+            if idx == 1 then
+                SkyFx.DrawAurora(ctx, {
+                    screenW = w,
+                    screenH = h,
+                    ppu = View.ppu,
+                    cameraX = View.cameraX,
+                    time = View.time,
+                    toScreenX = View.ToScreenX,
+                    toScreenY = View.ToScreenY,
+                })
+            end
         end
         if P.under ~= nil then
             View.DrawParallaxLayer(P.under)
@@ -1263,11 +1277,15 @@ function View.DrawLevel()
         L.Ground.w * 0.52 * View.ppu, 0.20 * View.ppu, 18, 44, 88, 110)
     if SpriteCache.Get(groundPath) >= 0 then
         local halfW = (View.screenW * 0.5) / View.ppu
-        local maxIdx = math.floor((L.Ground.w * 0.5) / tileW)
+        -- 瓦片中心在 (i+0.5)*tileW，覆盖 [i*tileW, (i+1)*tileW]。
+        -- 旧写法把 i 夹到 ±floor(w/2/tileW)，而瓦片是「左闭右开」不对称的：
+        -- 地面碰撞盒是 [-21.42, 21.42]，旧范围只覆盖到 -21.33，相机贴左边界（-21.44）时
+        -- 最左边会露出一条没有地砖的空隙（右侧反而多铺出一截）。改成向上取整，两端都留出余量。
+        local span = math.ceil((L.Ground.w * 0.5) / tileW)
         local i0 = math.floor((View.cameraX - halfW) / tileW) - 1
         local i1 = math.ceil((View.cameraX + halfW) / tileW) + 1
-        if i0 < -maxIdx then i0 = -maxIdx end
-        if i1 > maxIdx then i1 = maxIdx end
+        if i0 < -span then i0 = -span end
+        if i1 > span - 1 then i1 = span - 1 end
         for i = i0, i1 do
             local cx = (i + 0.5) * tileW
             SpriteCache.Draw(groundPath, View.ToScreenX(cx), gcy, View.ppu)
@@ -1581,6 +1599,14 @@ function View.DrawBases(ents)
             and Settings.Textures.BlueBase or Settings.Textures.RedBase
         SpriteCache.Draw(path, sx, sy, View.ppu)
 
+        -- 前景压雪雪条（BaseSkirt 140x18）：画在基地**前面**，把基地底边彻底埋进雪里，
+        -- 解决「基地悬空 / 底边一条硬黑线」。位置：基地贴图中心向下 21 源像素 = 世界 y -0.93。
+        -- 贴图未就绪时自动跳过，不影响基地本体显示。
+        local skirtPath = Settings.Textures.BaseSkirt
+        if skirtPath ~= nil and SpriteCache.Get(skirtPath) >= 0 then
+            SpriteCache.Draw(skirtPath, sx, View.ToScreenY(b.data.y - 0.93), View.ppu)
+        end
+
         -- 冰屋门洞暖光：像屋里生了火，轻微呼吸闪烁（蓝方门朝右，红方门朝左）
         -- 120x62 基地贴图的世界尺寸为 240/45 x 124/45，门洞中心在贴图中心偏内 8 源像素、
         -- 偏下 19 源像素：世界偏移 x = ±8*2/45 ≈ ±0.36，y = -19*2/45 ≈ -0.84。
@@ -1641,11 +1667,22 @@ function View.DrawHats(ents)
         if carried then
             drawY = sy + math.sin(View.time * 3.4 + sx * 0.035) * 1.8
             drawRot = math.sin(View.time * 2.7 + sy * 0.045) * 0.055
+        else
+            -- 掉在地上的帽子：碰撞盒半高 0.42 是按原始贴图尺寸定的，而贴图按 DrawScale 缩小后
+            -- 半高只有 ≈0.26 —— 直接按物理中心画，帽底会比地面高出 ≈0.16 世界单位（看着像悬空）。
+            -- 所以地上帽子改用 GroundDrawScale，并把贴图底边对齐到碰撞盒底边。
+            drawScale = (Settings.HatBody and Settings.HatBody.GroundDrawScale) or drawScale
+            local ws = SpriteCache.WorldSize[hatPath]
+            local visHalf = ((ws and ws[2]) or (38 / Settings.BasePpu)) * 0.5 * drawScale
+            local colliderHalf = (Settings.HatBody and Settings.HatBody.ColliderHalf) or 0.42
+            -- 贴图最底下还有 1 个透明像素行，额外补 1/45 世界单位让帽檐真正贴地
+            drawY = sy + (math.max(0, colliderHalf - visHalf) + (1 / Settings.BasePpu) * drawScale) * View.ppu
         end
 
         -- 掉在雪地上的散帽：脚下一点软阴影，帽子不再像浮在空中
         if not carried and camp == Settings.Camp.Middle then
-            SoftEllipse(ctx, sx, sy + 0.20 * View.ppu, 0.26 * View.ppu, 0.07 * View.ppu,
+            local colliderHalf = (Settings.HatBody and Settings.HatBody.ColliderHalf) or 0.42
+            SoftEllipse(ctx, sx, sy + colliderHalf * View.ppu, 0.30 * View.ppu, 0.07 * View.ppu,
                 12, 30, 64, 78)
         end
 
@@ -2362,6 +2399,32 @@ function View.DrawFloaters()
     end
 end
 
+--- 像素风方框：直角 + 2px 内描边 + 无模糊硬投影（不用圆角 / 渐变 / 模糊光晕）
+---@param ctx userdata
+---@param x number
+---@param y number
+---@param w number
+---@param h number
+---@param fill table {r,g,b,a}
+---@param border table {r,g,b,a}
+---@param shadow? table {r,g,b,a}
+local function PixelBox(ctx, x, y, w, h, fill, border, shadow)
+    if shadow ~= nil then
+        nvgBeginPath(ctx)
+        nvgRect(ctx, x + 3, y + 3, w, h)
+        nvgFillColor(ctx, nvgRGBA(shadow[1], shadow[2], shadow[3], shadow[4] or 160))
+        nvgFill(ctx)
+    end
+    nvgBeginPath(ctx)
+    nvgRect(ctx, x, y, w, h)
+    nvgFillColor(ctx, nvgRGBA(border[1], border[2], border[3], border[4] or 255))
+    nvgFill(ctx)
+    nvgBeginPath(ctx)
+    nvgRect(ctx, x + 2, y + 2, w - 4, h - 4)
+    nvgFillColor(ctx, nvgRGBA(fill[1], fill[2], fill[3], fill[4] or 255))
+    nvgFill(ctx)
+end
+
 --- 引导：顶栏下方的目标提示 + 屏幕外目标的指向箭头
 --- 只在对局中、且知道本地玩家是谁时才画
 ---@param ents table
@@ -2425,36 +2488,27 @@ function View.DrawGuides(ents)
     nvgTextAlign(ctx, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE)
     local adv = nvgTextBounds(ctx, 0, 0, hint, nil)
     local tw = adv or (#hint * 20)
-    local pillW, pillH = tw + 62, 38
-    local pillX, pillY = View.screenW * 0.5 - pillW * 0.5, insetTop + (introVisible and 118 or 72)
-    -- 白色果冻气泡胶囊 + 蓝色粗描边 + 底边投影 + 阵营色圆点徽章 + 深海军蓝文字
+    local boxW = math.floor(tw + 62)
+    local boxH = 38
+    local boxX = math.floor(View.screenW * 0.5 - boxW * 0.5)
+    local boxY = math.floor(insetTop + (introVisible and 118 or 72))
+    -- 像素风提示牌：直角 + 2px 深色内描边 + 无模糊硬投影 + 顶部一条高光带 + 方形阵营色块
+    PixelBox(ctx, boxX, boxY, boxW, boxH, { 236, 246, 255, 250 }, { 22, 46, 104, 255 },
+        { 8, 24, 64, 150 })
     nvgBeginPath(ctx)
-    nvgRoundedRect(ctx, pillX, pillY + 4, pillW, pillH, pillH * 0.5)
-    nvgFillColor(ctx, nvgRGBA(8, 24, 64, 100))
+    nvgRect(ctx, boxX + 2, boxY + 2, boxW - 4, 5)
+    nvgFillColor(ctx, nvgRGBA(255, 255, 255, 255))
     nvgFill(ctx)
     nvgBeginPath(ctx)
-    nvgRoundedRect(ctx, pillX, pillY, pillW, pillH, pillH * 0.5)
-    nvgFillPaint(ctx, nvgLinearGradient(ctx, 0, pillY, 0, pillY + pillH,
-        nvgRGBA(255, 255, 255, 248), nvgRGBA(220, 240, 255, 248)))
+    nvgRect(ctx, boxX + 12, boxY + math.floor(boxH * 0.5) - 7, 14, 14)
+    nvgFillColor(ctx, nvgRGBA(22, 46, 104, 255))
     nvgFill(ctx)
-    nvgStrokeWidth(ctx, 2.5)
-    nvgStrokeColor(ctx, nvgRGBA(44, 126, 246, 255))
-    nvgStroke(ctx)
     nvgBeginPath(ctx)
-    nvgRoundedRect(ctx, pillX + 8, pillY + 3, pillW - 16, pillH * 0.36, pillH * 0.18)
-    nvgFillPaint(ctx, nvgLinearGradient(ctx, 0, pillY + 3, 0, pillY + 3 + pillH * 0.36,
-        nvgRGBA(255, 255, 255, 200), nvgRGBA(255, 255, 255, 0)))
-    nvgFill(ctx)
-    Glow(ctx, pillX + 23, pillY + pillH * 0.5, 15, col[1], col[2], col[3], 150)
-    nvgBeginPath(ctx)
-    nvgCircle(ctx, pillX + 23, pillY + pillH * 0.5, 8)
+    nvgRect(ctx, boxX + 14, boxY + math.floor(boxH * 0.5) - 5, 10, 10)
     nvgFillColor(ctx, nvgRGBA(col[1], col[2], col[3], 255))
     nvgFill(ctx)
-    nvgStrokeWidth(ctx, 2)
-    nvgStrokeColor(ctx, nvgRGBA(255, 255, 255, 255))
-    nvgStroke(ctx)
     nvgFillColor(ctx, nvgRGBA(22, 46, 104, 250))
-    nvgText(ctx, View.screenW * 0.5 + 10, pillY + pillH * 0.5, hint, nil)
+    nvgText(ctx, math.floor(View.screenW * 0.5) + 10, boxY + boxH * 0.5 + 1, hint, nil)
 
     -- 目标在屏幕内就不用画箭头
     local sx = View.ToScreenX(tx)
@@ -2464,32 +2518,27 @@ function View.DrawGuides(ents)
     local ex = left and 44 or (View.screenW - 44)
     local ey = Util.Clamp(View.ToScreenY(ty), 120, View.screenH - 160)
     local dir = left and -1 or 1
+    ex, ey = math.floor(ex), math.floor(ey)
 
-    -- 箭头底座：带阵营色描边的圆形玻璃底
-    Glow(ctx, ex, ey, 40, col[1], col[2], col[3], 80)
-    nvgBeginPath(ctx)
-    nvgCircle(ctx, ex, ey, 22)
-    nvgFillColor(ctx, nvgRGBA(10, 20, 38, 155))
-    nvgFill(ctx)
-    nvgStrokeWidth(ctx, 1.5)
-    nvgStrokeColor(ctx, nvgRGBA(col[1], col[2], col[3], 160))
-    nvgStroke(ctx)
-
-    nvgBeginPath(ctx)
-    nvgMoveTo(ctx, ex + dir * 16, ey)
-    nvgLineTo(ctx, ex - dir * 8, ey - 13)
-    nvgLineTo(ctx, ex - dir * 8, ey + 13)
-    nvgClosePath(ctx)
-    nvgFillColor(ctx, nvgRGBA(col[1], col[2], col[3], 235))
-    nvgFill(ctx)
+    -- 像素风箭头牌：方形底座 + 硬投影 + 阶梯像素三角（不用圆、不用渐变、不用模糊光晕）
+    PixelBox(ctx, ex - 22, ey - 22, 44, 44, { 16, 28, 56, 235 }, { col[1], col[2], col[3], 255 },
+        { 0, 0, 0, 120 })
+    for step = 0, 4 do
+        local half = 13 - step * 3          -- 阶梯三角：越靠箭头尖端越窄
+        local px = ex + dir * (16 - step * 6)
+        nvgBeginPath(ctx)
+        nvgRect(ctx, px - 3, ey - half, 6, half * 2)
+        nvgFillColor(ctx, nvgRGBA(col[1], col[2], col[3], 255))
+        nvgFill(ctx)
+    end
 
     nvgFontSize(ctx, 16)
     nvgTextAlign(ctx, left and (NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE)
         or (NVG_ALIGN_RIGHT | NVG_ALIGN_MIDDLE))
-    nvgFillColor(ctx, nvgRGBA(0, 0, 0, 140))
-    nvgText(ctx, ex - dir * 19, ey + 1, label, nil)
-    nvgFillColor(ctx, nvgRGBA(255, 255, 255, 235))
-    nvgText(ctx, ex - dir * 20, ey, label, nil)
+    nvgFillColor(ctx, nvgRGBA(0, 0, 0, 170))
+    nvgText(ctx, ex - dir * 19, ey + 2, label, nil)
+    nvgFillColor(ctx, nvgRGBA(255, 255, 255, 245))
+    nvgText(ctx, ex - dir * 20, ey + 1, label, nil)
 end
 
 --- 蓄力时的抛物线预览（与投掷完全同一套公式）

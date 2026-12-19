@@ -14,58 +14,15 @@ local SafeArea = require("core.SafeArea")
 local Viewport = require("core.Viewport")
 
 local UI = require("urhox-libs/UI")
-local Style = require("urhox-libs/UI/Core/Style")
 
--- 球球大作战风糖果配色：深海军蓝文字（在亮白/亮蓝卡片上都清晰）
+-- 深海军蓝文字（在亮白/亮蓝卡片上都清晰）
 local BROWN_DARK = { 20, 42, 96, 255 }
 local BROWN_TEXT = { 46, 76, 138, 255 }
 local BROWN_SOFT = { 68, 98, 158, 245 }
 
--- 按钮配色（糖果高饱和渐变 + 深色粗描边 + 底部硬投影 3D 气泡 + 顶部内高光）：
--- from=顶部亮色，to=底部主色，text=文字色，rim=描边色。
-local BTN_TONES = {
-    red    = { from = { 255, 132, 150, 255 }, to = { 255, 58, 104, 255 },  text = { 255, 252, 252, 255 }, rim = { 176, 20, 62, 255 } },
-    blue   = { from = { 104, 224, 255, 255 }, to = { 40, 140, 255, 255 },  text = { 255, 255, 255, 255 }, rim = { 12, 76, 190, 255 } },
-    green  = { from = { 164, 246, 108, 255 }, to = { 52, 204, 86, 255 },   text = { 255, 255, 255, 255 }, rim = { 12, 118, 46, 255 } },
-    gold   = { from = { 255, 240, 112, 255 }, to = { 255, 166, 22, 255 },  text = { 104, 44, 0, 255 },    rim = { 186, 90, 0, 255 } },
-    purple = { from = { 198, 152, 255, 255 }, to = { 124, 84, 250, 255 },  text = { 255, 252, 255, 255 }, rim = { 64, 30, 160, 255 } },
-}
-for _, tone in pairs(BTN_TONES) do
-    tone.grad = { direction = "to-bottom", from = tone.from, to = tone.to }
-    tone.hoverGrad = { direction = "to-bottom",
-        from = Style.Lighten(tone.from, 0.16), to = Style.Lighten(tone.to, 0.10) }
-    tone.pressedGrad = { direction = "to-bottom",
-        from = Style.Darken(tone.from, 0.10), to = Style.Darken(tone.to, 0.08) }
-    tone.shadow = {
-        { x = 0, y = 4, blur = 0, spread = 0, color = { 8, 30, 86, 150 } },          -- 硬底边：气泡 3D 厚度
-        { x = 0, y = 7, blur = 12, spread = 0, color = { 4, 18, 64, 80 } },          -- 外投影
-        { x = 0, y = 3, blur = 6, spread = 0, color = { 255, 255, 255, 150 }, inset = true },   -- 顶部果冻高光
-        { x = 0, y = -4, blur = 8, spread = 0, color = { 0, 18, 64, 52 }, inset = true },       -- 底部内暗边
-    }
-end
-
--- BP 选角配色：同一角色被多人重复选中时按“第几次出现”顺延颜色，保证重复角色颜色不同。
--- 基础色按角色顺序错开（垃圾桶金 / 雷电蓝 / 茄子绿 / 桃子紫 / 白桶红 / 饭团青 / 蘑菇莓粉 / 布丁橙），每重复一次取下一个颜色。
-local PICK_TONES = {
-    { key = "gold",   from = { 255, 240, 112, 255 }, to = { 255, 166, 22, 255 },  rim = { 178, 92, 0, 255 },  text = { 96, 44, 0, 255 } },
-    { key = "blue",   from = { 104, 224, 255, 255 }, to = { 40, 140, 255, 255 },  rim = { 12, 76, 190, 255 }, text = { 10, 52, 140, 255 } },
-    { key = "green",  from = { 164, 246, 108, 255 }, to = { 52, 204, 86, 255 },   rim = { 12, 118, 46, 255 }, text = { 10, 84, 34, 255 } },
-    { key = "purple", from = { 198, 152, 255, 255 }, to = { 124, 84, 250, 255 },  rim = { 64, 30, 160, 255 }, text = { 48, 20, 126, 255 } },
-    { key = "red",    from = { 255, 132, 150, 255 }, to = { 255, 58, 104, 255 },  rim = { 176, 20, 62, 255 }, text = { 124, 12, 44, 255 } },
-    { key = "cyan",   from = { 120, 252, 238, 255 }, to = { 20, 190, 214, 255 },  rim = { 6, 104, 130, 255 }, text = { 4, 72, 92, 255 } },
-    { key = "rose",   from = { 255, 186, 238, 255 }, to = { 226, 78, 200, 255 },  rim = { 138, 28, 128, 255 },  text = { 84, 16, 80, 255 } },
-    { key = "orange", from = { 255, 208, 140, 255 }, to = { 246, 118, 36, 255 },  rim = { 154, 62, 8, 255 },    text = { 96, 38, 4, 255 } },
-}
-for _, tone in ipairs(PICK_TONES) do
-    tone.grad = { direction = "to-bottom", from = tone.from, to = tone.to }
-    tone.cardGrad = { direction = "to-bottom", from = { 255, 255, 255, 255 }, to = Style.Lighten(tone.to, 0.74) }
-    tone.shadow = {
-        { x = 0, y = 3, blur = 0, spread = 0,
-            color = { tone.rim[1] * 0.55, tone.rim[2] * 0.55, tone.rim[3] * 0.55, 180 } },
-        { x = 0, y = 5, blur = 10, spread = 0, color = { 8, 30, 86, 70 } },
-        { x = 0, y = 2, blur = 4, spread = 0, color = { 255, 255, 255, 210 }, inset = true },
-    }
-end
+-- 按钮 / 选角 / 卡片像素配色（直角 + 2px 深色描边 + 零模糊硬投影，详见 config.UiSkin）
+local BTN_TONES = require("config.UiSkin").TONES
+local PICK_TONES = require("config.UiSkin").PICK_TONES
 
 -- 角色基础色索引（按 CharacterOrder 错开），与“第几次被选中”相加后对配色数取模
 local CHAR_BASE_TONE = {}
@@ -83,34 +40,23 @@ local function PickToneFor(charId, occ)
     return PICK_TONES[idx]
 end
 
---- 把某个配色的渐变/描边/文字色套到按钮上（初始化与动态换色共用）
+--- 把某个配色的 flat 填色/描边/文字色/硬投影套到按钮上（初始化与动态换色共用）
 ---@param btn table
 ---@param tone table BTN_TONES 条目
 local function ApplyToneToButton(btn, tone)
     if btn == nil or btn.SetProp == nil or tone == nil then return end
-    btn:SetProp("backgroundGradient", tone.grad)
-    btn:SetProp("hoverBackgroundGradient", tone.hoverGrad)
-    btn:SetProp("pressedBackgroundGradient", tone.pressedGrad)
+    btn:SetProp("backgroundColor", tone.fill)
+    btn:SetProp("hoverBackgroundColor", tone.hover)
+    btn:SetProp("pressedBackgroundColor", tone.pressed)
     btn:SetProp("borderColor", tone.rim)
     btn:SetProp("textColor", tone.text)
     btn:SetProp("boxShadow", tone.shadow)
-    btn:SetProp("borderWidth", 2.5)
+    btn:SetProp("borderWidth", 2)
+    btn:SetProp("borderRadius", 0)
+    btn:SetProp("backgroundGradient", nil)
 end
 
--- 亮白蓝果冻气泡卡片：亮白→冰蓝纵向渐变 + 蓝色粗描边 + 底部厚边与外投影 + 顶部内高光
-local CARD_STYLE = {
-    gradient = { direction = "to-bottom",
-        from = { 255, 255, 255, 255 }, to = { 222, 242, 255, 255 } },
-    radius = 32,
-    rim = { 42, 122, 244, 255 },
-    borderWidth = 3,
-    shadow = {
-        { x = 0, y = 9, blur = 0, spread = 0, color = { 16, 62, 168, 190 } },
-        { x = 0, y = 18, blur = 34, spread = 0, color = { 4, 16, 60, 140 } },
-        { x = 0, y = 5, blur = 10, spread = 0, color = { 255, 255, 255, 220 }, inset = true },
-        { x = 0, y = -8, blur = 14, spread = 0, color = { 118, 188, 255, 100 }, inset = true },
-    },
-}
+-- 通用卡片面板像素样式见 config.UiSkin.CARD_STYLE
 
 local Menu = {}
 
@@ -330,9 +276,7 @@ function Menu.Init(onStart, onRestart, onDifficulty, initialDifficulty, opts)
     diamonds_ = Profile.GetDiamonds()
 
     UI.Init({
-        fonts = {
-            { family = "sans", weights = { normal = "Fonts/MiSans-Regular.ttf", bold = "Fonts/Bold.ttf" } },
-        },
+        theme = require("config.UiSkin").BuildTheme(),
         scale = UI.Scale.DEFAULT,
     })
 
@@ -832,65 +776,33 @@ end
 ---@param props table?
 ---@return table
 local function SmoothButton(tone, props)
-    props = props or {}
-    local key = TONE_ALIAS[tone] or tone
-    local t = BTN_TONES[key] or BTN_TONES.red
-    props.backgroundGradient = t.grad
-    props.hoverBackgroundGradient = t.hoverGrad
-    props.pressedBackgroundGradient = t.pressedGrad
-    props.borderRadius = 999
-    props.borderWidth = 2.5
-    props.borderColor = t.rim
-    props.boxShadow = t.shadow
-    props.textColor = props.textColor or t.text
-    props.fontWeight = props.fontWeight or "bold"
-    if props.height == nil then props.height = 48 end
-    if props.width == nil and props.minWidth == nil then props.minWidth = 120 end
-    if props.paddingHorizontal == nil then props.paddingHorizontal = 12 end
-    return props
+    return require("config.UiSkin").SmoothButton(tone, props)
 end
 
---- 奶油色圆角卡片面板
+--- 像素风卡片面板 props
 ---@param props table?
 ---@return table
 local function CardPanel(props)
-    props = props or {}
-    props.backgroundGradient = CARD_STYLE.gradient
-    props.borderRadius = CARD_STYLE.radius
-    props.borderWidth = CARD_STYLE.borderWidth
-    props.borderColor = CARD_STYLE.rim
-    props.boxShadow = CARD_STYLE.shadow
-    return props
+    return require("config.UiSkin").CardPanel(props)
 end
 
---- 圆角头像底座：暖色浅渐变 + 细描边 + 轻投影/内高光
+--- 像素风头像底座 props：直角方块 + 2px 白描边 + 硬投影
 ---@param props table
 ---@param boxSize number 底座边长（基准像素）
 local function ApplyAvatarBox(props, boxSize)
-    -- 亮蓝果冻头像气泡：白→天蓝渐变 + 白色粗描边 + 蓝色 3D 底边，像球球大作战的圆形头像徽章
-    props.backgroundGradient = { direction = "to-bottom",
-        from = { 120, 222, 255, 255 }, to = { 44, 142, 255, 255 } }
-    props.borderRadius = math.max(10, math.floor(boxSize * 0.34))
-    props.borderWidth = 2.5
-    props.borderColor = { 255, 255, 255, 255 }
-    props.boxShadow = {
-        { x = 0, y = 3, blur = 0, spread = 0, color = { 18, 74, 182, 170 } },
-        { x = 0, y = 5, blur = 9, spread = 0, color = { 10, 40, 120, 80 } },
-        { x = 0, y = 2, blur = 5, spread = 0, color = { 255, 255, 255, 170 }, inset = true },
-    }
-    return props
+    return require("config.UiSkin").ApplyAvatarBox(props, boxSize)
 end
 
 ---@param imagePath string
 ---@param size integer
 ---@param bgColor table?
----@return table 带圆角底板的头像控件
+---@return table 带直角底板的头像控件
 local function PortraitBox(imagePath, size, bgColor)
     local boxSize = size + 12
     local inner = UI.Panel {
         width = size,
         height = size,
-        borderRadius = math.max(6, math.floor(size * 0.26)),
+        borderRadius = 0,
         backgroundImage = imagePath,
         backgroundFit = "contain",
     }
@@ -905,7 +817,7 @@ local function PortraitBox(imagePath, size, bgColor)
     return box, inner
 end
 
---- 金币徽章胶囊（主界面右上角与 BP 标题栏共用外观）：亮黄→橙金渐变 + 深金粗描边 + 3D 投影 + 顶部内高光
+--- 金币徽章（主界面右上角与 BP 标题栏共用外观）：暖黄 flat 填色 + 深金 2px 描边 + 硬投影
 ---@param label table 显示金币数字的 Label（调用方保留引用以便 RefreshCoins 更新）
 ---@return table
 local function CoinBadge(label)
@@ -916,7 +828,7 @@ local function CoinBadge(label)
         backgroundFit = "contain",
         flexShrink = 0,
     }
-    local badge = UI.Panel {
+    local badge = UI.Panel(require("config.UiSkin").BadgeProps("coin", {
         id = "coinBadge",
         flexDirection = "row",
         alignItems = "center",
@@ -928,23 +840,13 @@ local function CoinBadge(label)
         minWidth = 126,
         height = 40,
         flexShrink = 0,
-        backgroundGradient = { direction = "to-bottom",
-            from = { 255, 244, 168, 255 }, to = { 255, 184, 38, 255 } },
-        borderRadius = 999,
-        borderWidth = 2.5,
-        borderColor = { 186, 96, 0, 255 },
-        boxShadow = {
-            { x = 0, y = 3, blur = 0, spread = 0, color = { 12, 40, 96, 140 } },
-            { x = 0, y = 5, blur = 10, spread = 0, color = { 4, 18, 64, 70 } },
-            { x = 0, y = 2, blur = 5, spread = 0, color = { 255, 255, 255, 170 }, inset = true },
-        },
         children = { icon, label },
-    }
+    }))
     badge.icon_ = icon
     return badge
 end
 
---- 通用货币徽章胶囊（金币=暖黄渐变 / 钻石=冰蓝渐变；主界面、BP 标题栏、商店共用）
+--- 通用货币徽章（金币暖黄 / 钻石冰蓝；主界面、BP 标题栏、商店共用）
 ---@param imagePath string
 ---@param label table
 ---@param kind string "coin"|"diamond"
@@ -952,12 +854,6 @@ end
 ---@return table
 local function CurrencyBadge(imagePath, label, kind, props)
     props = props or {}
-    local from, to, rim
-    if kind == "diamond" then
-        from, to, rim = { 200, 248, 255, 255 }, { 72, 170, 255, 255 }, { 18, 86, 190, 255 }
-    else
-        from, to, rim = { 255, 244, 168, 255 }, { 255, 184, 38, 255 }, { 186, 96, 0, 255 }
-    end
     local iconSize = props.iconSize or 22
     local w = props.width
     local icon = UI.Panel {
@@ -967,7 +863,7 @@ local function CurrencyBadge(imagePath, label, kind, props)
         backgroundFit = "contain",
         flexShrink = 0,
     }
-    local badge = UI.Panel {
+    local badge = UI.Panel(require("config.UiSkin").BadgeProps(kind, {
         flexDirection = "row",
         alignItems = "center",
         justifyContent = "flex-start",
@@ -978,22 +874,13 @@ local function CurrencyBadge(imagePath, label, kind, props)
         minWidth = w,
         height = props.height or 40,
         flexShrink = 0,
-        backgroundGradient = { direction = "to-bottom", from = from, to = to },
-        borderRadius = 999,
-        borderWidth = props.borderWidth or 2.5,
-        borderColor = rim,
-        boxShadow = {
-            { x = 0, y = 3, blur = 0, spread = 0, color = { 12, 40, 96, 140 } },
-            { x = 0, y = 5, blur = 10, spread = 0, color = { 4, 18, 64, 70 } },
-            { x = 0, y = 2, blur = 5, spread = 0, color = { 255, 255, 255, 170 }, inset = true },
-        },
         children = { icon, label },
-    }
+    }))
     badge.icon_ = icon
     return badge
 end
 
---- 钻石徽章胶囊（主界面右上角与 BP 标题栏用）
+--- 钻石徽章（主界面右上角与 BP 标题栏用）
 local function DiamondBadge(label)
     return CurrencyBadge(Settings.UI.DiamondImage, label, "diamond", { width = 126, height = 40 })
 end
@@ -1007,7 +894,7 @@ local function PickCard(id)
     local portrait = UI.Panel {
         width = 30,
         height = 30,
-        borderRadius = 8,
+        borderRadius = 0,
         backgroundImage = Settings.SkinPortraitPath(defaultSkin.id),
         backgroundFit = "contain",
     }
@@ -1059,12 +946,12 @@ local function PickCard(id)
         flexShrink = 1,
         minWidth = 0,
         padding = 4,
-        borderRadius = 22,
-        borderWidth = 3,
+        borderRadius = 0,
+        borderWidth = 2,
         borderColor = blue.rim,
-        backgroundGradient = blue.grad,
-        hoverBackgroundGradient = blue.hoverGrad,
-        pressedBackgroundGradient = blue.pressedGrad,
+        backgroundColor = blue.fill,
+        hoverBackgroundColor = blue.hover,
+        pressedBackgroundColor = blue.pressed,
         boxShadow = blue.shadow,
         alignItems = "center",
         justifyContent = "center",
@@ -1093,12 +980,14 @@ local function ApplyPickCardTone(card, isSelected)
     if card == nil then return end
     local tone = isSelected and BTN_TONES.gold or BTN_TONES.blue
     local btn = card.btn
-    btn:SetProp("backgroundGradient", tone.grad)
-    btn:SetProp("hoverBackgroundGradient", tone.hoverGrad)
-    btn:SetProp("pressedBackgroundGradient", tone.pressedGrad)
+    btn:SetProp("backgroundColor", tone.fill)
+    btn:SetProp("hoverBackgroundColor", tone.hover)
+    btn:SetProp("pressedBackgroundColor", tone.pressed)
     btn:SetProp("borderColor", tone.rim)
     btn:SetProp("boxShadow", tone.shadow)
-    btn:SetProp("borderWidth", 3)
+    btn:SetProp("borderWidth", 2)
+    btn:SetProp("borderRadius", 0)
+    btn:SetProp("backgroundGradient", nil)
     if isSelected then
         card.nameLabel:SetFontColor({ 104, 44, 0, 255 })
         card.roleLabel:SetFontColor({ 132, 66, 4, 255 })
@@ -1119,7 +1008,7 @@ local function SlotCard(index)
     local portrait = UI.Panel {
         width = 30,
         height = 30,
-        borderRadius = 8,
+        borderRadius = 0,
         backgroundImage = Settings.SkinPortraitPath(Settings.DefaultSkinFor("lazi").id),
         backgroundFit = "contain",
     }
@@ -1129,13 +1018,12 @@ local function SlotCard(index)
         alignItems = "center",
         justifyContent = "center",
         flexShrink = 0,
-        borderRadius = 13,
+        borderRadius = 0,
         borderWidth = 2,
         borderColor = { 255, 255, 255, 255 },
-        backgroundGradient = PICK_TONES[1].grad,
+        backgroundColor = PICK_TONES[1].avatarFill,
         boxShadow = {
-            { x = 0, y = 2, blur = 0, spread = 0, color = { 8, 30, 86, 90 } },
-            { x = 0, y = 2, blur = 4, spread = 0, color = { 255, 255, 255, 170 }, inset = true },
+            { x = 3, y = 3, blur = 0, spread = 0, color = { 18, 74, 182, 170 } },
         },
         children = { portrait },
     }
@@ -1162,10 +1050,10 @@ local function SlotCard(index)
         gap = 7,
         height = 62,
         paddingHorizontal = 8,
-        borderRadius = 16,
-        borderWidth = 3,
+        borderRadius = 0,
+        borderWidth = 2,
         borderColor = PICK_TONES[1].rim,
-        backgroundGradient = PICK_TONES[1].cardGrad,
+        backgroundColor = PICK_TONES[1].cardFill,
         boxShadow = PICK_TONES[1].shadow,
         children = {
             avatarBox,
@@ -1200,14 +1088,12 @@ local function SlotCard(index)
                     justifyContent = "center",
                     paddingHorizontal = 8,
                     height = 22,
-                    borderRadius = 999,
+                    borderRadius = 0,
                     borderWidth = 2,
                     borderColor = { 176, 92, 0, 255 },
-                    backgroundGradient = { direction = "to-bottom",
-                        from = { 255, 246, 150, 255 }, to = { 255, 180, 32, 255 } },
+                    backgroundColor = { 255, 180, 32, 255 },
                     boxShadow = {
-                        { x = 0, y = 2, blur = 0, spread = 0, color = { 120, 60, 0, 150 } },
-                        { x = 0, y = 3, blur = 6, spread = 0, color = { 4, 18, 64, 70 } },
+                        { x = 3, y = 3, blur = 0, spread = 0, color = { 120, 60, 0, 150 } },
                     },
                     children = {
                         UI.Label {
@@ -1264,12 +1150,10 @@ local function TeamGroup(camp, titleText, indices)
         minWidth = 0,
         gap = 4,
         padding = 8,
-        borderRadius = 22,
+        borderRadius = 0,
         borderWidth = 2,
         borderColor = isBlue and { 120, 190, 255, 220 } or { 255, 150, 160, 220 },
-        backgroundGradient = isBlue
-            and { direction = "to-bottom", from = { 236, 248, 255, 235 }, to = { 214, 238, 255, 235 } }
-            or { direction = "to-bottom", from = { 255, 240, 242, 235 }, to = { 255, 222, 228, 235 } },
+        backgroundColor = isBlue and { 232, 244, 255, 235 } or { 255, 238, 242, 235 },
         children = { label, slotContainer },
     }
 end
@@ -1296,9 +1180,11 @@ local function RefreshBP()
         slot.roleLabel:SetText(c.role)
         slot.nameLabel:SetFontColor(tone.text)
         slot.card:SetProp("borderColor", tone.rim)
-        slot.card:SetProp("backgroundGradient", tone.cardGrad)
+        slot.card:SetProp("backgroundColor", tone.cardFill)
         slot.card:SetProp("boxShadow", tone.shadow)
-        slot.avatarBox:SetProp("backgroundGradient", tone.grad)
+        slot.card:SetProp("backgroundGradient", nil)
+        slot.avatarBox:SetProp("backgroundColor", tone.avatarFill)
+        slot.avatarBox:SetProp("backgroundGradient", nil)
         local skinId = Profile.GetEquippedSkinId(charId)
         slot.portrait:SetProp("backgroundImage", Settings.SkinPortraitPath(skinId))
     end
@@ -1550,10 +1436,8 @@ function Menu.Build()
         whiteSpace = "nowrap",
         paddingHorizontal = 10,
         paddingVertical = 3,
-        borderRadius = 999,
-        backgroundColor = { 255, 220, 120, 255 },
-        backgroundGradient = { direction = "to-bottom",
-            from = { 255, 246, 168, 255 }, to = { 255, 204, 70, 255 } },
+        borderRadius = 0,
+        backgroundColor = { 255, 204, 70, 255 },
         borderWidth = 2,
         borderColor = { 200, 120, 20, 255 },
     }
@@ -1617,7 +1501,7 @@ function Menu.Build()
     homePortrait_ = UI.Panel {
         width = 38,
         height = 38,
-        borderRadius = 12,
+        borderRadius = 0,
         backgroundImage = Settings.SkinPortraitPath(Profile.GetEquippedSkinId(selected_)),
         backgroundFit = "contain",
     }
@@ -1663,18 +1547,16 @@ function Menu.Build()
     }
     local expFill = UI.Panel {
         height = "100%",
-        backgroundGradient = { direction = "to-bottom",
-            from = { 255, 236, 130, 255 }, to = { 255, 170, 40, 255 } },
-        borderRadius = 3,
+        backgroundColor = { 255, 170, 40, 255 },
+        borderRadius = 0,
     }
     local expBar = UI.Panel {
         width = 110,
         height = 8,
-        borderRadius = 4,
-        borderWidth = 1.5,
+        borderRadius = 0,
+        borderWidth = 2,
         borderColor = { 255, 255, 255, 220 },
-        backgroundGradient = { direction = "to-bottom",
-            from = { 28, 56, 116, 220 }, to = { 18, 40, 88, 220 } },
+        backgroundColor = { 18, 40, 88, 220 },
         children = { expFill },
     }
     local expLabel = UI.Label {
@@ -1781,13 +1663,12 @@ function Menu.Build()
         whiteSpace = "nowrap",
         paddingHorizontal = 14,
         paddingVertical = 4,
-        borderRadius = 999,
-        backgroundGradient = { direction = "to-bottom",
-            from = { 118, 214, 255, 250 }, to = { 44, 132, 250, 250 } },
+        borderRadius = 0,
+        backgroundColor = { 44, 132, 250, 250 },
         borderWidth = 2,
         borderColor = { 255, 255, 255, 235 },
         boxShadow = {
-            { x = 0, y = 2, blur = 0, spread = 0, color = { 10, 52, 140, 170 } },
+            { x = 3, y = 3, blur = 0, spread = 0, color = { 10, 52, 140, 170 } },
         },
     }
     startButton_ = UI.Button(SmoothButton("gold", {
@@ -1828,16 +1709,13 @@ function Menu.Build()
         paddingHorizontal = 24,
         gap = 12,
         alignItems = "center",
-        -- 半透明白→冰蓝果冻卡：演示对局（角色/雪球/帽子）透出来，深海军蓝文字保持可读
-        backgroundGradient = { direction = "to-bottom",
-            from = { 248, 253, 255, 200 }, to = { 186, 224, 255, 156 } },
-        borderRadius = 36,
-        borderWidth = 3,
+        -- 半透冰蓝像素卡：演示对局（角色/雪球/帽子）透出来，深海军蓝文字保持可读
+        backgroundColor = { 210, 234, 255, 176 },
+        borderRadius = 0,
+        borderWidth = 2,
         borderColor = { 255, 255, 255, 200 },
         boxShadow = {
-            { x = 0, y = 10, blur = 0, spread = 0, color = { 6, 22, 64, 120 } },
-            { x = 0, y = 22, blur = 44, spread = 0, color = { 2, 10, 40, 110 } },
-            { x = 0, y = 4, blur = 10, spread = 0, color = { 255, 255, 255, 190 }, inset = true },
+            { x = 4, y = 4, blur = 0, spread = 0, color = { 6, 22, 64, 140 } },
         },
         children = { homeLogo_, homeModeTag_, startButton_, homeSubtitle_, homeControls_ },
     }
@@ -1856,7 +1734,7 @@ function Menu.Build()
         text = Text.helpButton,
         variant = "secondary",
         fontSize = 13,
-        height = 40,
+        height = 44,
         paddingHorizontal = 16,
         onClick = function()
             helpWasTutorial_ = false
@@ -1867,7 +1745,7 @@ function Menu.Build()
         text = string.format(Text.shopButtonFormat, Profile.GetCoins()),
         variant = "secondary",
         fontSize = 13,
-        height = 40,
+        height = 44,
         paddingHorizontal = 16,
         onClick = function()
             Menu.ShowShop()
@@ -1877,7 +1755,7 @@ function Menu.Build()
         text = SettingsButtonText(),
         variant = "secondary",
         fontSize = 13,
-        height = 40,
+        height = 44,
         paddingHorizontal = 16,
         onClick = function()
             Menu.ShowSettings()
@@ -1887,7 +1765,7 @@ function Menu.Build()
         text = Text.menuExitButton,
         variant = "secondary",
         fontSize = 13,
-        height = 40,
+        height = 44,
         paddingHorizontal = 16,
         onClick = function()
             Menu.ShowExitConfirm()
@@ -1897,7 +1775,7 @@ function Menu.Build()
         text = Text.rankButton,
         variant = "secondary",
         fontSize = 13,
-        height = 40,
+        height = 44,
         paddingHorizontal = 16,
         onClick = function()
             Menu.SetMode("ranked")
@@ -1913,12 +1791,12 @@ function Menu.Build()
         alignItems = "center",
         justifyContent = "center",
         padding = 7,
-        borderRadius = 999,
+        borderRadius = 0,
         backgroundColor = { 8, 24, 64, 112 },
         borderWidth = 2,
         borderColor = { 255, 255, 255, 70 },
         boxShadow = {
-            { x = 0, y = 6, blur = 18, spread = 0, color = { 2, 10, 36, 120 } },
+            { x = 4, y = 4, blur = 0, spread = 0, color = { 2, 10, 36, 140 } },
         },
         children = secondaryButtons_,
     }
@@ -1957,9 +1835,9 @@ function Menu.Build()
         text = Text.pauseButton,
         variant = "secondary",
         fontSize = 16,
-        height = 46,
+        height = 48,
         paddingHorizontal = 18,
-        borderWidth = 3,
+        borderWidth = 2,
         position = "absolute",
         top = 12, right = 14,
         pointerEvents = "auto",
@@ -2036,6 +1914,7 @@ function Menu.Build()
     muteToggle_ = UI.Toggle {
         label = Text.muteLabel,
         labelTextColor = BROWN_DARK,
+        height = 44,
         value = not muted_,
         onChange = function(_, value)
             muted_ = not (value == true)
@@ -2047,6 +1926,7 @@ function Menu.Build()
     musicToggle_ = UI.Toggle {
         label = Text.musicLabel,
         labelTextColor = BROWN_DARK,
+        height = 44,
         value = musicOn_,
         onChange = function(_, value)
             musicOn_ = value == true
@@ -2102,10 +1982,10 @@ function Menu.Build()
                 local btn = UI.Panel {
                     width = 44,
                     height = 44,
-                    borderRadius = 10,
+                    borderRadius = 0,
                     backgroundImage = f.path,
                     backgroundFit = "contain",
-                    borderWidth = 3,
+                    borderWidth = 2,
                     borderColor = { 70, 110, 180, 200 },
                     onClick = function()
                         Menu.EquipFrame(f.id)
@@ -2475,32 +2355,20 @@ function Menu.Build()
         backgroundFit = "contain",
         flexShrink = 0,
     }
-    local shopCoinPill = UI.Panel {
+    local shopCoinPill = UI.Panel(require("config.UiSkin").BadgeProps("coin", {
         id = "shopCoinPill",
         allowOverflow = true,
         flexDirection = "row", alignItems = "center", gap = 6,
-        paddingHorizontal = 12, height = 40, borderRadius = 999,
-        backgroundGradient = { direction = "to-bottom", from = { 255, 244, 168, 255 }, to = { 255, 184, 38, 255 } },
-        borderWidth = 2.5, borderColor = { 186, 96, 0, 255 },
-        boxShadow = {
-            { x = 0, y = 3, blur = 0, spread = 0, color = { 12, 40, 96, 140 } },
-            { x = 0, y = 2, blur = 5, spread = 0, color = { 255, 255, 255, 170 }, inset = true },
-        },
+        paddingHorizontal = 12, height = 40,
         children = { shopCoinIcon_, shopCoinsLabel_ },
-    }
-    local shopDiamondPill = UI.Panel {
+    }))
+    local shopDiamondPill = UI.Panel(require("config.UiSkin").BadgeProps("diamond", {
         id = "shopDiamondPill",
         allowOverflow = true,
         flexDirection = "row", alignItems = "center", gap = 6,
-        paddingHorizontal = 12, height = 40, borderRadius = 999,
-        backgroundGradient = { direction = "to-bottom", from = { 200, 248, 255, 255 }, to = { 72, 170, 255, 255 } },
-        borderWidth = 2.5, borderColor = { 18, 86, 190, 255 },
-        boxShadow = {
-            { x = 0, y = 3, blur = 0, spread = 0, color = { 12, 40, 96, 140 } },
-            { x = 0, y = 2, blur = 5, spread = 0, color = { 255, 255, 255, 170 }, inset = true },
-        },
+        paddingHorizontal = 12, height = 40,
         children = { shopDiamondIcon_, shopDiamondsLabel_ },
-    }
+    }))
     shopCoinPill_ = shopCoinPill
     shopDiamondPill_ = shopDiamondPill
     shopMsgLabel_ = UI.Label {
@@ -2630,15 +2498,12 @@ function Menu.Build()
                 padding = 12,
                 gap = 8,
                 alignItems = "center",
-                borderRadius = 24,
-                borderWidth = 3,
+                borderRadius = 0,
+                borderWidth = 2,
                 borderColor = { 120, 190, 255, 220 },
-                backgroundGradient = { direction = "to-bottom",
-                    from = { 255, 255, 255, 250 }, to = { 224, 242, 255, 250 } },
+                backgroundColor = { 236, 246, 255, 250 },
                 boxShadow = {
-                    { x = 0, y = 6, blur = 0, spread = 0, color = { 16, 62, 168, 120 } },
-                    { x = 0, y = 10, blur = 18, spread = 0, color = { 4, 16, 60, 70 } },
-                    { x = 0, y = 3, blur = 8, spread = 0, color = { 255, 255, 255, 200 }, inset = true },
+                    { x = 4, y = 4, blur = 0, spread = 0, color = { 16, 62, 168, 130 } },
                 },
                 children = { nameLabel, roleLabel, box, btn },
             }
@@ -3071,7 +2936,7 @@ local function ShopDensityConfig(compact, isMobile, vw, vh, availW, availH)
     local pad = compact and 10 or 18
     local gap = compact and 6 or 10
     local headerH = compact and 42 or 52
-    local tabH = compact and 40 or 50
+    local tabH = compact and 44 or 50
     local msgH = compact and 18 or 22
     local cardW = math.min(1360, math.floor(availW))
     if cardW < 240 then cardW = 240 end
@@ -3113,7 +2978,7 @@ local function ShopDensityConfig(compact, isMobile, vw, vh, availW, availH)
     local pillPad = compact and 8 or 12
     local pillGap = compact and 4 or 6
     local titleFont = compact and 19 or 26
-    local closeH = compact and 36 or 46
+    local closeH = compact and 44 or 46
     local closeW = compact and 78 or 120
     local closeFont = compact and 14 or 18
     local closePad = compact and 6 or 12
@@ -3127,7 +2992,7 @@ local function ShopDensityConfig(compact, isMobile, vw, vh, availW, availH)
     local tight = vh <= wfit.TightHeight
     local short = vh <= wfit.ShortHeight
     local wheelResultH = tight and wfit.TightResultH or (compact and 24 or 32)
-    local wheelBtnH = tight and wfit.TightBtnH or (compact and 44 or 54)
+    local wheelBtnH = math.max(44, tight and wfit.TightBtnH or (compact and 44 or 54))
     local wheelBtnFont = tight and wfit.TightBtnFont or (compact and 14 or 18)
     local wheelCostH = tight and wfit.TightCostH or (compact and 18 or 22)
     local wheelCostFont = compact and 13 or 15
@@ -3152,8 +3017,8 @@ local function ShopDensityConfig(compact, isMobile, vw, vh, availW, availH)
         msgH = msgH, msgFont = msgFont,
         cardW = cardW, cardH = cardH, pageH = pageH,
         portrait = portrait, boxSize = portrait + 12,
-        boxRadius = math.max(10, math.floor((portrait + 12) * 0.34)),
-        innerRadius = math.max(6, math.floor(portrait * 0.26)),
+        boxRadius = 0,
+        innerRadius = 0,
         cols = cols, gridGap = gridGap, itemW = itemW, cardPad = cardPad,
         nameFont = nameFont, roleFont = roleFont,
         btnW = btnW, btnH = btnH, btnFont = btnFont,
@@ -3241,20 +3106,20 @@ local function ApplyShopDensity(compact, isMobile, vw, vh, availW, availH)
         entry.card:SetProp("width", cfg.itemW)
         entry.card:SetProp("padding", cfg.cardPad)
         entry.card:SetProp("gap", cfg.compact and 4 or 6)
-        entry.card:SetProp("borderRadius", cfg.compact and 18 or 24)
+        entry.card:SetProp("borderRadius", 0)
         SetLabelFont(entry.nameLabel, cfg.nameFont)
         SetLabelFont(entry.roleLabel, cfg.roleFont)
         entry.box:SetProp("width", cfg.boxSize)
         entry.box:SetProp("height", cfg.boxSize)
-        entry.box:SetProp("borderRadius", cfg.boxRadius)
+        entry.box:SetProp("borderRadius", 0)
         entry.inner:SetProp("width", cfg.portrait)
         entry.inner:SetProp("height", cfg.portrait)
-        entry.inner:SetProp("borderRadius", cfg.innerRadius)
+        entry.inner:SetProp("borderRadius", 0)
         entry.btn:SetProp("width", cfg.btnW)
         entry.btn:SetProp("height", cfg.btnH)
         entry.btn:SetProp("fontSize", cfg.btnFont)
         entry.btn:SetProp("paddingHorizontal", cfg.compact and 4 or 8)
-        entry.btn:SetProp("borderRadius", cfg.compact and 16 or 20)
+        entry.btn:SetProp("borderRadius", 0)
     end
 
     if wheelStage_ then
@@ -3316,12 +3181,12 @@ local function ApplyTopBars(compact, isMobile)
     if homeAvatarBox_ then
         homeAvatarBox_:SetProp("width", avatar)
         homeAvatarBox_:SetProp("height", avatar)
-        homeAvatarBox_:SetProp("borderRadius", avatarR)
+        homeAvatarBox_:SetProp("borderRadius", 0)
     end
     if homePortrait_ then
         homePortrait_:SetProp("width", portrait)
         homePortrait_:SetProp("height", portrait)
-        homePortrait_:SetProp("borderRadius", portraitR)
+        homePortrait_:SetProp("borderRadius", 0)
     end
     if homeNameLabel_ then SetLabelFont(homeNameLabel_, nameFont) end
     if homeCharLabel_ then SetLabelFont(homeCharLabel_, charFont) end
@@ -3409,13 +3274,13 @@ ApplyDensity = function()
     local shortLandscape = vw >= vh and vh <= dockFit.ShortHeight and (vw / vh) <= dockFit.ShortLandscapeAspect
     Menu.mobileFit = Menu.mobileFit or {}
     Menu.mobileFit.shortLandscape = shortLandscape
-    local dockHeight = shortLandscape and dockFit.ShortLandscapeHeight or (compact and dockFit.CompactHeight or 40)
+    local dockHeight = math.max(44, shortLandscape and dockFit.ShortLandscapeHeight or (compact and dockFit.CompactHeight or 40))
     local dockFont = shortLandscape and dockFit.ShortLandscapeFont or (compact and dockFit.CompactFont or 13)
     local dockPad = shortLandscape and dockFit.ShortLandscapePad or (compact and 9 or 16)
     if actionRow_ then
         actionRow_:SetProp("flexWrap", (shortLandscape and dockFit.Wrap) and "wrap" or "no-wrap")
         actionRow_:SetProp("padding", compact and 5 or 7)
-        actionRow_:SetProp("gap", shortLandscape and dockFit.CompactGap or (compact and 5 or 8))
+        actionRow_:SetProp("gap", math.max(8, shortLandscape and dockFit.CompactGap or (compact and 5 or 8)))
     end
     for _, b in ipairs(secondaryButtons_) do
         b:SetProp("height", dockHeight)
@@ -3430,7 +3295,7 @@ ApplyDensity = function()
     homeCard_:SetProp("paddingVertical", compact and 10 or 20)
     homeCard_:SetProp("paddingHorizontal", compact and 16 or 24)
     homeCard_:SetProp("gap", compact and 7 or 12)
-    homeCard_:SetProp("borderRadius", compact and 26 or 36)
+    homeCard_:SetProp("borderRadius", 0)
     if homeLogo_ then
         homeLogo_:SetProp("width", compact and 200 or 300)
         homeLogo_:SetProp("height", compact and 82 or 124)
@@ -3447,10 +3312,10 @@ ApplyDensity = function()
         slot.card:SetProp("height", compact and 46 or 62)
         slot.card:SetProp("paddingHorizontal", compact and 5 or 8)
         slot.card:SetProp("gap", compact and 5 or 7)
-        slot.card:SetProp("borderRadius", compact and 12 or 16)
+        slot.card:SetProp("borderRadius", 0)
         slot.avatarBox:SetProp("width", compact and 32 or 42)
         slot.avatarBox:SetProp("height", compact and 32 or 42)
-        slot.avatarBox:SetProp("borderRadius", compact and 10 or 13)
+        slot.avatarBox:SetProp("borderRadius", 0)
         slot.portrait:SetProp("width", compact and 23 or 30)
         slot.portrait:SetProp("height", compact and 23 or 30)
         SetLabelFont(slot.nameLabel, compact and 12 or 15)
@@ -3478,10 +3343,10 @@ ApplyDensity = function()
         local traitFont = manyCards and 8 or 10
         card.btn:SetProp("height", compact and (manyCards and 80 or 84) or 124)
         card.btn:SetProp("padding", compact and 3 or (manyCards and 3 or 4))
-        card.btn:SetProp("borderRadius", compact and 16 or 22)
+        card.btn:SetProp("borderRadius", 0)
         card.avatarBox:SetProp("width", avatar)
         card.avatarBox:SetProp("height", avatar)
-        card.avatarBox:SetProp("borderRadius", compact and 10 or (manyCards and 12 or 14))
+        card.avatarBox:SetProp("borderRadius", 0)
         local portrait = math.floor(avatar * 0.72)
         card.portrait:SetProp("width", portrait)
         card.portrait:SetProp("height", portrait)
@@ -3493,15 +3358,15 @@ ApplyDensity = function()
 
     -- BP 底部按钮
     if backButton_ then
-        backButton_:SetProp("height", compact and 38 or 48)
+        backButton_:SetProp("height", compact and 44 or 48)
         backButton_:SetProp("fontSize", compact and 12 or 13)
     end
     if difficultyButton_ then
-        difficultyButton_:SetProp("height", compact and 38 or 48)
+        difficultyButton_:SetProp("height", compact and 44 or 48)
         difficultyButton_:SetProp("fontSize", compact and 10 or 12)
     end
     if modeButton_ then
-        modeButton_:SetProp("height", compact and 38 or 48)
+        modeButton_:SetProp("height", compact and 44 or 48)
         modeButton_:SetProp("fontSize", compact and 10 or 12)
     end
     if confirmButton_ then
@@ -3518,7 +3383,7 @@ ApplyDensity = function()
             SetLabelFont(lbl, compact and 12 or 13)
         end
         if helpOkButton_ then
-            helpOkButton_:SetProp("height", compact and 38 or 48)
+            helpOkButton_:SetProp("height", compact and 44 or 48)
             helpOkButton_:SetProp("fontSize", compact and 15 or 18)
         end
     end
