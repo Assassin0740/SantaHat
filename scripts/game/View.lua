@@ -1266,8 +1266,14 @@ function View.DrawLevel()
     local L = Settings.Level
     local ctx = View.ctx
 
-    -- 像素雪地：GroundPixel.png（96x30，硬边冰砖 + 雪脊）按 96/45 世界宽横向平铺
-    local groundPath = Settings.Textures.GroundPixel
+    -- 像素雪地：4 张 96x30 变体（冰砖雪脊 / 雪堆 / 冰砖 / 雪脊块）按瓦片索引错位叠放，
+    -- 避免整屏同一张贴图重复；变体同尺寸同色板，接缝处不跳色。缺哪张就少用哪张，不影响铺砖。
+    local groundVariants = {}
+    for _, key in ipairs({ "GroundPixel", "GroundPixelDrift", "GroundPixelIce", "GroundPixelRidge" }) do
+        local p = Settings.Textures[key]
+        if p ~= nil then groundVariants[#groundVariants + 1] = p end
+    end
+    local groundPath = groundVariants[1]
     local gws = SpriteCache.WorldSize[groundPath] or { 96 / Settings.BasePpu, 30 / Settings.BasePpu }
     local tileW, tileH = gws[1], gws[2]
     local gTopW = L.Ground.y + L.Ground.h * 0.5
@@ -1275,20 +1281,26 @@ function View.DrawLevel()
     -- 地面下沿冷色投影
     SoftEllipse(ctx, View.ToScreenX(L.Ground.x), gcy + tileH * 0.5 * View.ppu + 0.04 * View.ppu,
         L.Ground.w * 0.52 * View.ppu, 0.20 * View.ppu, 18, 44, 88, 110)
-    if SpriteCache.Get(groundPath) >= 0 then
-        local halfW = (View.screenW * 0.5) / View.ppu
-        -- 瓦片中心在 (i+0.5)*tileW，覆盖 [i*tileW, (i+1)*tileW]。
-        -- 旧写法把 i 夹到 ±floor(w/2/tileW)，而瓦片是「左闭右开」不对称的：
-        -- 地面碰撞盒是 [-21.42, 21.42]，旧范围只覆盖到 -21.33，相机贴左边界（-21.44）时
-        -- 最左边会露出一条没有地砖的空隙（右侧反而多铺出一截）。改成向上取整，两端都留出余量。
-        local span = math.ceil((L.Ground.w * 0.5) / tileW)
-        local i0 = math.floor((View.cameraX - halfW) / tileW) - 1
-        local i1 = math.ceil((View.cameraX + halfW) / tileW) + 1
-        if i0 < -span then i0 = -span end
-        if i1 > span - 1 then i1 = span - 1 end
-        for i = i0, i1 do
-            local cx = (i + 0.5) * tileW
-            SpriteCache.Draw(groundPath, View.ToScreenX(cx), gcy, View.ppu)
+    -- 周期 11 的错位序列：相邻瓦片不同款，也不会出现短周期重复（11 块 ≈ 23.5 世界单位才循环一次）
+    local GROUND_SEQ = { 1, 3, 2, 4, 1, 4, 2, 3, 1, 2, 4 }
+    local seqN = #GROUND_SEQ
+    local varN = #groundVariants
+    local halfW = (View.screenW * 0.5) / View.ppu
+    -- 瓦片中心在 (i+0.5)*tileW，覆盖 [i*tileW, (i+1)*tileW]。
+    -- 旧写法把 i 夹到 ±floor(w/2/tileW)，而瓦片是「左闭右开」不对称的：
+    -- 地面碰撞盒是 [-21.42, 21.42]，旧范围只覆盖到 -21.33，相机贴左边界（-21.44）时
+    -- 最左边会露出一条没有地砖的空隙（右侧反而多铺出一截）。改成向上取整，两端都留出余量。
+    local span = math.ceil((L.Ground.w * 0.5) / tileW)
+    local i0 = math.floor((View.cameraX - halfW) / tileW) - 1
+    local i1 = math.ceil((View.cameraX + halfW) / tileW) + 1
+    if i0 < -span then i0 = -span end
+    if i1 > span - 1 then i1 = span - 1 end
+    for i = i0, i1 do
+        local cx = (i + 0.5) * tileW
+        local seq = GROUND_SEQ[(i % seqN) + 1]
+        local path = groundVariants[((seq - 1) % varN) + 1]
+        if SpriteCache.Get(path) >= 0 then
+            SpriteCache.Draw(path, View.ToScreenX(cx), gcy, View.ppu)
         end
     end
 

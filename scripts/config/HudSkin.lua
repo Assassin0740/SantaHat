@@ -41,6 +41,7 @@ HudSkin.color = {
     redRim        = { 168, 20, 60, 255 },
     hpFill        = { 255, 71, 87, 255 },
     hpEmpty       = { 42, 42, 74, 255 },
+    hpTrack       = { 27, 27, 58, 255 },
 }
 
 -- 描边宽度（px）：2px 深色内描边
@@ -79,6 +80,7 @@ HudSkin.fontSize = {
 }
 
 -- 九宫格贴图（相对 assets/；gen_hud.py 生成）
+-- hp       = 实心红心（剩余生命），hpEmpty = 凹陷空槽（已损失生命）
 HudSkin.images = {
     surface  = "image/hud/panel_surface.png",
     dark     = "image/hud/panel_dark.png",

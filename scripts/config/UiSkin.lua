@@ -9,10 +9,15 @@
 local UI = require("urhox-libs/UI")
 local Theme = require("urhox-libs/UI/Core/Theme")
 
--- 按钮硬投影：3px 右下硬边 + 左上 1px 白色高光（PixelForge PIXEL_SHADOW）
+-- 按钮三层硬边（零模糊纯黑/纯白，不做柔光）：
+--   1) 左上 1px 白色高光（凸起斜面）
+--   2) 右下 1px 暗部（凸起斜面的暗边）
+--   3) 3px 右下硬投影（悬浮厚度）
+-- 顺序：最上层在前；与 HUD 贴图的「外描边 / 左上高光 / 右下暗部 / 平涂中心」同一套语言。
 local PIXEL_SHADOW_BUTTON = {
-    { x = 3, y = 3, blur = 0, spread = 0, color = { 10, 10, 26, 204 } },
     { x = -1, y = -1, blur = 0, spread = 0, color = { 255, 255, 255, 48 } },
+    { x = 1, y = 1, blur = 0, spread = 0, color = { 10, 10, 26, 90 } },
+    { x = 3, y = 3, blur = 0, spread = 0, color = { 10, 10, 26, 204 } },
 }
 
 -- 卡片 / 面板硬投影：4px 右下硬边

@@ -387,13 +387,27 @@ local function PixelPanel(ctx, x, y, w, h, imgKey, fill, rim, shadow, alpha)
         return
     end
 
-    -- 回退：纯色平涂 + 2px 描边（直角硬边）
+    -- 回退：纯色平涂 + 2px 描边 + 左上高光 / 右下暗部斜面（直角硬边，与贴图三层环同语言）
     nvgBeginPath(ctx)
     nvgRect(ctx, x, y, w, h)
     nvgFillColor(ctx, nvgRGBA(fill[1], fill[2], fill[3], math.floor((fill[4] or 255) * alpha)))
     nvgFill(ctx)
     nvgStrokeWidth(ctx, Skin.borderWidth)
     nvgStrokeColor(ctx, nvgRGBA(rim[1], rim[2], rim[3], math.floor((rim[4] or 255) * alpha)))
+    nvgStroke(ctx)
+    nvgStrokeWidth(ctx, 1)
+    nvgStrokeColor(ctx, nvgRGBA(255, 255, 255, math.floor(40 * alpha)))
+    nvgBeginPath(ctx)
+    nvgMoveTo(ctx, x + 0.5, y + h - 0.5)
+    nvgLineTo(ctx, x + 0.5, y + 0.5)
+    nvgLineTo(ctx, x + w - 0.5, y + 0.5)
+    nvgStroke(ctx)
+    nvgStrokeColor(ctx, nvgRGBA(Skin.color.shadow[1], Skin.color.shadow[2],
+        Skin.color.shadow[3], math.floor(150 * alpha)))
+    nvgBeginPath(ctx)
+    nvgMoveTo(ctx, x + 0.5, y + h - 0.5)
+    nvgLineTo(ctx, x + w - 0.5, y + h - 0.5)
+    nvgLineTo(ctx, x + w - 0.5, y + 0.5)
     nvgStroke(ctx)
 end
 
@@ -600,7 +614,8 @@ function Hud.DrawTopBar(ctx, w, st)
         nvgText(ctx, timerX + timerW * 0.5, by + bh * 0.5, text, nil)
     end
 
-    -- 本地玩家血量格（3 格；联机从 Stats 行读 hp，倒地时全空）
+    -- 本地玩家生命：实心红心 = 剩余生命，空槽 = 已损失；凹陷暗槽托底，不看数字也能懂。
+    -- 红心按 16px 基准网格排列：槽内 6px 内边距、心间距 4px，全部取整，不落半像素。
     do
         local hpMax = Settings.Health.MaxHP
         local myIdHp = Hud.localPlayer and Hud.localPlayer.id or Hud.viewerId
@@ -610,19 +625,24 @@ function Hud.DrawTopBar(ctx, w, st)
                 if r.id == myIdHp then hpNow = r.hp or 0; break end
             end
         end
-        local hpx, hpy = ins.left + 14, ins.top + 58
-        nvgFontFace(ctx, Skin.fontFamily)
-        nvgFontSize(ctx, Skin.fontSize.hp)
-        nvgTextAlign(ctx, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE)
+        hpNow = math.max(0, math.min(hpNow, hpMax))
+
+        local heart = 16
+        local gap = 4
+        local pad = 6
+        local trackW = pad * 2 + hpMax * heart + (hpMax - 1) * gap
+        local trackH = heart + pad * 2
+        local hpx, hpy = ins.left + 14, ins.top + 74
+        PixelPanel(ctx, hpx, hpy, trackW, trackH, "surface",
+            Skin.color.hpTrack, Skin.color.border, Skin.shadowBtn, 1)
         for i = 1, hpMax do
             local filled = i <= hpNow
-            local cx = hpx + (i - 1) * 20
-            PixelPanel(ctx, cx, hpy, 16, 16, filled and "hp" or "hpEmpty",
+            local cx = hpx + pad + (i - 1) * (heart + gap)
+            local cy = hpy + pad
+            PixelPanel(ctx, cx, cy, heart, heart, filled and "hp" or "hpEmpty",
                 filled and Skin.color.hpFill or Skin.color.hpEmpty,
                 filled and Skin.color.dangerDark or Skin.color.border, nil, 1)
         end
-        nvgFillColor(ctx, nvgRGBA(255, 255, 255, 235))
-        nvgText(ctx, hpx + hpMax * 20 + 6, hpy + 8, string.format("%d/%d", hpNow, hpMax), nil)
     end
 end
 

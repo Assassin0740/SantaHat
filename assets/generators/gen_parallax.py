@@ -1,22 +1,22 @@
 #!/usr/bin/env python3
 """gen_parallax.py — 多层视差背景程序化像素画（输出 assets/image/bg/）。
 
-本次重做（只改美术，不动 Lua）：
-  far_mountains.png 480x120  远山：三层山脊 + 空气透视（越远越淡越冷），雪脊受光
-  mid_trees.png     480x100  中景：分层雪松树 + 有暖窗光的小木屋，底部雪坡
+本轮大改（只改美术，不动 Lua / Settings）：
+  far_mountains.png 480x120  远山：三层周期山脊 + 空气透视，左右接缝用周期剖面 + 锁边保证无缝
+  mid_trees.png     480x100  中景：分层覆雪雪松 + 暖光窗小木屋，底部雪坡
   near_snow.png     480x70   近景：起伏雪坡（雪脊高光 + 两层冷阴影）+ 雪顶木栅栏
   under_ground.png  480x80   地面以下：冰层分层色带 + 冰裂反光（透明底，横向无缝平铺）
 
 规范：
   - 纯程序化生成，固定种子，幂等（重跑结果逐像素一致）。
   - 最近邻硬边、无抗锯齿、无半透明羽化、无噪点抖动；alpha 仅 0 / 255。
-  - 横向无缝：轮廓全部用周期函数，对象按周期布置并环绕取模；最后锁边缘。
+  - 横向无缝：轮廓全部用周期正弦曲线，对象按周期布置并环绕取模；最后锁边缘。
   - 统一光源：月亮在右上角，树冠/屋顶/雪脊受光面朝右上，背光面朝左下。
   - 描边与基地一致：深蓝灰 OUTLINE=(22,30,54)，不用纯黑。
   - sky_moon.png 由另一条链路负责，本生成器默认不再产出它（RENDER_SKY=False）。
 
 用法（工程根目录）：
-  $env:PYTHONPATH="<workspace>\\pydeps"; py -3 assets/generators/gen_parallax.py
+  py -3 assets/generators/gen_parallax.py
 """
 import base64
 import math
@@ -41,9 +41,9 @@ SNOW_DEEP = (160, 196, 230)
 
 # 远山（空气透视：后层更淡更冷，前层略深）
 # 每项：(受光面, 背光面, 雪脊, 雪脊暗面)
-FAR_BACK = ((152, 176, 218), (118, 146, 194), (224, 238, 252), (190, 214, 242))
-FAR_MID = ((116, 144, 196), (86, 112, 166), (208, 228, 250), (172, 202, 236))
-FAR_FRONT = ((80, 108, 162), (54, 80, 132), (196, 222, 246), (158, 192, 230))
+FAR_BACK = ((158, 182, 222), (124, 152, 198), (228, 240, 252), (196, 218, 244))
+FAR_MID = ((120, 148, 200), (88, 116, 168), (212, 232, 250), (176, 206, 238))
+FAR_FRONT = ((84, 112, 166), (56, 84, 136), (200, 226, 248), (162, 196, 232))
 
 # 雪松
 PINE_DARK = (22, 42, 58)
@@ -103,37 +103,29 @@ def lock_edge(img):
 # ----------------------------------------------------------------------------
 # 远山（480x120，透明底，无缝平铺）
 # ----------------------------------------------------------------------------
-def _ridge_height(x, W, k, phase, amp, width_factor):
-    """周期锐峰剖面：返回 0..amp 的峰高。k 个峰均匀分布在一个平铺周期内。"""
-    h = 0.0
-    half_w = W / (2.0 * k) * width_factor
-    for i in range(k):
-        c = (i + phase) * W / k
-        u = abs(x - c) / half_w
-        if u < 1.0:
-            h = max(h, amp * (1.0 - u) ** 1.35)
-    return h
+def _ridge_profile(x, W, amp, f1, f2, ph1, ph2):
+    """周期锐峰剖面：返回 0..amp 的峰高。频率取整数倍，x=0 与 x=W 天然连续。"""
+    h = amp * (0.58
+               + 0.30 * math.sin(2 * math.pi * f1 * x / W + ph1)
+               + 0.12 * math.sin(2 * math.pi * f2 * x / W + ph2))
+    return max(0.0, h)
 
 
-def _ridge(px, W, H, base_y, amp, k, phase, width_factor, pal):
+def _ridge_layer(px, W, H, base_y, amp, f1, f2, ph1, ph2, pal):
     lit, shadow, snow, snow_shade = pal
     for x in range(W):
-        h = _ridge_height(x, W, k, phase, amp, width_factor)
+        h = _ridge_profile(x, W, amp, f1, f2, ph1, ph2)
+        hL = _ridge_profile((x - 1) % W, W, amp, f1, f2, ph1, ph2)
+        hR = _ridge_profile((x + 1) % W, W, amp, f1, f2, ph1, ph2)
         y_top = base_y - int(round(h))
-        # 最近峰心：判断受光面（峰右侧，朝右上的月亮）还是背光面
-        nearest, best = None, 1e9
-        for i in range(k):
-            c = (i + phase) * W / k
-            d = abs(x - c)
-            if d < best:
-                best, nearest = d, c
-        lit_side = x >= nearest
+        # 朝右上的坡（右侧抬升）受光；坡向判定用相邻列，接缝两侧一致
+        lit_side = (hR - hL) > 0
         for y in range(y_top, H):
             dy = y - y_top
             if lit_side:
-                if dy < 3:
+                if dy < 2:
                     c = snow
-                elif dy < 6:
+                elif dy < 5:
                     c = snow_shade
                 else:
                     c = lit
@@ -147,9 +139,9 @@ def build_far_mountains():
     img = Image.new('RGBA', (W, H), (0, 0, 0, 0))
     px = img.load()
     # 三层山脊（空气透视）：最远层淡冷峰低，最近层略深峰尖
-    _ridge(px, W, H, base_y=52, amp=24, k=2, phase=0.20, width_factor=0.60, pal=FAR_BACK)
-    _ridge(px, W, H, base_y=74, amp=30, k=3, phase=0.00, width_factor=0.62, pal=FAR_MID)
-    _ridge(px, W, H, base_y=96, amp=26, k=4, phase=0.50, width_factor=0.58, pal=FAR_FRONT)
+    _ridge_layer(px, W, H, base_y=54, amp=16, f1=2, f2=5, ph1=0.4, ph2=1.7, pal=FAR_BACK)
+    _ridge_layer(px, W, H, base_y=76, amp=22, f1=3, f2=7, ph1=1.2, ph2=0.3, pal=FAR_MID)
+    _ridge_layer(px, W, H, base_y=98, amp=20, f1=4, f2=9, ph1=2.0, ph2=2.6, pal=FAR_FRONT)
     lock_edge(img)
     save(img, 'far_mountains.png')
 
@@ -158,32 +150,34 @@ def build_far_mountains():
 # 中景雪松林 + 小木屋（480x100，透明底，无缝平铺）
 # ----------------------------------------------------------------------------
 def _pine(px, W, H, cx, base_y, h, tier_w):
-    n = 5
-    tier_h = max(5, h // n)
+    n = 6
+    tier_h = max(4, h // n)
     for t in range(n):
         top = base_y - h + t * tier_h
         bottom = top + tier_h - 1
-        half_top = 2 + t * tier_w
-        half_bot = 1 + t * tier_w * 0.72
+        # 梯形向下加宽：层顶半宽 < 层底半宽
+        half_top = 1 + t * tier_w * 0.6
+        half_bot = 1 + (t + 1) * tier_w * 0.6
         for r, yy in enumerate(range(top, bottom + 1)):
             if yy < 0 or yy >= H:
                 continue
             f = r / float(max(1, tier_h - 1))
             half = half_top + (half_bot - half_top) * f
-            for dx in range(-int(round(half)), int(round(half)) + 1):
+            ih = int(round(half))
+            for dx in range(-ih, ih + 1):
                 xx = (cx + dx) % W
-                if dx <= -int(round(half)):
+                if dx <= -ih:
                     c = OUTLINE
-                elif dx <= -int(round(half)) + 1:
+                elif dx <= -ih + 1:
                     c = PINE_DARK
-                elif dx >= int(round(half)) - 1:
+                elif dx >= ih - 1:
                     c = PINE_LIGHT
                 else:
                     c = PINE_BODY
                 # 积雪：朝右上的枝梢覆雪，背光面只留雪影
-                if dx >= int(round(half)) - 2 and f < 0.45:
+                if dx >= ih - 2 and f < 0.5:
                     c = PINE_SNOW
-                elif dx <= -int(round(half)) + 1 and f > 0.6:
+                elif dx <= -ih + 1 and f > 0.6:
                     c = PINE_SNOW_SHADE
                 px[xx, yy] = (c[0], c[1], c[2], 255)
     # 树干
@@ -196,7 +190,7 @@ def _pine(px, W, H, cx, base_y, h, tier_w):
 def _cabin(px, W, H, x, base_y, w, wall_h):
     cx = x + w // 2
     wall_top = base_y - wall_h
-    # 墙体（木板横缝 + 左侧背光木色）
+    # 墙体：木板横缝 + 左侧背光木色 + 右侧受光木色
     for yy in range(wall_top, base_y):
         for xx in range(x, x + w):
             wx = xx % W
@@ -235,9 +229,15 @@ def _cabin(px, W, H, x, base_y, w, wall_h):
             px[(chim_x + 1) % W, yy] = WOOD_DARK + (255,)
     px[chim_x % W, roof_top - 4] = ROOF_SNOW + (255,)
     px[(chim_x + 1) % W, roof_top - 4] = ROOF_SNOW + (255,)
-    # 窗：木框 + 屋内暖光（上亮下暖）
-    win_w, win_h = 6, 7
-    wx0 = cx - win_w // 2
+    # 门：左下方深色小门
+    door_x = x + 3
+    for yy in range(base_y - 8, base_y):
+        if 0 <= yy < H:
+            px[door_x % W, yy] = WOOD_DARK + (255,)
+            px[(door_x + 1) % W, yy] = WOOD_DARK + (255,)
+    # 窗：木框 + 屋内暖光（上亮下暖，十字窗棂）
+    win_w, win_h = 6, 6
+    wx0 = cx - win_w // 2 + 2
     wy0 = wall_top + 5
     for yy in range(wy0, wy0 + win_h):
         for xx in range(wx0, wx0 + win_w):
@@ -246,7 +246,9 @@ def _cabin(px, W, H, x, base_y, w, wall_h):
                 continue
             if xx in (wx0, wx0 + win_w - 1) or yy in (wy0, wy0 + win_h - 1):
                 c = WOOD_DARK
-            elif yy == wy0 + 1:
+            elif xx == wx0 + 3 or yy == wy0 + 3:
+                c = WOOD_DARK
+            elif yy == wy0 + 1 or yy == wy0 + 2:
                 c = WIN_HI
             else:
                 c = WIN_LO
@@ -256,7 +258,7 @@ def _cabin(px, W, H, x, base_y, w, wall_h):
 def _ground_band(px, W, H, base_y):
     """中景底部雪坡：把树和小屋接到地面。"""
     for x in range(W):
-        top = base_y - 6 + int(round(1.5 * math.sin(2 * math.pi * 3 * x / W + 0.7)))
+        top = base_y - 5 + int(round(1.5 * math.sin(2 * math.pi * 3 * x / W + 0.7)))
         for y in range(top, H):
             dy = y - top
             if dy < 2:
@@ -278,16 +280,16 @@ def build_mid_trees():
 
     # 雪松：左右各成组，避开边缘保证平铺
     pines = [
-        (16, 40, 5), (52, 35, 4), (86, 42, 5),
-        (236, 37, 4), (272, 41, 5),
-        (390, 36, 4), (426, 42, 5),
+        (28, 38, 5), (64, 33, 4), (100, 40, 5),
+        (246, 35, 4), (284, 39, 5),
+        (396, 34, 4), (432, 40, 5),
     ]
     for cx, h, tw in pines:
         _pine(px, W, H, cx, base_y=97, h=h + rnd.randrange(0, 3), tier_w=tw)
 
     # 两座小木屋（暖窗光点缀）
-    _cabin(px, W, H, 148, base_y=97, w=32, wall_h=19)
-    _cabin(px, W, H, 322, base_y=95, w=26, wall_h=16)
+    _cabin(px, W, H, 148, base_y=97, w=34, wall_h=19)
+    _cabin(px, W, H, 320, base_y=95, w=28, wall_h=16)
 
     lock_edge(img)
     save(img, 'mid_trees.png')
@@ -298,7 +300,7 @@ def build_mid_trees():
 # ----------------------------------------------------------------------------
 def _snow_slope(px, W, H):
     for x in range(W):
-        y_top = 54 + int(round(5 * math.sin(2 * math.pi * 3 * x / W + 0.4))) \
+        y_top = 52 + int(round(4 * math.sin(2 * math.pi * 3 * x / W + 0.4))) \
             + int(round(2 * math.sin(2 * math.pi * 7 * x / W + 1.3)))
         for y in range(y_top, H):
             dy = y - y_top
@@ -314,9 +316,9 @@ def _snow_slope(px, W, H):
 
 
 def _fence(px, W, H):
-    post_xs = [56 + k * 80 for k in range(6)]
-    post_h = 22
-    post_top = 54 - post_h
+    n_post = 6
+    post_xs = [10 + k * (W // n_post) for k in range(n_post)]
+    post_top = 32
     for fx in post_xs:
         # 立柱（雪帽 + 木色柱身）
         for yy in range(post_top, 54):
@@ -328,16 +330,18 @@ def _fence(px, W, H):
                     c = SNOW
                 elif yy == post_top + 1:
                     c = SNOW_SHADE
+                elif dx == 0 or dx == 3:
+                    c = OUTLINE
                 else:
                     c = WOOD_DARK
                 px[xx, yy] = c + (255,)
     # 两道横栏（栏顶压雪）
-    for rail_y in (post_top + 9, post_top + 17):
-        for k in range(6):
+    for rail_y in (post_top + 8, post_top + 15):
+        for k in range(n_post):
             fx = post_xs[k]
-            nx = post_xs[(k + 1) % 6]
+            nx = post_xs[(k + 1) % n_post]
             start = fx + 4
-            end = nx - 4 if k < 5 else nx + 4
+            end = nx - 4 if k < n_post - 1 else nx + 4
             for xx in range(start, end):
                 wx = xx % W
                 if 0 <= rail_y < H:

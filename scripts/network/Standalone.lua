@@ -8,6 +8,7 @@ local Util = require("core.Util")
 local Viewport = require("core.Viewport")
 local Telemetry = require("core.Telemetry")
 local Profile = require("core.Profile")
+local Policy = require("config.Matchmaking")
 local World = require("core.World")
 local Entities = require("game.Entities")
 local Sim = require("game.Sim")
@@ -31,6 +32,9 @@ local difficulty_ = Settings.Difficulty.Normal
 local paused_ = false
 local bgPaused_ = false   -- 由切后台自动暂停（回到前台保持暂停，等玩家点继续）
 local mode_ = "solo"      -- 选角页选择的模式：solo=人机对战 / online=联机匹配（单机入口仅作说明，不实际联网）
+local recordMode_ = "solo" -- 本局战绩记录口径：排位回落单机时按 solo 记，不计排位分
+local decision_ = nil      -- 最近一次排位路由决策（config/Matchmaking.Policy.Decide）
+local seasonTotal_ = nil   -- 云端赛季榜单人数（活跃度兜底信号，异步拉取）
 local attractPending_ = false
 local attractDelay_ = 0
 local ATTRACT_START_DELAY = 0.2
@@ -150,6 +154,13 @@ function Standalone.Start()
             Profile.SetTutorialSeen(true)
         end,
     })
+    -- 异步拉取赛季榜单人数作为活跃度兜底信号（失败静默，不影响对局）
+    pcall(function()
+        require("core.CloudRank").FetchRankTotal(function(ok, total)
+            if ok and type(total) == "number" then seasonTotal_ = total end
+        end)
+    end)
+
     Menu.SetState(sim_.state)
     Sfx.OnState(sim_.state)
     Menu.SetPaused(false)
@@ -256,6 +267,21 @@ function Standalone.StartMatch(charId, picks, tutorial)
 
     -- 结束选角页背景演示并恢复本地席位，随后进入正式对局
     EndAttractIfAny()
+
+    -- 排位路由策略（config/Matchmaking.lua）：钻石及以上 / 人多 → 联机；人少 → 单机人机。
+    -- 单机构建内不能真正联网：联机路由沿用现有 online 行为弹模式说明，不开单机局；
+    -- 回落单机的人机局不计排位分（防本地伪造抬分），战绩按 solo 记录。
+    if mode_ == "ranked" then
+        local d = Standalone.ResolveRankDecision()
+        if d.route == "online" then
+            Menu.ShowModeHelp()
+            return
+        end
+        recordMode_ = "solo"
+    else
+        recordMode_ = mode_
+    end
+
     -- 按当前模式重建席位：duel=1v1（蓝本地 1 人 + 红 AI 1 人），其余=3v3
     sim_.mode = (mode_ == "duel") and "duel" or "team"
     sim_.matchCfg = (sim_.mode == "duel") and Settings.Duel or Settings.Match
@@ -424,6 +450,25 @@ function Standalone.GetDifficulty()
     return difficulty_
 end
 
+--- 按当前本地段位 + 云端活跃度信号解析排位路由决策（纯逻辑，不联网）
+---@return table decision
+function Standalone.ResolveRankDecision()
+    local rank = Profile.GetRanked()
+    decision_ = Policy.Decide({
+        tierId = rank and rank.tierId or nil,
+        points = rank and rank.points or nil,
+        onlineHumans = 0, -- 单机构建没有联机连接，拿不到实时在线人数
+        seasonTotal = seasonTotal_,
+    })
+    return decision_
+end
+
+--- 最近一次排位路由决策（供验证 / UI 读取）
+---@return table|nil
+function Standalone.GetRankDecision()
+    return decision_
+end
+
 --- 切换选角页的对战模式（单机入口只切 UI 说明，不实际联网）
 ---@param mode string "solo"|"online"
 function Standalone.SetMode(mode)
@@ -435,6 +480,7 @@ function Standalone.SetMode(mode)
         sim_.mode = (mode_ == "duel") and "duel" or "team"
         sim_.matchCfg = (sim_.mode == "duel") and Settings.Duel or Settings.Match
     end
+    if mode_ == "ranked" then Standalone.ResolveRankDecision() end
     Telemetry.Log("mode_select", { mode = "solo", selected = mode_ })
 end
 
@@ -590,14 +636,17 @@ function Standalone.Update(dt)
                     stolen = localPlayer_.stats.stolen or 0,
                     hits = localPlayer_.stats.hits or 0,
                     charId = localPlayer_.charId,
-                    mode = mode_,
+                    mode = recordMode_,
                 })
                 Hud.SetRecord(rec)
                 Menu.RefreshCoins()
                 -- 排位积分 / 生涯整包上云（失败静默，本地存档照常保留）
-                pcall(function()
-                    require("core.CloudRank").Push()
-                end)
+                -- 回落单机的人机局不计排位分：不推 clientCloud，避免本地分数被写上天梯榜
+                if not (mode_ == "ranked" and recordMode_ == "solo") then
+                    pcall(function()
+                        require("core.CloudRank").Push()
+                    end)
+                end
                 Telemetry.Log("reward", {
                     mode = "solo", coins = rec.coinsEarned, total = rec.coins,
                     diamonds = rec.diamondsEarned, totalDiamonds = rec.diamonds,

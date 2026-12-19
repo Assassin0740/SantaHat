@@ -8,19 +8,24 @@ local SpriteCache = require("core.SpriteCache")
 
 local SkyFx = {}
 
--- 每条极光带的静态配置：
+-- 每条极光帘幕的静态配置：
 --   path    贴图路径（相对 assets/）
 --   baseY   基准屏幕高度（屏高比例，0 = 屏幕顶，1 = 屏幕底）
 --   height  带高（世界单位），横向按贴图原始比例换算
 --   speed   横向流速（世界单位/秒，正值向右）
---   breath  明暗呼吸频率（赫兹）
+--   breath  明暗呼吸频率（赫兹）；呼吸周期 = 1 / breath（秒）
 --   sway    上下摆动幅度（世界单位）
 --   phase   呼吸 / 摆动初相位（弧度）
 --   alpha   基础不透明度 0..1
+--
+-- 运动参数（本轮与新帘幕贴图配套）：
+--   violet  后层薄紫帘幕：流得最快最淡，呼吸周期约 7.1s，摆动最小
+--   green   主层翠绿帘幕：流速中等，呼吸周期约 10s，射线最清晰
+--   teal    前层青蓝宽帘：流得最慢最宽，呼吸周期约 12.5s，摆动最大
 local BANDS = {
-    { path = "image/bg/aurora_violet.png", baseY = 0.30, height = 0.85, speed = 0.13, breath = 0.16, sway = 0.08, phase = 0.4, alpha = 0.70 },
-    { path = "image/bg/aurora_green.png",  baseY = 0.42, height = 1.15, speed = 0.09, breath = 0.12, sway = 0.10, phase = 2.1, alpha = 0.85 },
-    { path = "image/bg/aurora_teal.png",   baseY = 0.52, height = 1.30, speed = 0.06, breath = 0.10, sway = 0.12, phase = 4.0, alpha = 0.75 },
+    { path = "image/bg/aurora_violet.png", baseY = 0.28, height = 0.80, speed = 0.10, breath = 0.14, sway = 0.07, phase = 0.4, alpha = 0.62 },
+    { path = "image/bg/aurora_green.png",  baseY = 0.40, height = 1.10, speed = 0.07, breath = 0.10, sway = 0.09, phase = 2.1, alpha = 0.80 },
+    { path = "image/bg/aurora_teal.png",   baseY = 0.50, height = 1.25, speed = 0.05, breath = 0.08, sway = 0.11, phase = 4.0, alpha = 0.70 },
 }
 
 --- 绘制动态极光。
@@ -61,8 +66,8 @@ function SkyFx.DrawAurora(ctx, env)
                 -- 上下轻微波动（与呼吸同相位）
                 local wave = math.sin(time * band.breath * math.pi * 2 + band.phase)
                 local yc = screenH * band.baseY + wave * band.sway * ppu
-                -- 明暗呼吸：alpha 在 0.36 * alpha .. alpha 之间起伏
-                local alpha = band.alpha * (0.68 + 0.32 * wave)
+                -- 明暗呼吸：alpha 在 0.72 * alpha .. alpha 之间起伏
+                local alpha = band.alpha * (0.72 + 0.28 * wave)
                 if alpha < 0 then alpha = 0 end
 
                 -- 铺满视口的横向瓦片，两侧各留一片余量避免露边

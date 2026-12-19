@@ -16,6 +16,7 @@ local Hud = require("ui.Hud")
 local Menu = require("ui.Menu")
 local Sfx = require("core.Sfx")
 local Shared = require("network.Shared")
+local Policy = require("config.Matchmaking")
 local PlayerSessions = require("urhox-libs.Network.PlayerSessions")
 
 local Client = {}
@@ -47,6 +48,9 @@ local matchWinner_ = 0
 local recordWait_ = 0
 ---@type table|nil 最近一次服务器推送的匹配队列状态（供验证读取）
 Client.matchStatus = nil
+
+---@type table|nil 最近一次排位路由决策（config/Matchmaking.Policy.Decide，供验证读取）
+local clientDecision_ = nil
 
 -- playerId -> 外观 { tierId, frameId, skinId }（联机同步的纯表现数据；规则判定不读这张表）
 local appearances_ = {}
@@ -224,6 +228,12 @@ function Client.HandleLifecycle(eventName)
     end
 end
 
+--- 最近一次排位路由决策（供验证 / UI 读取）
+---@return table|nil
+function Client.GetRankDecision()
+    return clientDecision_
+end
+
 function Client.Stop()
     PlayerSessions.Client.Shutdown()
     Input.Shutdown()
@@ -249,7 +259,7 @@ function Client.StartMatch(charId, immediate)
         return
     end
     lastChar_ = charId or lastChar_
-    Telemetry.Log("match_request", { mode = "client", char = charId, immediate = immediate == true })
+
     local vm = VariantMap()
     vm["CharId"] = Variant(charId)
     vm["Protocol"] = Variant(Shared.PROTOCOL)
@@ -260,16 +270,42 @@ function Client.StartMatch(charId, immediate)
     pcall(function() mode = Menu.GetMode() or "online" end)
     clientMode_ = mode
     vm["Mode"] = Variant(mode)
-    conn:SendRemoteEvent(Shared.EVENTS.START_MATCH, true, vm)
 
-    -- 上报自身外观（段位 id / 头像框 id / 皮肤 id）：纯显示，服务端不据此做任何结算
-    local reportChar = charId or lastChar_
+    -- 排位路由策略（config/Matchmaking.lua）：钻石强制联机；人多低端联机；人少回落单机。
+    -- 在线人数取服务端最近一次队列广播的 Humans 字段；未知（0）按人少处理。
     local rank = Profile.GetRanked()
+    clientDecision_ = Policy.Decide({
+        tierId = rank and rank.tierId or nil,
+        points = rank and rank.points or nil,
+        onlineHumans = Client.matchStatus and Client.matchStatus.humans or 0,
+    })
+
+    if mode == "ranked" and clientDecision_.route == "offline" then
+        Telemetry.Log("match_request", {
+            mode = "client", char = charId, route = "offline",
+            reason = clientDecision_.reason, tierId = clientDecision_.tierId,
+        })
+        -- 人少回落单机：本构建客户端无单机入口，弹离线提示，不发送联机请求
+        Menu.HideMatchmaking()
+        Menu.ShowOffline(Text.offlineTimeout)
+        return
+    end
+
+    Telemetry.Log("match_request", {
+        mode = "client", char = charId, immediate = immediate == true,
+        route = clientDecision_.route, reason = clientDecision_.reason,
+    })
+
+    -- 先上报自身外观（段位 id / 头像框 id / 皮肤 id）：纯显示，服务端不据此做任何结算；
+    -- 必须先于 START_MATCH 到达，服务端排位路由才能读到上报段位做 hint
+    local reportChar = charId or lastChar_
     local reportVm = VariantMap()
     reportVm["TierId"] = Variant((rank and rank.tierId) or Settings.Ranked.Tiers[1].id)
     reportVm["FrameId"] = Variant(Profile.GetEquippedFrame())
     reportVm["SkinId"] = Variant(Profile.GetEquippedSkinId(reportChar))
     conn:SendRemoteEvent(Shared.EVENTS.REPORT_APPEARANCE, true, reportVm)
+
+    conn:SendRemoteEvent(Shared.EVENTS.START_MATCH, true, vm)
 end
 
 --- 取消匹配（只在匹配队列中有效）
@@ -437,6 +473,14 @@ function Client.HandleMatchEvent(eventType, eventData)
     elseif name == "PlayerLeft" then
         Telemetry.Log("player_left", { mode = "client" })
         Hud.ShowBanner(Text.noticePlayerLeft, 1.6, { 255, 190, 130 })
+    elseif name == "OfflineFallback" then
+        -- 服务端排位策略判定：在线人数不足，回落单机人机（不进联机队列）
+        Telemetry.Log("matchmaking_offline", {
+            mode = "client", reason = MapStr(eventData, "reason", ""),
+        })
+        Menu.HideMatchmaking()
+        clientQueued_ = false
+        Hud.SetNotice(Text.offlineTimeout)
     end
 end
 

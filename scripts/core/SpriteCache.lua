@@ -35,6 +35,9 @@ SpriteCache.WorldSize = {
     ["image/game/BackdropWinter.png"] = { 16.4, 9.225 },
     ["image/game/BackdropPixel.png"] = { 16.4, 9.225 },
     ["image/game/GroundPixel.png"]   = { 96 / Settings.BasePpu, 30 / Settings.BasePpu },
+    ["image/game/GroundPixelDrift.png"] = { 96 / Settings.BasePpu, 30 / Settings.BasePpu },
+    ["image/game/GroundPixelIce.png"]   = { 96 / Settings.BasePpu, 30 / Settings.BasePpu },
+    ["image/game/GroundPixelRidge.png"] = { 96 / Settings.BasePpu, 30 / Settings.BasePpu },
     ["image/game/PlatformPixel.png"] = { 112 / Settings.BasePpu, 30 / Settings.BasePpu },
     ["image/game/BaseSkirt.png"]     = { 140 / Settings.BasePpu, 18 / Settings.BasePpu },
     ["image/bg/sky_moon.png"]       = { 864 / Settings.BasePpu, 360 / Settings.BasePpu },
@@ -75,6 +78,9 @@ SpriteCache.PixelSize = {
     ["image/game/BackdropWinter.png"] = { 1920, 1080 },
     ["image/game/BackdropPixel.png"]  = { 480, 270 },
     ["image/game/GroundPixel.png"]    = { 96, 30 },
+    ["image/game/GroundPixelDrift.png"] = { 96, 30 },
+    ["image/game/GroundPixelIce.png"]   = { 96, 30 },
+    ["image/game/GroundPixelRidge.png"] = { 96, 30 },
     ["image/game/PlatformPixel.png"]  = { 112, 30 },
     ["image/game/BaseSkirt.png"]      = { 140, 18 },
     ["image/bg/sky_moon.png"]       = { 864, 360 },
@@ -187,6 +193,11 @@ function SpriteCache.Prewarm()
         if Settings.Parallax.under ~= nil and Settings.Parallax.under.path ~= nil then
             SpriteCache.Load(Settings.Parallax.under.path)
         end
+    end
+    -- 极光帘幕贴图（SkyFx.BANDS 独立表，不在 Settings.Textures / Parallax 里）；
+    -- 不预热的话懒加载会让极光晚几秒才亮（上一轮实测到 frame 1500+ 才就绪）
+    for _, p in ipairs({ "image/bg/aurora_violet.png", "image/bg/aurora_green.png", "image/bg/aurora_teal.png" }) do
+        SpriteCache.Load(p)
     end
     local function loadTeam(path)
         if not path:find("%.png$") then return end

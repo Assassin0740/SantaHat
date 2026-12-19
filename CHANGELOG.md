@@ -1,5 +1,59 @@
 # 变更记录（CHANGELOG）
 
+## 2026-12-19 续四（10 条新需求：帽子改回第一代 / 地面雪多变体 / 背景大改 / 极光重做 / 雪山接缝 / 树屋优化 / 血量重做 / 像素 UI 规范 / 钻石转盘数值 / 排位匹配策略）
+
+> 本轮在 **3K-20251226ONPC** 上执行（`D:\Unity Project\SnowHatMaker`，从 GitHub 克隆，基线 `39a0486`）。
+> 运行时验证（taptap-maker preview validate）**本轮未跑**：CLI 需要写 `C:\Users\Administrator\.taptap-maker\preview\...`，沙箱拒绝（EPERM），提权弹窗未放行。已改用静态检查兜底（见「验证」）。
+
+### 1. 帽子改回用户画的第一代圣诞帽风格（12 张帽皮）
+- 造型来源：git 历史初代 `6d7c940`(32x32) / `ecf1bde`(38x38)，把 38x38 剪影压成点阵，12 顶帽皮共用同一剪影。
+- 第一代特征：圆顶红帽身 + 向右垂落的软帽尾 + 底部云朵状白绒帽檐 + 尾端白绒球 + 1px 纯黑描边；经典款主色 `(223,70,54)` / 白绒 `(253,253,252)`。
+- 11 款付费皮肤**纯换色**：逐像素 alpha 与经典款完全一致（实测 alpha 差 = 0，不透明 805 px），图集内不再烘入徽记 / 星点 / 电火花（外置闪光仍由 View 世界层按皮肤绘制）。
+- 规格不变：38x38 RGBA 硬边；`Settings.Skins` 的 `hatPath` 文件名未变，Settings 侧无需改。生成器 `assets/generators/gen_hats.py` 幂等。
+
+### 2. 地面雪不再整屏重复：4 张变体错位叠放
+- 新增 3 张 96x30 横向无缝变体（+ `.meta`）：`GroundPixelDrift.png`（雪堆 + 底部小冰砖）、`GroundPixelIce.png`（薄雪帽 + 两排错缝冰砖 + 裂纹）、`GroundPixelRidge.png`（压实雪块 + 台阶雪脊 + 竖缝）；原 `GroundPixel.png` 保留为第 1 张底图。
+- 接线：`Settings.Textures` 登记 3 条；`SpriteCache.WorldSize` / `PixelSize` 各补 `{96/45, 30/45}` 与 `{96, 30}`；`View.DrawLevel` 由「单张反复铺」改为 4 变体按瓦片索引取用，序列 `{1,3,2,4,1,4,2,3,1,2,4}`（周期 11 ≈ 23.5 世界单位才循环一次，相邻瓦片不同款）。左端缺口修复（`span = ceil(...)`）与投影逻辑保持不变。
+- 顶边对齐返工：首版 Ridge 每列首个不透明行 4~9 px、Ice 中位 4 px，会让站在碰撞顶面上的角色 / 帽子悬空；返工后复测 Drift `min1/med1/max4`、Ice `min1/med2/max3`、Ridge `min1/med2/max3`，≤3 行的列分别 78/96、96/96、96/96，底边整行不透明、接缝 mismatch = 0。
+
+### 3. 背景大改：极光重做 / 雪山接缝 / 树屋优化
+- 极光：三条带重画为**垂帘 / 射线帘幕**（等距射线柱 + 柱心近白高光 + 柱间褶皱压暗；上缘亮近白 → 中段主色 → 下缘暗青 / 暗紫；上缘 1~2px 薄纱渐入、下缘阶梯 alpha 淡出）。`SkyFx.lua` 三条带仍各自横向流动 + 呼吸 + 轻摆（violet 0.10 / green 0.07 / teal 0.05 世界单位每秒）。
+- 雪山接缝：山脊剖面改用整数频率周期正弦叠加（`x=0` 与 `x=W` 天然连续），坡向按相邻列差分（环绕安全），末列 `lock_edge` 锁死；已复测接缝处山脊线连续、无被切峰。
+- 树 / 房子：修正旧梯形倒置（层顶比层底宽），改 6 层向下加宽 + 右上枝梢覆雪 + 左下雪影；小木屋补木板横缝、左右受光、双坡积雪屋顶、烟囱雪帽、十字窗棂暖光窗；栅栏 6 根等距立柱 + 压雪横栏，跨接缝环绕取模。
+- 极光预热：三条极光路径原先不在 `Settings.Textures` / `Parallax` 里，靠懒加载会晚几秒才亮（上一轮实测 frame 1500+ 才就绪），已在 `SpriteCache.Prewarm` 显式预加载。
+- 贴图尺寸与 `.meta` 全部未变，`View.lua` / `Settings.lua` 无需为背景改动接线。
+
+### 4. 像素 UI：先查规范再重做 + 左上角血量重做
+- 搜索到的规范要点（来源链接见 `.agents` 外的交付报告）：面板 = 同心三层环（外描边 → 左上高光 / 右下暗部斜面 → 平涂中心）；九宫格四角固定、四边拉伸；按钮三态（raised / pressed 斜面反转 + 标签下移 1px / disabled 去斜面去饱和）；8/16px 网格、整数缩放、零模糊硬投影；像素字体位图对齐。
+- 血量显示：旧「3 个红方块 + `3/3` 数字」用户看不懂 → 改为**实心红心 = 剩余生命、凹陷空槽 = 已损失生命**，排进 6px 内边距、心间距 4px 的暗槽托底面板；取值 `clamp(0, hpMax)`；位置移到顶栏记分牌下方（`ins.top + 74`）避免叠压。
+- `gen_hud.py` 重写为三层环斜面（HSV 取阶保留色相），重绘 7 张 HUD PNG；`Hud.lua` 贴图加载失败的平涂回退分支也补上 1px 左上高光 / 右下暗部；`UiSkin.lua` 按钮改三层硬边（左上高光 + 右下暗部 + 3px 硬投影）；`HudSkin.lua` 补 `hpTrack` 色 token。`Menu.lua` 本轮未改（菜单样式经 UiSkin 集中生效），顶层 local 仍 **197**（上限 200）。
+- 引擎层待补（`urhox-libs` 未暴露，owned 侧无法设）：按压态标签下移 1px、禁用态去斜面去饱和、菜单卡片 / 头像底座的三层斜面。
+
+### 5. 钻石转盘数值策划（真实双轨口径）
+- 新增模拟器 `tools/sim_economy.py`（从 `Settings.lua` 解析真实权重 / 价格 / 产出，无硬编码；每档 300 次、固定种子）+ 报告 `ECONOMY_PLAN.md`（工程根，随仓库版本化；`tools/` 被 `.gitignore` 忽略，故报告另存一份）。
+- 三阶段：原始基线日常档 **2.0 天**集齐 → v2（皮肤扇区 10%→5%、价格 60/80→150/200）纯转盘 33.9 天但**双轨仍 4.1 天** → v3（价格 8000/11000）双轨日常 **30.7 天**。
+- v3 双轨结果：重度 12.0 / 日常 30.7 / 休闲 85.1 / 白嫖 173.8 天；纯转盘天花板 33.9 天（日常）。手感：日常档约 22 局 / 2.8 天推进一款皮肤，转盘贡献约 9.8 款、商店直购约 1.2 款。
+- 未动：对局金币 / 钻石公式与上限、`Wheel.Cost=2` / `Cost10=18` / `SkinDuplicateCoins=120`、皮肤扇区 5%、钻石扇区合计 7%、青铜相框 200。
+- 取舍（需产品拍板）：金币除买皮肤外几乎没有消耗出口，所以要把商店压成慢路径，价格被迫抬到 8000/11000（与 200 金币的青铜相框形成价格锚点落差）；备选方案是联合压缩对局金币（单局约 30→20）+ 中等价格（1800/2400），模拟双轨日常约 24.6 天。
+
+### 6. 排位匹配策略 + 服务端人数探测
+- 新增 `scripts/config/Matchmaking.lua`（+ `.meta`）：策略参数 + 纯逻辑决策器 `Policy.Decide`，不写 `Settings.lua`；原 `scripts/network/Matchmaking.lua`（队列模块）保持不动，两者通过 `require("network.Matchmaking")` / `require("config.Matchmaking")` 区分。
+- 规则：钻石及以上（≥1900，钻石 / 大师）**只排联机**，人数不足继续排队、不回落单机；低段位在线真人 ≥4（或赛季榜单 ≥20 兜底）→ 联机；人少 → 回落单机人机。联机局 AI 补位上限 2（休闲联机仍补满 6 人）。
+- 已真接进三端：`Server.HandleStartMatch` / `RankedCanStart` / `HasForcedOnline`、`Client.StartMatch`（含 `OfflineFallback`）、`Standalone.ResolveRankDecision`。
+- 服务端人数探测结论：**本环境拿不到实测在线人数**。云端封装只有 `BatchGet/BatchSet` / `GetRankList` / `GetUserRank` / `GetRankTotal`，没有 key 枚举与在线计数接口；实时在线只能由服务端进程内 `PlayerSessions.Server.CountOnline()` 得到，客户端只能从队列广播的 `Humans` 字段间接读。因此策略用「在线真人 + 赛季榜单人数兜底」双信号。
+- 单机伪造抬分：回落人机的局按 `solo` 记、本地排位分不变且跳过 `CloudRank.Push()`；联机排位仍是服务端权威结算。残留风险（直接改本地存档后打休闲局触发 `Push()`）与四条彻底方案见交付报告。
+
+### 验证
+- 静态检查：`luaparse` 解析工程内 **88 个 .lua 文件，0 个语法错误**；`require` 路径（`config.Matchmaking` / `network.Matchmaking`）与 `Settings.Network.MaxPlayers`、`Settings.Matchmaking.Timeout`、`Settings.Ranked.Tiers`（`id` / `minPoints`）已核对存在。
+- 美术自检：12 张帽皮 38x38、alpha 差 0；3 张地面 96x30、接缝 mismatch 0、顶边轮廓达标；背景三层接缝放大复测无切峰 / 无越界植被；HUD 7 张 PNG 尺寸与九宫格边距未变。
+- 运行时验证（`validate_*` 回归、实机截图）**未跑**，原因见本节开头；恢复方式：在本机放行一次提权命令（或手动跑 `taptap-maker preview validate --target-dir "D:\Unity Project\SnowHatMaker" --mode both --network --entry validate_parallax.lua --json`）。
+
+### 遗留 / 待接线
+- `validate_economy.lua` 第 157 行 `weightSum == 103` 断言是旧版残留（当前权重和本就是 100），未改。
+- 排位：单机 → 联机真正拉起对局（目前 Standalone 联机路由只弹模式说明）、服务端权威段位判定、离线提示文案进 `Text.lua`、防作弊四条彻底方案。
+- 赛季结算奖励 `HasPendingSeasonReward` 尚未接 UI 弹窗 / 红点；商店缺 `image/ui/skin_denglong_blackhat.png`、`skin_xueren_garden.png` 两张预览图。
+- `validate_impact.lua` 仍有 2 条 `DIAG` 调试打印；`HANDOFF.md` / `GOAL.md` 本轮未更新。
+
 ## 2026-12-19 续三（8 条画面诉求：帽子贴地 / 地面左端 / 基地接地 / 远景重做 / 月亮+动态极光 / 菜单与 HUD 像素风 / 删 AI 难度标签）
 
 ### 1. 帽子悬空（根因是缩放与碰撞盒不匹配，不是物理问题）

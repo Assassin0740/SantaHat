@@ -4,6 +4,9 @@
 输出（assets/image/game/）：
   BackdropPixel.png   480x270 像素夜景（月亮 + 星空 + 像素远山 + 雪松/雪屋 + 雪坡）
   GroundPixel.png     96x30 可横向无缝平铺的像素雪地（雪顶 + 冰砖 + 深色底边）
+  GroundPixelDrift.png 96x30 雪堆变体（柔和圆鼓雪堆 + 底部一排小冰砖）
+  GroundPixelIce.png    96x30 冰砖变体（薄雪帽 + 两排大块冰砖 + 冰裂纹）
+  GroundPixelRidge.png 96x30 雪脊变体（棱角压实雪块 + 台阶状雪脊）
   PlatformPixel.png   112x30 像素雪台（雪顶 + 冰砖 + 底部小冰棱）
 所有图片硬边像素、无抗锯齿，运行时最近邻过滤放大；新图自动写 .meta。
 用法（工程根目录）：python assets/generators/gen_pixel_world.py
@@ -376,6 +379,201 @@ def build_ground():
 
 
 # ----------------------------------------------------------------------------
+# 地面雪多变体 96x30（横向无缝）：雪堆 / 冰砖 / 雪脊
+# 三套变体供 View 错位叠放，避免同一张图反复平铺的重复观感。
+# 无缝规则：雪脊轮廓周期 32（整除 96）且首尾等高；砖/块局部坐标 k=(x-1)%p，
+# 左右边界列都落在砖面；底部收边统一；最后 seal() 强制左右列 alpha+颜色一致。
+# ----------------------------------------------------------------------------
+def _profile(seed, amp, phase, base=2, sharp=False, lo=1, hi=5):
+    """顶边轮廓：32px 周期（整除 96），首尾等高保证横向无缝。
+
+    每列首不透明行落在 [lo, hi]（默认 1~5），中位数 ≤3；雪面整体抬到
+    贴图顶部，避免角色站在碰撞顶面上时贴图雪面悬空、混铺出现台阶。
+    """
+    K = 32
+    prof = []
+    for j in range(K):
+        v = base + int(round(amp * math.cos(2 * math.pi * j / K + phase)
+                             + amp * 0.5 * math.cos(2 * math.pi * j / 16 + 1.3)))
+        if sharp:
+            v = base + ((v - base) // 2) * 2
+        prof.append(max(lo, min(hi, v)))
+    prof[K - 1] = prof[0]
+    return prof
+
+
+def _brick_face(k, y, y0, bh):
+    if k == 0:
+        return MORTAR
+    if k == 1:
+        return BRICK_DK
+    if y == y0:
+        return MORTAR
+    if y == y0 + 1:
+        return BRICK_LT
+    if y == y0 + bh - 1:
+        return BRICK_DK
+    if k in (2, 3) and y == y0 + 2:
+        return BRICK_LT
+    if k in (13, 14) and y >= y0 + bh - 2:
+        return BRICK_DK
+    return BRICK
+
+
+def _ground_bottom_edge(px, W, H):
+    for x in range(W):
+        px[x, H - 1] = DEEP + (255,)
+        px[x, H - 2] = MORTAR + (255,)
+        px[x, H - 3] = BRICK_DK + (255,)
+
+
+def _seal(px, W, H):
+    for y in range(H):
+        px[W - 1, y] = px[0, y]
+
+
+def build_ground_drift():
+    """雪堆：柔和起伏圆鼓雪堆，下部压实干雪，底部嵌一排小冰砖。"""
+    W, H = 96, 30
+    img = Image.new('RGBA', (W, H), (0, 0, 0, 0))
+    px = img.load()
+    prof = _profile(77, 1.5, 0.4, base=2)
+
+    for x in range(W):
+        t = prof[x % 32]
+        for y in range(t, H):
+            dy = y - t
+            if dy == 0:
+                c = SNOW
+            elif dy <= 2:
+                c = SNOW_HI
+            elif dy <= 5:
+                c = SNOW_SHADE
+            else:
+                c = SNOW_DEEP
+            px[x, y] = c + (255,)
+
+    # 底部一排小冰砖（砖宽 16，整除 96；边界列均为砖面）
+    y0, bh = H - 8, 6
+    for x in range(W):
+        k = (x - 1) % 16
+        for yy in range(y0, min(y0 + bh, H)):
+            px[x, yy] = _brick_face(k, yy, y0, bh) + (255,)
+
+    _ground_bottom_edge(px, W, H)
+
+    rnd = random.Random(101)
+    for _ in range(18):
+        x = rnd.randrange(2, W - 2)
+        y = rnd.randrange(8, H - 4)
+        px[x, y] = SNOW_HI + (255,) if rnd.random() < 0.4 else BRICK_LT + (255,)
+
+    _seal(px, W, H)
+    save(img, 'GroundPixelDrift.png')
+
+
+def build_ground_ice():
+    """冰砖：薄雪帽 + 两排大块冰砖主体，错缝，砖内冰裂纹。"""
+    W, H = 96, 30
+    img = Image.new('RGBA', (W, H), (0, 0, 0, 0))
+    px = img.load()
+    prof = _profile(203, 0.7, 1.1, base=2)
+
+    for x in range(W):
+        t = prof[x % 32]
+        for y in range(t, min(t + 3, H)):
+            dy = y - t
+            c = SNOW if dy == 0 else SNOW_HI if dy == 1 else SNOW_SHADE
+            px[x, y] = c + (255,)
+
+    brick_rows = ((4, 11), (15, 11))
+    for row, (y0, bh) in enumerate(brick_rows):
+        off = 1 if row == 0 else 9
+        for x in range(W):
+            k = (x - off) % 16
+            for yy in range(y0, min(y0 + bh, H)):
+                px[x, yy] = _brick_face(k, yy, y0, bh) + (255,)
+        # 砖内裂纹（周期 16，落在砖心，不碰边界列）
+        for bx in range(off, W, 16):
+            cx = (bx + 8) % W
+            for k in range(3):
+                yy = y0 + 3 + k * 2
+                if yy < y0 + bh - 1:
+                    px[cx, yy] = MORTAR + (255,)
+            px[(cx - 3) % W, y0 + bh - 3] = BRICK_DK + (255,)
+            px[(cx + 3) % W, y0 + bh - 4] = BRICK_DK + (255,)
+
+    _ground_bottom_edge(px, W, H)
+    _seal(px, W, H)
+    save(img, 'GroundPixelIce.png')
+
+
+def build_ground_ridge():
+    """雪脊：棱角压实雪块，台阶状雪脊，块间竖缝，几乎无砖。"""
+    W, H = 96, 30
+    img = Image.new('RGBA', (W, H), (0, 0, 0, 0))
+    px = img.load()
+    prof = _profile(305, 1.5, 2.0, base=2)
+    block_w = 12
+
+    for x in range(W):
+        t = prof[x % 32]
+        k = (x - 1) % block_w
+        for y in range(t, H):
+            dy = y - t
+            if dy == 0:
+                c = SNOW
+            elif dy <= 2:
+                c = SNOW_HI
+            elif dy <= 6:
+                c = SNOW_SHADE
+            else:
+                c = SNOW_DEEP
+            if k == 0:
+                c = MORTAR
+            elif k == 1:
+                c = BRICK_DK
+            px[x, y] = c + (255,)
+
+    # 雪脊鼓包（周期 32，居中 x=16/48/80，边界 0/96 落在两包之间）：
+    # 只在块心抬 1~2 行，封顶 5，不深凹进贴图下部。
+    for m in range(3):
+        cx = 16 + m * 32
+        for dx in range(-5, 6):
+            xx = (cx + dx) % W
+            h = int(round(2.0 * math.sqrt(max(0, 1 - (dx / 5.0) ** 2))))
+            base = prof[xx % 32]
+            for kk in range(h):
+                yy = base - kk
+                if 0 <= yy < H and yy <= 5:
+                    px[xx, yy] = SNOW_HI + (255,) if kk == h - 1 else SNOW + (255,)
+
+    # 中部压实腰线
+    wy = 18
+    for x in range(W):
+        k = (x - 1) % block_w
+        if px[x, wy][3] > 0 and k not in (0, 1):
+            px[x, wy] = SNOW_DEEP + (255,)
+
+    _ground_bottom_edge(px, W, H)
+
+    rnd = random.Random(207)
+    for _ in range(16):
+        x = rnd.randrange(2, W - 2)
+        y = rnd.randrange(9, H - 4)
+        px[x, y] = SNOW_HI + (255,) if rnd.random() < 0.4 else SNOW_DEEP + (255,)
+
+    _seal(px, W, H)
+    save(img, 'GroundPixelRidge.png')
+
+
+def build_ground_variants():
+    build_ground_drift()
+    build_ground_ice()
+    build_ground_ridge()
+
+
+# ----------------------------------------------------------------------------
 # 像素雪台 112x30
 # ----------------------------------------------------------------------------
 def build_platform():
@@ -453,21 +651,27 @@ def build_platform():
 def main():
     build_backdrop()
     build_ground()
+    build_ground_variants()
     build_platform()
 
-    # 平铺预览：地面横向 4 连 + 平台（落在工程根 .tmp/）
+    # 平铺预览：地面主图 + 3 张雪变体横向 4 连 + 平台（落在工程根 .tmp/）
     g = Image.open(os.path.join(OUT_DIR, 'GroundPixel.png'))
+    variants = [Image.open(os.path.join(OUT_DIR, n)) for n in
+                ('GroundPixelDrift.png', 'GroundPixelIce.png', 'GroundPixelRidge.png')]
     p = Image.open(os.path.join(OUT_DIR, 'PlatformPixel.png'))
     scale = 4
     gw, gh = g.size
     pw, ph = p.size
-    sheet = Image.new('RGBA', (gw * 4 * scale + 20, gh * scale + ph * scale + 30),
+    sheet = Image.new('RGBA', (gw * 4 * scale + 20,
+                               gh * scale * 4 + ph * scale + 40),
                        (120, 150, 190, 255))
-    for i in range(4):
-        gz = g.resize((gw * scale, gh * scale), Image.NEAREST)
-        sheet.paste(gz, (10 + i * gw * scale, 10), gz)
+    rows = [g] + variants
+    for ri, tile in enumerate(rows):
+        for i in range(4):
+            gz = tile.resize((gw * scale, gh * scale), Image.NEAREST)
+            sheet.paste(gz, (10 + i * gw * scale, 10 + ri * (gh * scale + 10)), gz)
     pz = p.resize((pw * scale, ph * scale), Image.NEAREST)
-    sheet.paste(pz, ((sheet.width - pw * scale) // 2, 10 + gh * scale + 8), pz)
+    sheet.paste(pz, ((sheet.width - pw * scale) // 2, 10 + 4 * (gh * scale + 10)), pz)
     prev = os.path.normpath(os.path.join(ROOT, '.tmp', 'ground_platform_preview.png'))
     os.makedirs(os.path.dirname(prev), exist_ok=True)
     sheet.save(prev)

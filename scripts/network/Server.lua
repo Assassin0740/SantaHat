@@ -14,6 +14,7 @@ local Sim = require("game.Sim")
 local Ranked = require("game.Ranked")
 local Shared = require("network.Shared")
 local Matchmaking = require("network.Matchmaking")
+local Policy = require("config.Matchmaking")
 local PlayerSessions = require("urhox-libs.Network.PlayerSessions")
 
 local Server = {}
@@ -33,6 +34,9 @@ local assignedCount_ = 0
 
 -- playerId -> 本局模式（"solo"/"online"/"duel"/"ranked"），排位局由服务端权威结算
 local playerMode_ = {}
+
+-- playerId -> 排位路由决策结果（config/Matchmaking.Policy.Decide）
+local playerDecision_ = {}
 
 -- playerId -> 外观 { tierId, frameId, skinId }
 -- 纯表现数据：客户端上报值只用于显示，绝不进入任何对局结算或规则判定
@@ -243,6 +247,7 @@ function Server.Start()
             end
             userToPlayer_[tostring(entry.userId)] = nil
             playerMode_[entry.state and entry.state.playerId or 0] = nil
+            playerDecision_[entry.state and entry.state.playerId or 0] = nil
             appearance_[entry.state and entry.state.playerId or 0] = nil
             print(string.format("[Server] 玩家 %s 离开：%s（已转 AI）",
                 tostring(entry.userId), reason))
@@ -295,6 +300,34 @@ local function FillBots()
             have = have + 1
         end
     end
+end
+
+--- 排位局开局门禁：只约束 "ranked" 局的 AI 补位数（休闲联机保持原补满行为）。
+--- 联机局 AI 数超过 Policy.Config.OnlineMaxBots（默认 2）时不允许开局。
+---@return boolean
+function Server.RankedCanStart()
+    local anyRanked, humans = false, 0
+    for _, p in pairs(Entities.Players) do
+        if not p.isBot then humans = humans + 1 end
+    end
+    for _, m in pairs(playerMode_) do
+        if m == "ranked" then anyRanked = true; break end
+    end
+    if not anyRanked then return true end
+    local bots = Settings.Network.MaxPlayers - humans
+    return Policy.WithinBotCap("online", bots)
+end
+
+--- 队列里是否有钻石及以上被强制联机的玩家（这类玩家人数不足时继续排队，不回落单机）
+---@return boolean
+function Server.HasForcedOnline()
+    for playerId, m in pairs(playerMode_) do
+        if m == "ranked" then
+            local d = playerDecision_[playerId]
+            if d ~= nil and d.reason == "diamond_forced_online" then return true end
+        end
+    end
+    return false
 end
 
 --- 从匹配队列开局：请求者用自己提交的角色，其余席位随机角色；空位由 FillBots 补齐 AI
@@ -439,7 +472,19 @@ function Server.Update(dt)
             if queue_:IsActive() then
                 local result = queue_:Update(dt)
                 if result == "timeout" or result == "full" then
-                    StartMatchFromQueue(result)
+                    if Server.RankedCanStart() then
+                        StartMatchFromQueue(result)
+                    elseif Server.HasForcedOnline() then
+                        -- 钻石及以上强制联机：真人不足联机下限也继续排队，不回落单机
+                        queueBroadcastTimer_ = 0
+                        BroadcastQueueStatus()
+                    else
+                        -- 低段位真人不足联机下限：不强行用 AI 凑满，清空队列并通知回落单机
+                        queue_:Reset()
+                        queueBroadcastTimer_ = 0
+                        BroadcastQueueStatus()
+                        BroadcastMatchEvent("OfflineFallback", nil, { reason = "few_humans" })
+                    end
                 else
                     queueBroadcastTimer_ = queueBroadcastTimer_ + dt
                     if queueBroadcastTimer_ >= QUEUE_BROADCAST_INTERVAL then
@@ -520,7 +565,29 @@ function Server.HandleStartMatch(eventType, eventData)
 
     -- 记录本局模式：只有 "ranked" 会在结算时走服务端权威加分
     local modeVar = eventData["Mode"]
-    playerMode_[playerId] = (modeVar ~= nil and modeVar:GetString()) or "online"
+    local mode = (modeVar ~= nil and modeVar:GetString()) or "online"
+    playerMode_[playerId] = mode
+
+    -- 排位路由策略（config/Matchmaking.lua）：
+    -- 钻石及以上强制联机；人多低端联机；人少回落单机。
+    -- 段位取客户端上报的 appearance.tierId（显示字段，仅作路由 hint；
+    -- 权威段位需服务端从 serverCloud 拉取该 uid 积分，见交付报告接线项）
+    local reportedTier = appearance_[playerId] and appearance_[playerId].tierId or nil
+    local decision = Policy.Decide({
+        tierId = reportedTier,
+        onlineHumans = PlayerSessions.Server.CountOnline(),
+    })
+    playerDecision_[playerId] = decision
+
+    -- 排位局被策略判为回落单机：不进联机队列，通知客户端走单机人机
+    if mode == "ranked" and decision.route == "offline" then
+        BroadcastMatchEvent("OfflineFallback", playerId, { reason = decision.reason })
+        Telemetry.Log("matchmaking_offline", {
+            mode = "server", reason = decision.reason,
+            tierId = decision.tierId, onlineHumans = decision.onlineHumans,
+        })
+        return
+    end
 
     queue_:Request(playerId, charId)
     if immediate then
@@ -585,6 +652,11 @@ function Server.HandleReportAppearance(eventType, eventData)
         skinId = NormalizeSkinId(skinVar and skinVar:GetString() or ""),
     }
     BroadcastAppearance(playerId)
+    -- 段位上报后刷新路由决策（START_MATCH 早于外观到达时的兜底）
+    playerDecision_[playerId] = Policy.Decide({
+        tierId = appearance_[playerId].tierId,
+        onlineHumans = PlayerSessions.Server.CountOnline(),
+    })
 end
 
 return Server
