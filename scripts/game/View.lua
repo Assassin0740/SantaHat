@@ -31,6 +31,10 @@ View.shakeTime = 0
 View.flash = 0
 View.time = 0
 
+-- 低端机判定采样：fpsSampleDt 累计帧步长（秒），lowEndCache 缓存判定结果（阈值见 Settings.MobileFit.IntroFlash）
+View.fpsSampleDt = 0
+View.lowEndCache = nil
+
 -- 飘字
 View.floaters = {}
 
@@ -62,6 +66,9 @@ View.flakes = nil
 -- 本地玩家 id：用于高亮「自己」和画屏幕外指向箭头（0 = 未指定）
 View.localPlayerId = 0
 
+-- playerId -> 联机外观 { tierId, frameId, skinId }（服务器同步的纯表现数据；单机为空表）
+View.appearance = {}
+
 -- 开局入场演出（纯表现层：倒计时期间 1..6 号依次入场，带像素闪烁特效与镜头跟随）
 View.intro = {
     active = false, t = 0, duration = 3.0,
@@ -88,12 +95,54 @@ function View.Init(ctx, scene)
     View.playerFx = {}
     View.dt = 0
     View.flakes = nil
+    View.fpsSampleDt = 0
+    View.lowEndCache = nil
+    View.appearance = {}
     View.intro = {
         active = false, t = 0, duration = 3.0,
         stepTime = 0.40, enterDur = 0.44,
         entries = {}, map = {}, particles = {}, spawnAcc = 0, landed = {}, flashes = {},
     }
     View.EnsureSize()
+end
+
+--- 低端机判定：移动端且（逻辑核心 ≤ 阈值，或预热后实测平均帧率 ≤ 阈值）。
+-- 阈值与总开关见 Settings.MobileFit.IntroFlash；判定结果缓存，预热帧不足时不据帧率下结论。
+---@return boolean
+function View.IsLowEndDevice()
+    local cfg = Settings.MobileFit.IntroFlash
+    if cfg.Enabled == false or cfg.DisableOnLowEnd == false then return false end
+    if View.lowEndCache ~= nil then return View.lowEndCache end
+
+    local platform = ""
+    local okP, p = pcall(GetPlatform)
+    if okP and type(p) == "string" then platform = p end
+    local mobile = platform == "Android" or platform == "iOS" or platform == "HarmonyOS"
+    local lowEnd = false
+    if mobile then
+        local cpuOk, cpu = pcall(GetNumLogicalCPUs)
+        local cpuLow = cpuOk and type(cpu) == "number" and cpu == cpu and cpu <= cfg.LowEndMaxLogicalCpus
+        local fpsLow = false
+        if View.frameId >= cfg.WarmupFrames and View.fpsSampleDt > 0 then
+            local avgFps = View.frameId / View.fpsSampleDt
+            fpsLow = avgFps <= cfg.LowEndMaxFps
+        end
+        lowEnd = cpuLow or fpsLow
+    end
+
+    -- 帧率需持续观测：核心数判低立即缓存；帧率判定要等预热帧结束后再缓存
+    if lowEnd or View.frameId >= cfg.WarmupFrames then
+        View.lowEndCache = lowEnd
+    end
+    return lowEnd
+end
+
+--- 写入/更新一名玩家的联机外观（客户端收到服务器外观同步后调用；只影响绘制，不参与判定）
+---@param playerId integer
+---@param app table|nil { tierId, frameId, skinId }
+function View.ApplyAppearance(playerId, app)
+    if playerId == nil or playerId == 0 then return end
+    View.appearance[playerId] = app
 end
 
 -- ----------------------------------------------------------------------------
@@ -343,6 +392,18 @@ end
 ---@return string
 local function GetStr(node, name, default)
     return Util.VariantStr(GetVar(node, name), default)
+end
+
+--- 按段位 id 取段位表项；未知/空 id 回退青铜（显示用，不涉及结算）
+---@param tierId string
+---@return table tier
+local function TierById(tierId)
+    if type(tierId) == "string" then
+        for _, t in ipairs(Settings.Ranked.Tiers) do
+            if t.id == tierId then return t end
+        end
+    end
+    return Settings.Ranked.Tiers[1]
 end
 
 --- 收集场景里的实体，按类型分桶
@@ -704,6 +765,7 @@ function View.Update(dt)
     View.dt = dt
     View.frameId = View.frameId + 1
     View.time = View.time + dt
+    View.fpsSampleDt = (View.fpsSampleDt or 0) + dt
     if View.shakeTime > 0 then
         View.shakeTime = View.shakeTime - dt
         if View.shakeTime <= 0 then View.shake = 0 end
@@ -862,7 +924,9 @@ function View.Update(dt)
                 if tau >= I.enterDur then
                     I.landed[e.order] = true
                     I.flashes[e.order] = { t = 0, x = e.x, y = e.y }
-                    View.flash = math.max(View.flash, (Settings.IntroFx.flash and Settings.IntroFx.flash.screenFlash) or 0.22)
+                    if not View.IsLowEndDevice() then
+                        View.flash = math.max(View.flash, (Settings.IntroFx.flash and Settings.IntroFx.flash.screenFlash) or 0.22)
+                    end
                     local col = (e.camp == Settings.Camp.Blue) and { 150, 228, 255 } or { 255, 164, 176 }
                     View.AddRing(e.x, e.y + 0.30, { 255, 255, 255 }, 0.22, 1.45, 0.40, 225, 0.10)
                     View.AddRing(e.x, e.y + 0.30, col, 0.16, 1.15, 0.46, 190, 0.08)
@@ -1257,7 +1321,9 @@ function View.StartIntro(entries)
     I.landed = {}
     I.flashes = {}
     I.spawnAcc = 0
-    View.flash = math.max(View.flash, (Settings.IntroFx.flash and Settings.IntroFx.flash.startFlash) or 0.16)
+    if not View.IsLowEndDevice() then
+        View.flash = math.max(View.flash, (Settings.IntroFx.flash and Settings.IntroFx.flash.startFlash) or 0.16)
+    end
     local n = #I.entries
     I.enterDur = 0.44
     I.stepTime = (n > 1) and math.min(0.42, (I.duration - 0.75) / (n - 1)) or 0.42
@@ -1438,9 +1504,9 @@ function View.DrawIntroTags()
                 rot = -spin * 1.4, tint = { 255, 250, 210, math.floor(alpha * 0.95) },
             })
             DrawPixelBadge(ctx, sx, sy - 26, e.order, scale, alpha, e.camp)
-            -- 落地白闪：身体白罩 + 星芒爆闪，按 pulses 次数明暗交替，随 window 衰减
+            -- 落地白闪：身体白罩 + 星芒爆闪，按 pulses 次数明暗交替，随 window 衰减；低端机整体跳过
             local fl = I.flashes[e.order]
-            if fl ~= nil then
+            if fl ~= nil and not View.IsLowEndDevice() then
                 local fwin = fcfg.window or 0.46
                 local fpulses = fcfg.pulses or 2
                 local fbody = fcfg.bodyAlpha or 0.80
@@ -1509,14 +1575,15 @@ function View.DrawBases(ents)
         SoftEllipse(ctx, sx, View.ToScreenY(World.GroundTop() + 0.02),
             3.0 * View.ppu, 0.22 * View.ppu, 12, 30, 64, 95)
 
-        -- 手绘像素雪屋基地（BlueBase/RedBase 60x31 像素画，最近邻放大保持黑描边像素块）
+        -- 手绘像素雪屋基地（BlueBase/RedBase 120x62 像素画，最近邻放大保持黑描边像素块；
+        -- 由 assets/generators/gen_bases.py 生成：积雪屋顶 + 冰凌 + 阵营旗 + 暖光门窗 + 墙脚雪堆）
         local path = b.camp == Settings.Camp.Blue
             and Settings.Textures.BlueBase or Settings.Textures.RedBase
         SpriteCache.Draw(path, sx, sy, View.ppu)
 
         -- 冰屋门洞暖光：像屋里生了火，轻微呼吸闪烁（蓝方门朝右，红方门朝左）
-        -- 60x31 基地贴图的世界尺寸为 240/45 x 124/45，门洞中心在贴图中心偏内 4 源像素、
-        -- 偏下 9.5 源像素：世界偏移 x = ±4*4/45 ≈ ±0.36，y = -9.5*4/45 ≈ -0.84。
+        -- 120x62 基地贴图的世界尺寸为 240/45 x 124/45，门洞中心在贴图中心偏内 8 源像素、
+        -- 偏下 19 源像素：世界偏移 x = ±8*2/45 ≈ ±0.36，y = -19*2/45 ≈ -0.84。
         local doorX = View.ToScreenX(b.data.x + dir * 0.36)
         local doorY = View.ToScreenY(b.data.y - 0.84)
         local flick = 0.82 + 0.18 * math.sin(View.time * 5.3 + b.camp * 1.7)
@@ -1949,12 +2016,18 @@ function View.DrawPlayers(ents)
         local isBot = GetBool(n, "IsBot", false)
         local isMe = View.localPlayerId ~= 0 and playerId == View.localPlayerId
 
-        -- 皮肤只影响本地玩家自己的贴图配色（在商店/选角装备，存本地 Profile）；
-        -- 其他玩家与 AI 使用默认经典皮肤。
+        -- 联机外观：服务器同步的段位 id / 头像框 id / 皮肤 id（纯显示；单机或未同步时为空）
+        local app = View.appearance[playerId]
+
+        -- 皮肤沿用现有绘制管线（Settings.GetSkin → skinPath → DrawCharacterFrame）：
+        -- 本地玩家取本地 Profile 装备；其他玩家优先用同步来的皮肤 id，未知回退经典皮肤。
         local skinPath = nil
         local skin = nil
-        if View.localPlayerId ~= 0 and playerId == View.localPlayerId then
+        if isMe then
             skin = Settings.GetSkin(charId, Profile.GetEquippedSkinId(charId))
+            if skin ~= nil then skinPath = skin.path end
+        elseif app ~= nil then
+            skin = Settings.GetSkin(charId, app.skinId)
             if skin ~= nil then skinPath = skin.path end
         end
 
@@ -2046,6 +2119,48 @@ function View.DrawPlayers(ents)
             nvgClosePath(ctx)
             nvgFillColor(ctx, nvgRGBA(255, 230, 90, 255))
             nvgFill(ctx)
+        end
+
+        -- 联机外观：头顶画头像框贴图 + 段位徽章（段位色小色块 + 段位名文字）；
+        -- 未同步到外观的玩家不画。贴图路径 image/ui/frame_<id>.png（72x72），
+        -- 走现有 SpriteCache 切片绘制通道；皮肤仍由上面的现有皮肤管线负责。
+        if app ~= nil then
+            local tier = TierById(app.tierId)
+            local frameId = app.frameId or ""
+            local framePath = frameId ~= "" and Settings.FramePortraitPath(frameId) or nil
+            local framePx = Settings.Appearance.FrameWorldSize * View.ppu
+            local badgeFs = Settings.Appearance.BadgeFontSize
+            local block = Settings.Appearance.BadgeBlockSize
+            local gap = Settings.Appearance.BadgeGap
+
+            -- 头像框：贴图就绪才画（未下载完不画占位纹理）
+            local frameCy = headY
+            if framePath ~= nil and SpriteCache.IsReady(framePath) then
+                local fiw, fih = SpriteCache.Size(framePath)
+                if fiw > 0 then
+                    frameCy = headY - framePx * 0.5 - Settings.Appearance.FrameBadgeGap
+                    SpriteCache.DrawRect(framePath, { x = 0, y = 0, w = fiw, h = fih },
+                        sx, frameCy, Settings.Appearance.FrameWorldSize,
+                        Settings.Appearance.FrameWorldSize, View.ppu, {})
+                end
+            end
+
+            -- 段位徽章：色块 + 段位名整行居中，排在头像框下方
+            local nameW = nvgTextBounds(ctx, 0, 0, tier.name, nil) or (#tier.name * badgeFs)
+            local rowW = block + gap + nameW
+            local badgeCy = frameCy - framePx * 0.5 - Settings.Appearance.FrameBadgeGap
+            local bx = sx - rowW * 0.5
+            local by = badgeCy
+            nvgFontSize(ctx, badgeFs)
+            nvgFontFace(ctx, "sans")
+            nvgTextAlign(ctx, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE)
+            nvgBeginPath(ctx)
+            nvgRoundedRect(ctx, bx, by - block * 0.5, block, block, 2)
+            nvgFillColor(ctx, nvgRGBA(tier.color[1], tier.color[2], tier.color[3],
+                tier.color[4] or 255))
+            nvgFill(ctx)
+            nvgFillColor(ctx, nvgRGBA(255, 255, 255, 235))
+            nvgText(ctx, bx + block + gap + nameW * 0.5, by, tier.name, nil)
         end
 
         -- 本地玩家背着帽子：头顶显示数量，让「抢到了几顶 / 该回基地了」一目了然

@@ -49,11 +49,18 @@ function RewardService.PromotionReward(tier)
     return pack(p.coins, p.diamonds, p.items, "promotion", "promotion:" .. tier)
 end
 
---- 赛季结算奖励
-function RewardService.SeasonReward(tier)
+--- 赛季结算奖励（tier 段位；season 赛季号，参与幂等键，缺省仅按段位拼键以兼容旧调用）
+--- 幂等键 = "season:<赛季号>:<段位>"，保证同一赛季同一段位只结算一次。
+function RewardService.SeasonReward(tier, season)
     local s = Settings.Rewards.Season[tier]
     if s == nil then return pack(0, 0, {}, "season_none", nil) end
-    return pack(s.coins, s.diamonds, s.items, "season", "season:" .. tier)
+    local key
+    if season ~= nil then
+        key = string.format("season:%s:%s", tostring(season), tier)
+    else
+        key = "season:" .. tier
+    end
+    return pack(s.coins, s.diamonds, s.items, "season", key)
 end
 
 function RewardService.ExchangeRate()

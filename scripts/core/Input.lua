@@ -6,6 +6,7 @@
 local Settings = require("config.Settings")
 local Util = require("core.Util")
 local Viewport = require("core.Viewport")
+local SafeArea = require("core.SafeArea")
 
 local VirtualControls = require("urhox-libs.UI.VirtualControls")
 
@@ -51,6 +52,25 @@ local function PointerOverUI()
     return ok and w ~= nil
 end
 
+-- 虚拟控件锚点：相对屏幕内侧边缘 + 安全区让位（基准像素；阈值见 Settings.MobileFit.VirtualControls）
+-- 摇杆贴左、跳跃/蓄力/瞄准贴右，纵向统一抬离底部手势条；原始刘海/圆角 insets 向内侧叠加。
+local function ApplyControlAnchors()
+    local fit = Settings.MobileFit.VirtualControls
+    local ins = SafeArea.Logical(Viewport.width, Viewport.height, Viewport.scale)
+    if joystick_ then
+        joystick_.position = Vector2(fit.Joystick.x + ins.left, fit.Joystick.y - ins.bottom)
+    end
+    if jumpButton_ then
+        jumpButton_.position = Vector2(fit.Jump.x - ins.right, fit.Jump.y - ins.bottom)
+    end
+    if chargeButton_ then
+        chargeButton_.position = Vector2(fit.Charge.x - ins.right, fit.Charge.y - ins.bottom)
+    end
+    if aimWheel_ then
+        aimWheel_.position = Vector2(fit.AimWheel.x - ins.right, fit.AimWheel.y - ins.bottom)
+    end
+end
+
 -- 自动化验证钩子：非 nil 时直接作为采集结果返回（结构与 Input.Read 返回值一致），
 -- 正式运行保持 nil，不影响真实键鼠/摇杆输入。
 Input.override = nil
@@ -74,6 +94,7 @@ function Input.SyncViewport()
     -- 传入当前基准像素视口（取整，库内日志按整数 %d 输出）：
     -- _designShortSide = min(w, h)，scaleFactor = min(物理宽, 物理高) / min(w, h) ≈ Viewport.scale
     VirtualControls.Initialize(math.floor(w + 0.5), math.floor(h + 0.5))
+    ApplyControlAnchors()
 end
 
 -- ----------------------------------------------------------------------------
@@ -86,9 +107,11 @@ function Input.Init()
     mouseBlocked_ = false
     Input.SyncViewport()
 
+    local vc = Settings.MobileFit.VirtualControls
+
     joystick_ = VirtualControls.CreateJoystick({
         keyBinding = "WASD",
-        position = Vector2(150, -150),
+        position = Vector2(vc.Joystick.x, vc.Joystick.y),
         alignment = { HA_LEFT, VA_BOTTOM },
         baseRadius = 84,
         knobRadius = 32,
@@ -98,7 +121,7 @@ function Input.Init()
     jumpButton_ = VirtualControls.CreateButton({
         label = "跳",
         keyBinding = "SPACE",
-        position = Vector2(-90, -90),
+        position = Vector2(vc.Jump.x, vc.Jump.y),
         alignment = { HA_RIGHT, VA_BOTTOM },
         radius = 48,
     })
@@ -106,7 +129,7 @@ function Input.Init()
     chargeButton_ = VirtualControls.CreateButton({
         label = "雪球",
         keyBinding = "J",
-        position = Vector2(-190, -150),
+        position = Vector2(vc.Charge.x, vc.Charge.y),
         alignment = { HA_RIGHT, VA_BOTTOM },
         radius = 56,
         color = { 255, 255, 255 },
@@ -115,7 +138,7 @@ function Input.Init()
 
     -- 蓄力时用第二个摇杆调方向
     aimWheel_ = VirtualControls.CreateJoystick({
-        position = Vector2(-200, -320),
+        position = Vector2(vc.AimWheel.x, vc.AimWheel.y),
         alignment = { HA_RIGHT, VA_BOTTOM },
         baseRadius = 64,
         knobRadius = 26,
@@ -123,6 +146,9 @@ function Input.Init()
         pressRegionRadius = 110,
     })
     if aimWheel_ and aimWheel_.setVisible then aimWheel_:setVisible(false) end
+
+    -- 控件创建完成后按安全区重算锚点，避开刘海 / 底部手势条
+    ApplyControlAnchors()
 end
 
 function Input.Shutdown()

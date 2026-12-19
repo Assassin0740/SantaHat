@@ -24,10 +24,14 @@ Shared.EVENTS = {
     START_MATCH    = "SnowHat_StartMatch",
     CANCEL_MATCH   = "SnowHat_CancelMatch",
     REQUEST_RESTART = "SnowHat_RequestRestart",
+    -- 客户端上报自身外观（段位 id / 头像框 id / 皮肤 id，仅用于显示，不参与结算）
+    REPORT_APPEARANCE = "SnowHat_ReportAppearance",
     -- 服务器 -> 客户端
     ASSIGN_PLAYER  = "SnowHat_AssignPlayer",
     FX             = "SnowHat_Fx",
     MATCH_EVENT    = "SnowHat_MatchEvent",
+    -- 外观同步：个人外观变更广播 / 新加入与重连客户端的全量补发
+    APPEARANCE_SYNC = "SnowHat_AppearanceSync",
     -- 倒地 / 复活表现事件（复用 FX 通道，随 HitPlayer 同一组字段下发）
     PLAYER_DOWN    = "SnowHat_PlayerDown",
     PLAYER_RESPAWN = "SnowHat_PlayerRespawn",
@@ -40,6 +44,7 @@ Shared.SERVER_EVENTS = {
     Shared.EVENTS.START_MATCH,
     Shared.EVENTS.CANCEL_MATCH,
     Shared.EVENTS.REQUEST_RESTART,
+    Shared.EVENTS.REPORT_APPEARANCE,
 }
 
 -- 客户端接收的事件
@@ -47,6 +52,7 @@ Shared.CLIENT_EVENTS = {
     Shared.EVENTS.ASSIGN_PLAYER,
     Shared.EVENTS.FX,
     Shared.EVENTS.MATCH_EVENT,
+    Shared.EVENTS.APPEARANCE_SYNC,
 }
 
 function Shared.RegisterServerEvents()

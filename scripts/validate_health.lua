@@ -182,6 +182,10 @@ Standalone.onTick = function(dt)
     if not started and bootT > 0.5 then
         started = true
         Standalone.StartMatch("lazi")
+        -- StartMatch 会 RebuildRoster() 重建全部玩家节点，开局前抓的 me 已失效，
+        -- 必须重新取引擎侧的本地玩家，否则 me.node 是已销毁节点（invalid 'self'）。
+        me = Standalone.GetLocalPlayer()
+        sim = Standalone.GetSim()
         P("StartMatch lazi state=%d", sim.state)
     end
     baseTick(dt)

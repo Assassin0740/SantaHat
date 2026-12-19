@@ -201,8 +201,10 @@ function Sim:OnPlayerBump(p, q)
     local len = math.sqrt(dx * dx + dy * dy)
     if len < 1e-4 then dx, dy, len = 1.0, 0.0, 1.0 end
     dx, dy = dx / len, dy / len
+    -- 接近速度 = (vp - vq)·n，n 为 p→q 单位向量：两人相向而行时为正，互相远离时为负。
+    -- （原先这里多写了一个负号，导致顶撞判定永远不成立，BodyBump / 击退 / 顿帧全部失效。）
     local vRelX, vRelY = pv.x - qv.x, pv.y - qv.y
-    local closing = -(vRelX * dx + vRelY * dy)
+    local closing = vRelX * dx + vRelY * dy
     if closing < I.MinRelativeSpeed then return end
     local friendly = p.camp == q.camp
     local function Resistance(pl)
@@ -319,6 +321,18 @@ end
 ---@param assignments? table<integer, string> playerId -> charId
 function Sim:StartMatch(assignments)
     if self.state ~= STATE.Selecting then return end
+
+    -- 开局补满生命并清掉倒地/复活状态。
+    -- RebuildRoster 新建的玩家 hp 初值是 0（Entities.CreatePlayer），而 StartMatch 以前不重置，
+    -- 导致正式对局（单机与联机）开局全员 0 血：第一发雪球直接把 hp 打到 0 立刻倒地。
+    -- ResetMatch / StartAttract 走 ClearEntitiesAndResetPlayers 会重置，唯独这条开局路径漏了。
+    for _, p in pairs(Entities.Players) do
+        p.hp = Settings.Health.MaxHP
+        p.isDown = false
+        p.respawnTimer = 0
+        p.respawnInvuln = 0
+        p.invulnTimer = 0
+    end
 
     if assignments then
         for id, charId in pairs(assignments) do

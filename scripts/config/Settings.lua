@@ -473,7 +473,7 @@ Settings.Level = {
         { x =  4.400, y = 0.074, w = 2.450, h = 0.634, spriteY = -0.250, spriteW = 2.450, spriteH = 1.283 },
     },
 
-    -- 基地：贴图 60x31，世界尺寸 240/45 x 124/45（约 4 倍源像素，按窗口分辨率平滑缩放）；
+    -- 基地：贴图 120x62，世界尺寸 240/45 x 124/45（每个美术像素 2/45，与角色图集同一像素密度）；
     -- 触发器盒仍按原场景 BoxCollider2D 的 size/offset 折算
     Bases = {
         { camp = 1, x = -18.622, y = -1.216,
@@ -638,6 +638,67 @@ Settings.IntroFx = {
         spark8 = { x = 1, y = 1, w = 13, h = 13 },
         streak = { x = 39, y = 1, w = 15, h = 5 },
         twinkle = { x = 15, y = 1, w = 11, h = 11 },
+    },
+}
+
+-- ----------------------------------------------------------------------------
+-- 移动端 / 矮屏适配阈值（集中管理，UI 与虚拟控件不得在代码里写魔法数字）
+-- 分五块：BP 面板安全区内边距、虚拟控件边缘让位、转盘页矮屏降级、主界面快捷坞换行缩小、
+-- 入场白闪低端机降级。桌面 1920x1080 下各档位均不触发，版式与原先一致。
+-- ----------------------------------------------------------------------------
+Settings.MobileFit = {
+    -- BP 选角面板：四边内边距（基准像素兜底值；实际 = 安全区 insets + 兜底内边距）
+    BpPanel = {
+        PaddingTop = 12,
+        PaddingRight = 16,
+        PaddingBottom = 14,
+        PaddingLeft = 16,
+    },
+
+    -- 虚拟摇杆 / 按键：相对屏幕内侧边缘的锚点偏移（基准像素；安全区 insets 再向内侧叠加）
+    VirtualControls = {
+        Joystick = { x = 150, y = -150 },   -- 左下移动摇杆
+        Jump = { x = -90, y = -90 },         -- 右下跳跃键
+        Charge = { x = -190, y = -150 },     -- 右下蓄力/雪球键
+        AimWheel = { x = -200, y = -320 },   -- 蓄力方向瞄准摇杆（默认隐藏）
+    },
+
+    -- 幸运转盘页：按视口高度分档降级，避免矮屏上按钮 / 转盘被裁切
+    Wheel = {
+        ShortHeight = 520,    -- 视口高 ≤ 此值：紧凑档（沿用 compact 收窄）
+        TightHeight = 430,    -- 视口高 ≤ 此值：极紧档（转盘 / 按钮 / 文案再收一档）
+        StageMaxShort = 240,  -- 紧凑档转盘边长上限
+        StageMaxTight = 188,  -- 极紧档转盘边长上限
+        TightBtnH = 40,       -- 极紧档抽奖按钮高度
+        TightBtnFont = 13,    -- 极紧档抽奖按钮字号
+        TightResultH = 22,    -- 极紧档结果文案高度
+        TightCostH = 16,      -- 极紧档钻石余额高度
+        TightLegendH = 28,    -- 极紧档奖池说明高度
+        TightLegendFont = 9,  -- 极紧档奖池说明字号
+        TightGap = 3,         -- 极紧档转盘页纵向间距
+    },
+
+    -- 主界面快捷坞：横屏矮视口（4:3 平板 / 折叠屏外屏）换行 + 缩小
+    Dock = {
+        ShortLandscapeAspect = 1.33, -- 宽/高 ≤ 此值且宽 ≥ 高：视为横屏矮视口
+        ShortHeight = 560,           -- 视口高 ≤ 此值才启用矮屏坞档位
+        MaxPerRow = 5,               -- 单行最多按钮数，超出换行
+        Wrap = true,
+        CompactHeight = 32,          -- 矮屏 / 横屏矮视口按钮高度
+        CompactFont = 11,            -- 矮屏 / 横屏矮视口按钮字号
+        CompactGap = 5,
+        ShortLandscapeHeight = 28,   -- 横屏矮视口进一步压缩的按钮高度
+        ShortLandscapeFont = 10,
+        ShortLandscapePad = 6,
+    },
+
+    -- 入场白闪：低端机降级开关（平台 + 实测帧率 / 核心数判断）
+    IntroFlash = {
+        Enabled = true,                -- 总开关：false 直接关闭白闪
+        DisableOnLowEnd = true,         -- 低端机关闭屏幕白闪与身体白罩
+        LowEndMaxLogicalCpus = 4,       -- 逻辑核心 ≤ 此值判为低端
+        LowEndMaxFps = 30,              -- 实测平均帧率 ≤ 此值判为低端
+        WarmupFrames = 30,              -- 帧率采样预热帧数（不足时不据此降级）
     },
 }
 
@@ -834,6 +895,8 @@ Settings.Rewards = {
         diamond  = { coins = 220, diamonds = 10, items = { { kind = "skin", id = "qiezi_flame" } } },
         master   = { coins = 300, diamonds = 15, items = { { kind = "skin", id = "mogu_starry" } } },
     },
+    -- 赛季结算：赛季结束按最终段位发一次，入口 Profile.ClaimSeasonReward(now)，
+    -- 幂等键 = 赛季号 + 段位（RewardService.SeasonReward 拼键），同一赛季只发一次。
     Season = {
         bronze   = { coins = 40,  diamonds = 2,  items = {} },
         silver   = { coins = 70,  diamonds = 3,  items = {} },
@@ -848,6 +911,55 @@ Settings.Rewards = {
         DailyDiamonds = 10,
         WeeklyDiamonds = 50,
     },
+}
+
+-- ----------------------------------------------------------------------------
+-- 音效反馈：复用 assets/audio 下已有素材（sfx_pop / sfx_slash / sfx_charge / sfx_cheer），
+-- 仅通过音量、音高、延迟与叠加层区分场景，不新增音频文件。
+-- 条目字段：sound=已注册素材名，gain=音量，pitch=音高倍率，delay=延迟秒；extra=第二层叠加音效（可空）。
+-- ----------------------------------------------------------------------------
+Settings.Sfx = {
+    TierUp = {
+        sound = "sfx_cheer", gain = 0.90, pitch = 1.00, delay = 0,
+        extra = { sound = "sfx_pop", gain = 0.80, pitch = 1.35, delay = 0.12 },
+    },
+    TierDown = {
+        sound = "sfx_pop", gain = 0.85, pitch = 0.55, delay = 0,
+        extra = { sound = "sfx_slash", gain = 0.55, pitch = 0.70, delay = 0.10 },
+    },
+    TierSame = {
+        sound = "sfx_slash", gain = 0.35, pitch = 1.00, delay = 0,
+    },
+    LevelUp = {
+        sound = "sfx_pop", gain = 0.80, pitch = 1.28, delay = 0,
+        extra = { sound = "sfx_pop", gain = 0.70, pitch = 1.45, delay = 0.14 },
+    },
+    ExchangeSuccess = {
+        sound = "sfx_pop", gain = 0.75, pitch = 1.15, delay = 0,
+        extra = { sound = "sfx_slash", gain = 0.50, pitch = 1.25, delay = 0.08 },
+    },
+    LeaderboardRefresh = {
+        sound = "sfx_pop", gain = 0.55, pitch = 1.10, delay = 0,
+    },
+    -- 上榜提示：不用 sfx_cheer（max=1，会与升段/胜利欢呼抢同一声道），改用 pop 高音 + slash 高音叠加
+    LeaderboardRank = {
+        sound = "sfx_pop", gain = 0.80, pitch = 1.30, delay = 0,
+        extra = { sound = "sfx_slash", gain = 0.55, pitch = 1.35, delay = 0.12 },
+    },
+}
+
+-- ----------------------------------------------------------------------------
+-- 结算面板表现：排位升/掉段高亮闪烁与升级徽章的配色、节奏（纯表现层，不改玩法数值）。
+-- ----------------------------------------------------------------------------
+Settings.Result = {
+    TierUpColor = { 255, 176, 32 },   -- 升段：金色高亮
+    TierDownColor = { 232, 74, 88 },  -- 掉段：红色高亮
+    TierSameColor = { 54, 84, 144 },  -- 段位不变 / 生涯段：中性深蓝
+    LevelUpColor = { 255, 196, 40 },  -- 升级徽章：亮金
+    BlinkSpeed = 6.0,                 -- 升/掉段闪烁频率（次/秒级角频率）
+    BlinkMinAlpha = 170,              -- 闪烁最低不透明度 0..255
+    BlinkMaxAlpha = 255,              -- 闪烁最高不透明度 0..255
+    GlowRadius = 120,                 -- 升/掉段行后光晕半径（基准像素）
 }
 
 -- ----------------------------------------------------------------------------
@@ -876,6 +988,20 @@ Settings.AvatarFrames = {
     { id = "gold",    name = "黄金框", path = "image/ui/frame_gold.png",    rarity = "rare",      minLevel = 6,  desc = "等级达到 6 级" },
     { id = "diamond", name = "钻石框", path = "image/ui/frame_diamond.png", rarity = "epic",      minLevel = 10, desc = "等级达到 10 级" },
     { id = "master",  name = "大师框", path = "image/ui/frame_master.png",  rarity = "legendary", minLevel = 15, desc = "等级达到 15 级" },
+}
+
+-- ----------------------------------------------------------------------------
+-- 联机外观同步（纯表现：段位徽章 / 头像框 / 皮肤；客户端上报值只用于显示，
+-- 不参与任何对局结算，不影响角色数值与平衡）
+-- 头像框贴图路径规则：image/ui/frame_<id>.png（72x72，内孔 64x64，外圈 4px），
+-- 复用上面的 Settings.FramePortraitPath；这里只放绘制尺寸与排版数值。
+-- ----------------------------------------------------------------------------
+Settings.Appearance = {
+    FrameWorldSize = 0.52,    -- 头顶头像框世界尺寸（与帽子 DrawScale 后的视觉尺寸同档，不大于帽子）
+    FrameBadgeGap = 4,        -- 头像框与徽章行的垂直间距（屏幕像素）
+    BadgeBlockSize = 10,      -- 段位徽章左侧小色块边长（屏幕像素）
+    BadgeFontSize = 12,       -- 段位名文字字号（屏幕像素）
+    BadgeGap = 4,             -- 色块与段位名间距（屏幕像素）
 }
 
 ---@param frameId string|nil

@@ -550,6 +550,8 @@ function Profile.ApplyRankedResult(won, now)
     local d = Profile.Load()
     local season = Ranked.SeasonInfo(now).seasonId
     if (d.rankedSeason or 0) ~= season then
+        -- 赛季切换：先按旧赛季最终段位结算上一赛季奖励（幂等），再重置积分/连胜
+        Profile.ClaimSeasonReward(now)
         local fresh = Ranked.ResetSeason()
         d.rankedPoints = fresh.rankedPoints
         d.rankedWins = 0
@@ -602,6 +604,11 @@ end
 function Profile.SetRankedFromServer(t)
     local d = Profile.Load()
     if type(t) ~= "table" then return Profile.GetRanked() end
+    -- 服务端跨赛季覆盖前，先按本地保存的旧赛季最终段位结算上一赛季奖励（幂等），再覆盖排位字段
+    local serverSeason = ClampInt(t.season, 0, 1000000000, d.rankedSeason or 0)
+    if (d.rankedSeason or 0) ~= serverSeason then
+        Profile.ClaimSeasonReward()
+    end
     d.rankedPoints = ClampInt(t.points, 0, 1000000000, d.rankedPoints or 0)
     d.rankedWins = ClampInt(t.wins, 0, 100000000, d.rankedWins or 0)
     d.rankedLosses = ClampInt(t.losses, 0, 100000000, d.rankedLosses or 0)
@@ -613,6 +620,69 @@ function Profile.SetRankedFromServer(t)
     snap.tierUp = t.tierUp == true
     snap.tierDown = t.tierDown == true
     return snap
+end
+
+-- ----------------------------------------------------------------------------
+-- 赛季结算奖励（幂等：同一赛季号 + 段位只发一次）
+-- ----------------------------------------------------------------------------
+
+--- 当前赛季号（缺省 os.time()，测试可注入 now）
+---@param now? number
+---@return integer
+function Profile.CurrentSeason(now)
+    return Ranked.SeasonInfo(now).seasonId
+end
+
+--- 上一赛季是否留有待领取的结算奖励。
+--- 仍在本赛季 / 本赛季没打过排位 / 已领取，均返回 false。
+---@param now? number
+---@return boolean pending
+---@return table status { season, tierId, tierName, played, claimed }
+function Profile.HasPendingSeasonReward(now)
+    local d = Profile.Load()
+    local season = Ranked.SeasonInfo(now).seasonId
+    local storedSeason = d.rankedSeason or 0
+    local played = (d.rankedWins or 0) + (d.rankedLosses or 0) > 0
+    if storedSeason == season or not played then
+        return false, { season = storedSeason, tierId = nil, tierName = nil, played = played, claimed = false }
+    end
+    local tier = Ranked.TierOf(d.rankedPoints or 0)
+    local reward = RewardService.SeasonReward(tier.id, storedSeason)
+    local claimed = Profile.IsRewardClaimed(reward.rewardKey)
+    return not claimed, { season = storedSeason, tierId = tier.id, tierName = tier.name, played = played, claimed = claimed }
+end
+
+--- 领取赛季结算奖励：赛季结束时按最终段位发一次。
+--- 幂等键 = 赛季号 + 段位（见 RewardService.SeasonReward），重复调用返回 already_claimed，不重复发奖。
+--- 触发入口（调用时机）：
+---   ① 进入主菜单 / 启动游戏时（Profile.Load 之后）调用一次，补发跨赛季期间漏掉的结算；
+---   ② 每局排位结算前后作为兜底——ApplyRankedResult 检测到赛季切换时内部已先调一次。
+--- 结算口径：按存档中保存的旧赛季最终段位；本赛季还没打过排位（胜+负=0）则不发。
+---@param now? number 秒级时间戳（缺省 os.time()，测试可注入）
+---@return table { granted, reason, season, tierId, tierName, coins, diamonds, items }
+function Profile.ClaimSeasonReward(now)
+    local d = Profile.Load()
+    local season = Ranked.SeasonInfo(now).seasonId
+    local storedSeason = d.rankedSeason or 0
+    local played = (d.rankedWins or 0) + (d.rankedLosses or 0) > 0
+    if storedSeason == season then
+        return { granted = false, reason = "season_active", season = storedSeason,
+                 tierId = nil, tierName = nil, coins = 0, diamonds = 0, items = {} }
+    end
+    if not played then
+        return { granted = false, reason = "no_rank_matches", season = storedSeason,
+                 tierId = nil, tierName = nil, coins = 0, diamonds = 0, items = {} }
+    end
+    local tier = Ranked.TierOf(d.rankedPoints or 0)
+    local reward = RewardService.SeasonReward(tier.id, storedSeason)
+    if Profile.IsRewardClaimed(reward.rewardKey) then
+        return { granted = false, reason = "already_claimed", season = storedSeason,
+                 tierId = tier.id, tierName = tier.name, coins = 0, diamonds = 0, items = {} }
+    end
+    local grant = Profile.GrantReward(reward)
+    return { granted = grant.granted, reason = grant.reason, season = storedSeason,
+             tierId = tier.id, tierName = tier.name, coins = grant.coins,
+             diamonds = grant.diamonds, items = grant.items }
 end
 
 -- ----------------------------------------------------------------------------

@@ -108,6 +108,16 @@ Standalone.onTick = function(dt)
             Profile.SetTutorialSeen(true)
             Menu.HideHelp()
             Standalone.StartMatch("lazi")
+            -- StartMatch 会 RebuildRoster() 重建全部玩家节点，开局前抓的 me 已失效，
+            -- 必须重新取引擎侧的本地玩家，否则 Pos() 里的 me.node 是已销毁节点（invalid 'self'）。
+            me = Standalone.GetLocalPlayer()
+            sim = Standalone.GetSim()
+            -- 开局后席位是新建的：再关一次其它玩家的物理体，避免队友挡路影响移动断言
+            for id, p in pairs(Entities.Players) do
+                if id ~= me.id and p.body ~= nil then
+                    pcall(function() p.body:SetEnabled(false) end)
+                end
+            end
             P("StartMatch -> state=%d", sim.state)
             phase = "countdown"
             phaseTimer = 0

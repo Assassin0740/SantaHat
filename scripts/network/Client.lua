@@ -48,6 +48,9 @@ local recordWait_ = 0
 ---@type table|nil 最近一次服务器推送的匹配队列状态（供验证读取）
 Client.matchStatus = nil
 
+-- playerId -> 外观 { tierId, frameId, skinId }（联机同步的纯表现数据；规则判定不读这张表）
+local appearances_ = {}
+
 -- ============================================================================
 -- VariantMap 容错读取（既兼容 VariantMap，也兼容普通 table）
 -- ============================================================================
@@ -117,6 +120,7 @@ function Client.Start()
     matchWinner_ = 0
     recordWait_ = 0
     Client.matchStatus = nil
+    appearances_ = {}
 
     Hud.Init(nil, nil, nil, nil)
     Menu.Init(function(charId, immediate)
@@ -160,6 +164,7 @@ function Client.Start()
     SubscribeToEvent(Shared.EVENTS.ASSIGN_PLAYER, Client.HandleAssignPlayer)
     SubscribeToEvent(Shared.EVENTS.FX, Client.HandleFx)
     SubscribeToEvent(Shared.EVENTS.MATCH_EVENT, Client.HandleMatchEvent)
+    SubscribeToEvent(Shared.EVENTS.APPEARANCE_SYNC, Client.HandleAppearanceSync)
 
     PlayerSessions.Client.Setup({
         scene = scene_,
@@ -253,6 +258,15 @@ function Client.StartMatch(charId, immediate)
     clientMode_ = mode
     vm["Mode"] = Variant(mode)
     conn:SendRemoteEvent(Shared.EVENTS.START_MATCH, true, vm)
+
+    -- 上报自身外观（段位 id / 头像框 id / 皮肤 id）：纯显示，服务端不据此做任何结算
+    local reportChar = charId or lastChar_
+    local rank = Profile.GetRanked()
+    local reportVm = VariantMap()
+    reportVm["TierId"] = Variant((rank and rank.tierId) or Settings.Ranked.Tiers[1].id)
+    reportVm["FrameId"] = Variant(Profile.GetEquippedFrame())
+    reportVm["SkinId"] = Variant(Profile.GetEquippedSkinId(reportChar))
+    conn:SendRemoteEvent(Shared.EVENTS.REPORT_APPEARANCE, true, reportVm)
 end
 
 --- 取消匹配（只在匹配队列中有效）
@@ -287,6 +301,18 @@ function Client.HandleAssignPlayer(eventType, eventData)
     View.localPlayerId = myPlayerId_
     Sfx.SetLocalCamp(myCamp_)
     Hud.SetViewer(myPlayerId_, myCamp_)
+end
+
+--- 服务器外观同步：存表并交给表现层绘制（段位徽章 / 头像框 / 皮肤；只影响显示）
+function Client.HandleAppearanceSync(eventType, eventData)
+    local playerId = toInt(MapNum(eventData, "PlayerId", 0))
+    if playerId == 0 then return end
+    appearances_[playerId] = {
+        tierId = MapStr(eventData, "TierId", ""),
+        frameId = MapStr(eventData, "FrameId", ""),
+        skinId = MapStr(eventData, "SkinId", ""),
+    }
+    View.ApplyAppearance(playerId, appearances_[playerId])
 end
 
 function Client.HandleFx(eventType, eventData)

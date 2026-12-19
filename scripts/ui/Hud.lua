@@ -9,6 +9,7 @@ local Util = require("core.Util")
 local SafeArea = require("core.SafeArea")
 local Viewport = require("core.Viewport")
 local Entities = require("game.Entities")
+local Sfx = require("core.Sfx")
 
 local Hud = {}
 
@@ -69,6 +70,7 @@ end
 ---@param rec table|nil
 function Hud.SetRecord(rec)
     Hud.record = rec
+    Sfx.OnMatchResult(rec)
 end
 
 ---@param text string|nil
@@ -877,9 +879,12 @@ function Hud.DrawGameOver(ctx, w, h, st)
         local badge = ""
         if rec.newBestStreak then badge = Text.newBestStreak elseif rec.newBestDeposited then badge = Text.newBestDeposit end
         local lineY = tableTop + 50 + 6 * 30 + 6
-        nvgFontSize(ctx, 14)
-        nvgFillColor(ctx, nvgRGBA(54, 84, 144, 240))
+        local R = Settings.Result
+
+        -- 排位结果段：升段金 / 掉段红高亮并随时间呼吸闪烁，段位不变用中性深蓝
         local rankText = ""
+        local rankColor = R.TierSameColor
+        local blink = false
         if rec.ranked then
             local rk = rec.ranked
             local tierTag = rk.tierUp and Text.rankedTierUp or (rk.tierDown and Text.rankedTierDown or Text.rankedTierSame)
@@ -897,8 +902,63 @@ function Hud.DrawGameOver(ctx, w, h, st)
                     rankText = rankText .. "  " .. string.format(Text.rankedPromoFormat, rr.promoCoins or 0, rr.promoDiamonds or 0, suffix)
                 end
             end
+            if rk.tierUp == true then
+                rankColor = R.TierUpColor; blink = true
+            elseif rk.tierDown == true then
+                rankColor = R.TierDownColor; blink = true
+            end
         end
-        nvgText(ctx, ux, lineY, txt .. badge .. (rankText ~= "" and "  ·  " .. rankText or ""), nil)
+
+        -- 升级徽章：Lv.x ↑
+        local levelText = ""
+        if rec.leveledUp == true then
+            levelText = string.format(Text.levelUpFormat, rec.level or 1)
+        end
+
+        -- 行内分段排版：生涯段 · 排位段 · 升级徽章，整体居中依次排列
+        local segments = {}
+        local function pushSeg(text, color)
+            if text == nil or text == "" then return end
+            segments[#segments + 1] = { text = text, color = color }
+        end
+        pushSeg(txt .. badge, R.TierSameColor)
+        pushSeg(rankText, rankColor)
+        pushSeg(levelText, R.LevelUpColor)
+
+        local fs = 14
+        local sep = "  ·  "
+        nvgFontFace(ctx, "sans")
+        nvgFontSize(ctx, fs)
+        nvgTextAlign(ctx, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE)
+        local sepW = nvgTextBounds(ctx, 0, 0, sep, nil) or (#sep * fs)
+        local totalW = 0
+        for i, seg in ipairs(segments) do
+            seg.w = nvgTextBounds(ctx, 0, 0, seg.text, nil) or (#seg.text * fs)
+            totalW = totalW + seg.w
+            if i > 1 then totalW = totalW + sepW end
+        end
+
+        -- 升/掉段：行后光晕 + 文字颜色随时间呼吸闪烁
+        local alpha = 255
+        if blink then
+            local pulse = 0.5 + 0.5 * math.sin(Hud.time * R.BlinkSpeed)
+            alpha = math.floor(R.BlinkMinAlpha + (R.BlinkMaxAlpha - R.BlinkMinAlpha) * pulse)
+            HudGlow(ctx, ux, lineY, R.GlowRadius, rankColor[1], rankColor[2], rankColor[3], math.floor(70 * pulse))
+        end
+
+        local cursor = ux - totalW * 0.5
+        for i, seg in ipairs(segments) do
+            if i > 1 then
+                nvgFillColor(ctx, nvgRGBA(R.TierSameColor[1], R.TierSameColor[2], R.TierSameColor[3], 200))
+                nvgText(ctx, cursor, lineY, sep, nil)
+                cursor = cursor + sepW
+            end
+            local segAlpha = (seg.color == rankColor) and alpha or 240
+            nvgFillColor(ctx, nvgRGBA(seg.color[1], seg.color[2], seg.color[3], segAlpha))
+            nvgText(ctx, cursor, lineY, seg.text, nil)
+            cursor = cursor + seg.w
+        end
+        nvgTextAlign(ctx, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE)
         if rec.coinsEarned ~= nil then
             local coinText = string.format(Text.rewardFormat, rec.coinsEarned or 0, rec.coins or 0)
             nvgFontSize(ctx, 16)

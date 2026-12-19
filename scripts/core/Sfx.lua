@@ -7,6 +7,7 @@
 
 local SoundPlayer = require("urhox-libs.Audio.SoundPlayer")
 local Telemetry = require("core.Telemetry")
+local Settings = require("config.Settings")
 
 local Sfx = {}
 
@@ -33,6 +34,25 @@ local SFX_REGISTRY = {
 
 local KNOWN_SOUNDS = {}
 for name in pairs(SFX_REGISTRY) do KNOWN_SOUNDS[name] = true end
+
+-- 按 Settings.Sfx 里的规格播放一个反馈音效（含可选叠加层）；规格缺字段时回退默认值。
+-- 新场景一律复用已注册素材（sfx_pop / sfx_slash / sfx_charge / sfx_cheer），不新增音频文件。
+local function PlaySpec(spec)
+    if type(spec) ~= "table" or spec.sound == nil then return end
+    Sfx.Play(spec.sound, {
+        gain = spec.gain or 1,
+        pitch = spec.pitch or 1,
+        delay = spec.delay or 0,
+    })
+    local extra = spec.extra
+    if type(extra) == "table" and extra.sound ~= nil then
+        Sfx.Play(extra.sound, {
+            gain = extra.gain or 1,
+            pitch = extra.pitch or 1,
+            delay = extra.delay or 0,
+        })
+    end
+end
 
 local MUSIC_REGISTRY = {
     menu   = { name = "bgm_menu",   path = "audio/bgm_menu.mp3" },
@@ -286,6 +306,58 @@ function Sfx.OnEvent(ev)
         else
             Sfx.Play("sfx_cheer")
         end
+    -- 排位结果 / 升级 / 兑换 / 天梯榜反馈（素材复用既有注册音效，参数见 Settings.Sfx）
+    elseif n == "RankedTierUp" then
+        PlaySpec(Settings.Sfx.TierUp)
+    elseif n == "RankedTierDown" then
+        PlaySpec(Settings.Sfx.TierDown)
+    elseif n == "RankedTierSame" then
+        PlaySpec(Settings.Sfx.TierSame)
+    elseif n == "LevelUp" then
+        PlaySpec(Settings.Sfx.LevelUp)
+    elseif n == "ExchangeSuccess" then
+        PlaySpec(Settings.Sfx.ExchangeSuccess)
+    elseif n == "LeaderboardRefresh" then
+        PlaySpec(Settings.Sfx.LeaderboardRefresh)
+    elseif n == "LeaderboardRank" then
+        PlaySpec(Settings.Sfx.LeaderboardRank)
+    end
+end
+
+--- 对局结算反馈：按排位升/降/不变段播段位音效；若本局升级再叠加升级音效。
+--- 由 Hud.SetRecord 接入；rec 为 Profile.RecordMatch 的返回值（可空）。
+---@param rec table|nil
+function Sfx.OnMatchResult(rec)
+    if not inited_ or silent_ then return end
+    if type(rec) ~= "table" then return end
+    local ranked = rec.ranked
+    if type(ranked) == "table" then
+        if ranked.tierUp == true then
+            PlaySpec(Settings.Sfx.TierUp)
+        elseif ranked.tierDown == true then
+            PlaySpec(Settings.Sfx.TierDown)
+        else
+            PlaySpec(Settings.Sfx.TierSame)
+        end
+    end
+    if rec.leveledUp == true then
+        PlaySpec(Settings.Sfx.LevelUp)
+    end
+end
+
+--- 钻石兑金币成功反馈（菜单兑换按钮成功回调接入）
+function Sfx.OnExchangeSuccess()
+    if not inited_ or silent_ then return end
+    PlaySpec(Settings.Sfx.ExchangeSuccess)
+end
+
+--- 天梯榜反馈：刷新成功播刷新音；本次上榜再叠加上榜音（菜单榜单回调接入）。
+---@param ranked boolean|nil 是否进入榜单
+function Sfx.OnLeaderboardRefreshed(ranked)
+    if not inited_ or silent_ then return end
+    PlaySpec(Settings.Sfx.LeaderboardRefresh)
+    if ranked == true then
+        PlaySpec(Settings.Sfx.LeaderboardRank)
     end
 end
 

@@ -51,6 +51,10 @@ Standalone.onTick = function(dt)
             pcall(function() Profile.SetTutorialSeen(true) end)
             pcall(function() Menu.HideHelp() end)
             Standalone.StartMatch("lazi")
+            -- StartMatch 会 RebuildRoster() 重建全部玩家节点，开局前抓的 me 已失效，
+            -- 必须重新取引擎侧的本地玩家，否则 me.node 是已销毁节点（invalid 'self'）。
+            me = Standalone.GetLocalPlayer()
+            sim = Standalone.GetSim()
             phase = "count"
             phaseTimer = 0
         end
@@ -68,6 +72,8 @@ Standalone.onTick = function(dt)
                 enemy.node:SetPosition2D(mp.x + 1.1, mp.y)
                 me.body.linearVelocity = Vector2(3, 0)
                 enemy.body.linearVelocity = Vector2(-3, 0)
+                P("DIAG count hp=%s down=%s invuln=%s state=%s",
+                    tostring(me.hp), tostring(me.isDown), tostring(me.invulnTimer), tostring(sim.state))
             end
             phase = "verify"
             phaseTimer = 0
@@ -93,6 +99,10 @@ Standalone.onTick = function(dt)
         sim:OnBeginContact(nil, nil, me.node, enemy.node)
         Check("body_bump_cooldown", Count("BodyBump") == 1,
             string.format("bump=%d (expect 1)", Count("BodyBump")))
+        local bumpKey = me.id < enemy.id and (me.id .. ":" .. enemy.id) or (enemy.id .. ":" .. me.id)
+        Check("bump_cooldown_recorded", sim.bumpCooldowns[bumpKey] ~= nil
+            and sim.time < sim.bumpCooldowns[bumpKey],
+            "cd=" .. tostring(sim.bumpCooldowns[bumpKey]))
 
         me.profile = Settings.GetCharacter("lazi")
         enemy.profile = Settings.GetCharacter("lazi")
@@ -125,6 +135,63 @@ Standalone.onTick = function(dt)
         Entities.PickUpHat(sim, me, hatNeutral)
         Check("neutral_pick_no_steal", Count("Steal") == stealMid,
             string.format("steal=%d (expect %d)", Count("Steal"), stealMid))
+
+        -- ------------------------------------------------------------------
+        -- 雪球命中扣血 / 倒地 / 复活倒计时 / 复活短暂无敌（直调 Sim/Entities）
+        -- ------------------------------------------------------------------
+        local hpFull = Settings.Health.MaxHP
+        P("DIAG before-health hp=%s down=%s invuln=%s respawn=%s wornHats=%d",
+            tostring(me.hp), tostring(me.isDown), tostring(me.invulnTimer),
+            tostring(me.respawnTimer), #(me.wornHats or {}))
+        Check("hp_full_on_spawn", me.hp == hpFull, "hp=" .. tostring(me.hp))
+
+        local function freshBall(owner)
+            return {
+                ownerId = owner.id, ownerCamp = owner.camp,
+                node = me.node,
+                body = { linearVelocity = Vector2(0, 0) },
+                chargeTime = Settings.Snowball.MaxChargeTime,
+                ratio = 1.0, hasHit = false,
+            }
+        end
+
+        -- 第一发满蓄力：按 DamageMax 扣血，但不倒地
+        local dmgMax = Entities.DamageAmount(1.0)
+        local ball1 = freshBall(enemy)
+        sim:OnSnowballContact(ball1, me.node)
+        Check("snowball_damage_hp", me.hp == hpFull - dmgMax,
+            "hp=" .. tostring(me.hp) .. " dmg=" .. tostring(dmgMax))
+        Check("not_down_after_first_hit", me.isDown == false,
+            "down=" .. tostring(me.isDown))
+
+        -- 受击无敌帧内再砸：雪球只碎，不掉血、不追加倒地
+        local ballInvuln = freshBall(enemy)
+        sim:OnSnowballContact(ballInvuln, me.node)
+        Check("invuln_blocks_extra_hit", me.hp == hpFull - dmgMax,
+            "hp=" .. tostring(me.hp))
+
+        -- 排空受击无敌帧后第二发：血量归零倒地，进入复活倒计时
+        sim:UpdatePlayer(me, Settings.Hit.InvulnerableTime)
+        local ball2 = freshBall(enemy)
+        sim:OnSnowballContact(ball2, me.node)
+        Check("down_on_zero_hp", me.isDown == true, "down=" .. tostring(me.isDown))
+        Check("respawn_timer_set", me.respawnTimer > 0
+            and math.abs(me.respawnTimer - Settings.Health.RespawnDelay) < 1e-6,
+            "respawnTimer=" .. tostring(me.respawnTimer))
+        Check("hp_zero_on_down", me.hp == 0, "hp=" .. tostring(me.hp))
+
+        -- 倒计时走一半：仍倒地，复活计时未结束
+        sim:UpdatePlayer(me, Settings.Health.RespawnDelay * 0.5)
+        Check("still_down_mid_respawn", me.isDown == true and me.respawnTimer > 0,
+            "down=" .. tostring(me.isDown) .. " timer=" .. tostring(me.respawnTimer))
+
+        -- 走完倒计时：起身、回满血、落短暂无敌帧
+        sim:UpdatePlayer(me, Settings.Health.RespawnDelay * 0.5 + 0.05)
+        Check("respawn_alive", me.isDown == false, "down=" .. tostring(me.isDown))
+        Check("respawn_full_hp", me.hp == hpFull, "hp=" .. tostring(me.hp))
+        Check("respawn_invuln_set", me.invulnTimer > 0
+            and me.respawnInvuln == Settings.Health.RespawnInvuln,
+            "invuln=" .. tostring(me.invulnTimer) .. " respawnInvuln=" .. tostring(me.respawnInvuln))
 
         Check("hit_stop_constant", Settings.Hit.HitStopDuration == 0.06,
             tostring(Settings.Hit.HitStopDuration))

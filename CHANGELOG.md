@@ -1,5 +1,28 @@
 # 变更记录（CHANGELOG）
 
+## 2026-12-19 续二（基地美术重做 + 五路并行改动 + 两个真 bug 修复）
+
+### 基地外观重做（`assets/generators/gen_bases.py` 新增）
+- `BlueBase.png` / `RedBase.png` 由 60x31 重画为 **120x62**：世界尺寸仍是 240/45 x 124/45，所以每个美术像素从 4/45 变成 **2/45**，与角色图集（32px 帧 → 64/45）同一像素密度——原先基地像素比角色粗一倍，看着像贴上去的。
+- 新画面元素：屋顶积雪 + 冰凌、阵营三角旗、实木门框 + 屋内暖光、两扇暖光小窗、墙脚雪堆、左上打光的砖面明暗、深色外描边（与角色描边一致）。红方从原来的粉色改成真正的砖红，阵营一眼可辨。
+- 门洞位置保持不变（贴图中心向场内 8px、向下 19px = 世界偏移 ±0.36 / -0.84），`View.DrawBases` 的门洞光斑代码不用改，只更新了注释。
+- 新增 `scripts/validate_base_shot.lua`（+ `.meta`）：开局并停在 Playing，专门给基地拍常驻截图。
+
+### 五路并行改动
+- **联机外观同步**：`Shared.lua` 新增 `REPORT_APPEARANCE` / `APPEARANCE_SYNC` 两个事件；`Server.lua` 存 `appearance_`（段位 id / 头像框 id / 皮肤 id），服务端做 id 归一化（未知回退青铜 / wood / 空），新加入与重连补发全量快照，离开时清理；`Client.lua` 开局上报自身外观并收表；`View.lua` 在玩家头顶画头像框 + 段位徽章，其他玩家用同步来的皮肤（描边回退链保留）。**纯表现，不进任何结算**。
+- **手机 / 平板适配**：新增 `Settings.MobileFit`（BP 面板安全区内边距、虚拟控件锚点、转盘矮屏两档降级、横屏矮视口快捷坞换行、入场白闪低端机降级）；`Menu.lua` 对应接入（顶层 local 仍 199）；`Input.lua` 新增 `ApplyControlAnchors()` 按安全区重算锚点；`View.lua` 新增 `View.IsLowEndDevice()`，低端机跳过三处入场白闪。
+- **音效与局内反馈**：`Settings.Sfx`（7 条规格，复用既有 4 个素材，靠音量/音高/延迟/叠加层区分）+ `Settings.Result`（结算配色与闪烁参数）；`Sfx.lua` 新增 `PlaySpec` 与 7 个事件分支、`OnMatchResult` / `OnExchangeSuccess` / `OnLeaderboardRefreshed` 三个接入点；`Hud.lua` 结算行改成分段排版，升段金色 / 掉段红色呼吸闪烁 + 光晕，升级追加 `Lv.x ↑` 徽章。菜单侧两个音效已由主控接上（`Menu.DoExchange`、`FetchMyRank` 回调）。
+- **经济闭环与文案**：`RewardService.SeasonReward(tier, season)` 幂等键改为 `season:<赛季号>:<段位>`；`Profile` 新增 `ClaimSeasonReward(now)` / `HasPendingSeasonReward(now)` / `CurrentSeason(now)`，`ApplyRankedResult` 与 `SetRankedFromServer` 在赛季切换时先按旧赛季最终段位结算再重置；`Text.lua` 补齐赛季 / 段位说明 / 货币途径文案，并附经济盘点注释（最贵皮肤 80 金币 ≈ 3 局，青铜框 200 金币 ≈ 7 局，转盘出钻概率 7%）。主控已把 `ClaimSeasonReward` 挂到 `Menu.Init` 启动与云存档拉回之后。
+- **验证脚本**：新增 `validate_ranked_server.lua`（23 条：模式门控 + 服务端权威覆盖 + 落盘）、`validate_frames_level.lua`（17 条：头像框等级解锁 + 重载落盘）；`validate_impact.lua` 补 12 条生命 / 倒地 / 复活断言。
+
+### 修复（两个真 bug）
+- **顶撞判定永远不触发**：`Sim:OnPlayerBump` 里接近速度多写了一个负号（`closing = -(vRel·n)`，正确应为 `vRel·n`），导致任何顶撞都过不了 `MinRelativeSpeed` 阈值，`BodyBump` 事件、击退、顿帧全部失效。去掉负号后 `validate_impact` 的 4 条顶撞断言全部转 PASS。
+- **正式对局开局全员 0 血**：`Entities.CreatePlayer` 的 `hp` 初值是 0，而 `Sim:StartMatch` 不重置生命（只有 `ResetMatch` / `StartAttract` 走 `ClearEntitiesAndResetPlayers` 才会重置），`Standalone` / `Server` 开局都走 `RebuildRoster` + `StartMatch`，于是每局开始所有人 hp=0，第一发雪球直接倒地。已在 `Sim:StartMatch` 里补满生命并清掉倒地 / 复活 / 无敌状态。
+- 验证脚本的**陈旧玩家引用**：`StartMatch` 会 `RebuildRoster()` 重建全部玩家节点，开局前抓的 `me` 变成已销毁节点（`invalid 'self' in accessing variable 'position2D'`）。`validate_impact` / `validate_health` / `validate_touch` 均已改为开局后重新取 `Standalone.GetLocalPlayer()`。
+
+### 验证（本轮实跑）
+- `validate_impact` 24/24、`validate_ranked_server` 23/23、`validate_frames_level` 17/17、`validate_health` 17/17、`validate_touch` 33/33、`validate_cloud_rank` 35/35、`validate_progression` 28/28、`validate_frames` 19/19、`validate_menu_prog` 4/4、`validate_safearea` 9/9、`validate_duel` 14/14 —— 全部 0 lua 错误、0 引擎错误。
+- 实机截图核对：新基地在极光夜景下的实际效果（`.tmp/base_ingame.png`）。
 
 ## 2026-12-19 续（排位防作弊 + 货币/头像框完善 + 场景优化）
 

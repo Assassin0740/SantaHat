@@ -34,6 +34,10 @@ local assignedCount_ = 0
 -- playerId -> 本局模式（"solo"/"online"/"duel"/"ranked"），排位局由服务端权威结算
 local playerMode_ = {}
 
+-- playerId -> 外观 { tierId, frameId, skinId }
+-- 纯表现数据：客户端上报值只用于显示，绝不进入任何对局结算或规则判定
+local appearance_ = {}
+
 -- 排位云变量 key（与客户端 CloudRank 用同一套 key，排行榜互通）
 local RANK_KEY_RP = "snowhat_rp_"
 local RANK_KEY_RW = "snowhat_rw_"
@@ -86,6 +90,75 @@ local function BroadcastQueueStatus()
     end)
 end
 
+-- ----------------------------------------------------------------------------
+-- 外观同步（纯显示）：段位 id / 头像框 id / 皮肤 id 只做展示归一化，
+-- 不参与得分、段位加减、掉落等任何结算；未知 id 回退到默认项。
+-- ----------------------------------------------------------------------------
+
+--- 校验段位 id，未知回退青铜
+---@param id string
+---@return string
+local function NormalizeTierId(id)
+    if type(id) ~= "string" then return Settings.Ranked.Tiers[1].id end
+    for _, t in ipairs(Settings.Ranked.Tiers) do
+        if t.id == id then return id end
+    end
+    return Settings.Ranked.Tiers[1].id
+end
+
+--- 校验头像框 id，未知回退原木框
+---@param id string
+---@return string
+local function NormalizeFrameId(id)
+    if type(id) ~= "string" then return "wood" end
+    for _, f in ipairs(Settings.AvatarFrames) do
+        if f.id == id then return id end
+    end
+    return "wood"
+end
+
+--- 校验皮肤 id，未知/空串回退空（客户端按角色经典皮肤兜底）
+---@param id string
+---@return string
+local function NormalizeSkinId(id)
+    if type(id) ~= "string" or id == "" then return "" end
+    if Settings.FindSkin(id) ~= nil then return id end
+    return ""
+end
+
+--- 打包一名玩家的外观为外观同步事件 VM
+---@param playerId integer
+---@param app table
+---@return VariantMap
+local function AppearanceVM(playerId, app)
+    local vm = VariantMap()
+    vm["PlayerId"] = Variant(playerId)
+    vm["TierId"] = Variant(app.tierId or "")
+    vm["FrameId"] = Variant(app.frameId or "")
+    vm["SkinId"] = Variant(app.skinId or "")
+    return vm
+end
+
+--- 把全量外观单独补发给指定连接（新加入 / 重连客户端）
+---@param conn Connection
+local function SendAppearanceSnapshot(conn)
+    for playerId, app in pairs(appearance_) do
+        pcall(function()
+            conn:SendRemoteEvent(Shared.EVENTS.APPEARANCE_SYNC, true, AppearanceVM(playerId, app))
+        end)
+    end
+end
+
+--- 广播一名玩家的外观到所有在线客户端（仅显示）
+---@param playerId integer
+local function BroadcastAppearance(playerId)
+    local app = appearance_[playerId]
+    if app == nil then return end
+    pcall(function()
+        network:BroadcastRemoteEvent(Shared.EVENTS.APPEARANCE_SYNC, true, AppearanceVM(playerId, app))
+    end)
+end
+
 -- ============================================================================
 -- 启动
 -- ============================================================================
@@ -104,6 +177,7 @@ function Server.Start()
     SubscribeToEvent(Shared.EVENTS.START_MATCH, Server.HandleStartMatch)
     SubscribeToEvent(Shared.EVENTS.CANCEL_MATCH, Server.HandleCancelMatch)
     SubscribeToEvent(Shared.EVENTS.REQUEST_RESTART, Server.HandleRequestRestart)
+    SubscribeToEvent(Shared.EVENTS.REPORT_APPEARANCE, Server.HandleReportAppearance)
 
     PlayerSessions.Server.Setup({
         scene = scene_,
@@ -141,6 +215,8 @@ function Server.Start()
             vm["PlayerId"] = Variant(entry.state.playerId)
             vm["Camp"] = Variant(entry.state.camp)
             conn:SendRemoteEvent(Shared.EVENTS.ASSIGN_PLAYER, true, vm)
+            -- 新加入 / 重连客户端：补发当前全量外观（纯显示，不含任何结算字段）
+            SendAppearanceSnapshot(conn)
             if isRestore then
                 BroadcastMatchEvent("PlayerOnline", entry.state.playerId)
             end
@@ -167,6 +243,7 @@ function Server.Start()
             end
             userToPlayer_[tostring(entry.userId)] = nil
             playerMode_[entry.state and entry.state.playerId or 0] = nil
+            appearance_[entry.state and entry.state.playerId or 0] = nil
             print(string.format("[Server] 玩家 %s 离开：%s（已转 AI）",
                 tostring(entry.userId), reason))
             BroadcastMatchEvent("PlayerLeft", entry.state and entry.state.playerId or nil)
@@ -488,6 +565,26 @@ function Server.HandleRequestRestart(eventType, eventData)
     end
     Telemetry.Log("restart", { mode = "server" })
     BroadcastMatchEvent("MatchReset")
+end
+
+--- 客户端上报自身外观（段位/头像框/皮肤）：仅存入显示表并广播给其余客户端，
+--- 不参与得分、段位加减、掉落等任何结算；上报数值不被信任用于规则判定。
+function Server.HandleReportAppearance(eventType, eventData)
+    local connection = eventData["Connection"]:GetPtr("Connection")
+    local entry = PlayerSessions.Server.FromConnection(connection)
+    if entry == nil or entry.state == nil then return end
+    local playerId = entry.state.playerId
+
+    local tierVar = eventData["TierId"]
+    local frameVar = eventData["FrameId"]
+    local skinVar = eventData["SkinId"]
+
+    appearance_[playerId] = {
+        tierId = NormalizeTierId(tierVar and tierVar:GetString() or ""),
+        frameId = NormalizeFrameId(frameVar and frameVar:GetString() or ""),
+        skinId = NormalizeSkinId(skinVar and skinVar:GetString() or ""),
+    }
+    BroadcastAppearance(playerId)
 end
 
 return Server

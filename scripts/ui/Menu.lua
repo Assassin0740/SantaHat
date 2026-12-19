@@ -338,6 +338,20 @@ function Menu.Init(onStart, onRestart, onDifficulty, initialDifficulty, opts)
 
     Menu.Build()
 
+    -- 赛季结算奖励补发：跨赛季期间没来得及结算的，启动时按旧赛季最终段位发一次。
+    -- Profile.ClaimSeasonReward 幂等（键 = 赛季号 + 段位），重复调用不会重复发奖。
+    local function claimSeason()
+        pcall(function()
+            local r = Profile.ClaimSeasonReward()
+            if r ~= nil and r.granted then
+                coins_ = Profile.GetCoins()
+                diamonds_ = Profile.GetDiamonds()
+                pcall(function() Menu.RefreshCoins() end)
+            end
+        end)
+    end
+    claimSeason()
+
     -- 启动即从 TapTap 云端拉回存档：删游戏重装后同一账号能把积分 / 生涯读回来
     pcall(function()
         local CloudRank = require("core.CloudRank")
@@ -348,6 +362,8 @@ function Menu.Init(onStart, onRestart, onDifficulty, initialDifficulty, opts)
                 pcall(function() Menu.RefreshHome() end)
                 pcall(function() Menu.RefreshCoins() end)
             end
+            -- 云端存档覆盖本地后再补一次（幂等），避免用旧存档的段位结算
+            claimSeason()
         end)
     end)
 
@@ -361,6 +377,7 @@ function Menu.Shutdown()
     UI.Shutdown()
     root_ = nil
     Menu.board = nil
+    Menu.mobileFit = nil
     selectPanel_ = nil
     overPanel_ = nil
     pausePanel_ = nil
@@ -3105,15 +3122,21 @@ local function ShopDensityConfig(compact, isMobile, vw, vh, availW, availH)
     local tabGap = compact and 8 or 10
 
     -- 转盘页：转盘 + 结果 + 按钮 + 钻石余额 + 奖池说明，按可用高度缩放
-    local wheelResultH = compact and 24 or 32
-    local wheelBtnH = compact and 44 or 54
-    local wheelBtnFont = compact and 14 or 18
-    local wheelCostH = compact and 18 or 22
+    -- 矮屏再分两档：short（vh ≤ ShortHeight）收紧转盘边长，tight（vh ≤ TightHeight）整体再收一档，避免按钮/转盘被裁切
+    local wfit = Settings.MobileFit.Wheel
+    local tight = vh <= wfit.TightHeight
+    local short = vh <= wfit.ShortHeight
+    local wheelResultH = tight and wfit.TightResultH or (compact and 24 or 32)
+    local wheelBtnH = tight and wfit.TightBtnH or (compact and 44 or 54)
+    local wheelBtnFont = tight and wfit.TightBtnFont or (compact and 14 or 18)
+    local wheelCostH = tight and wfit.TightCostH or (compact and 18 or 22)
     local wheelCostFont = compact and 13 or 15
-    local wheelLegendFont = compact and 10 or 13
-    local wheelLegendH = compact and 34 or 42
-    local wheelGap = compact and 5 or 8
-    local stageMax = compact and 300 or 360
+    local wheelLegendFont = tight and wfit.TightLegendFont or (compact and 10 or 13)
+    local wheelLegendH = tight and wfit.TightLegendH or (compact and 34 or 42)
+    local wheelGap = tight and wfit.TightGap or (compact and 5 or 8)
+    local stageMax = tight and wfit.StageMaxTight
+        or (short and wfit.StageMaxShort
+            or (compact and 300 or 360))
     local stage = pageH - (wheelResultH + wheelBtnH + wheelCostH + wheelLegendH + wheelGap * 4)
     if stage > stageMax then stage = stageMax end
     if stage < 120 then stage = 120 end
@@ -3368,9 +3391,38 @@ ApplyDensity = function()
         homePanel_:SetProp("paddingLeft", 16 + insL)
         homePanel_:SetProp("paddingRight", 16 + insR)
     end
+    -- BP 选角面板同样让进刘海/圆角安全区，避免卡片贴边或被遮挡（内边距兜底值见 Settings.MobileFit.BpPanel）
+    if bpPanel_ ~= nil and bpPanel_.SetProp then
+        local bpPad = Settings.MobileFit.BpPanel
+        bpPanel_:SetProp("paddingTop", bpPad.PaddingTop + insT)
+        bpPanel_:SetProp("paddingBottom", bpPad.PaddingBottom + insB)
+        bpPanel_:SetProp("paddingLeft", bpPad.PaddingLeft + insL)
+        bpPanel_:SetProp("paddingRight", bpPad.PaddingRight + insR)
+    end
     -- 顶部信息区（手机/电脑按钮大小不同）与商店尺寸随视口独立计算（compact 未变时也要随宽度重算）
     ApplyTopBars(compact, isMobile)
     ApplyShopDensity(compact, isMobile, vw, vh, availW, availH)
+
+    -- 快捷坞档位：横屏矮视口（4:3 平板 / 折叠屏外屏，宽高比 ≤ ShortLandscapeAspect）允许换行并缩小按钮；
+    -- 状态挂到 Menu 表，不新增顶层 local。
+    local dockFit = Settings.MobileFit.Dock
+    local shortLandscape = vw >= vh and vh <= dockFit.ShortHeight and (vw / vh) <= dockFit.ShortLandscapeAspect
+    Menu.mobileFit = Menu.mobileFit or {}
+    Menu.mobileFit.shortLandscape = shortLandscape
+    local dockHeight = shortLandscape and dockFit.ShortLandscapeHeight or (compact and dockFit.CompactHeight or 40)
+    local dockFont = shortLandscape and dockFit.ShortLandscapeFont or (compact and dockFit.CompactFont or 13)
+    local dockPad = shortLandscape and dockFit.ShortLandscapePad or (compact and 9 or 16)
+    if actionRow_ then
+        actionRow_:SetProp("flexWrap", (shortLandscape and dockFit.Wrap) and "wrap" or "no-wrap")
+        actionRow_:SetProp("padding", compact and 5 or 7)
+        actionRow_:SetProp("gap", shortLandscape and dockFit.CompactGap or (compact and 5 or 8))
+    end
+    for _, b in ipairs(secondaryButtons_) do
+        b:SetProp("height", dockHeight)
+        b:SetProp("paddingHorizontal", dockPad)
+        b:SetProp("fontSize", dockFont)
+    end
+
     if compactApplied_ == compact then return end
     compactApplied_ = compact
 
@@ -3386,15 +3438,6 @@ ApplyDensity = function()
     if startButton_ then
         startButton_:SetProp("height", compact and 50 or 72)
         startButton_:SetProp("fontSize", HomeStartFontSize())
-    end
-    if actionRow_ then
-        actionRow_:SetProp("padding", compact and 5 or 7)
-        actionRow_:SetProp("gap", compact and 5 or 8)
-    end
-    for _, b in ipairs(secondaryButtons_) do
-        b:SetProp("height", compact and 32 or 40)
-        b:SetProp("paddingHorizontal", compact and 9 or 16)
-        b:SetProp("fontSize", compact and 11 or 13)
     end
 
     -- BP 选角：两侧席位卡
@@ -3932,6 +3975,7 @@ function Menu.ShowLeaderboard()
     CloudRank.FetchMyRank(function(ok, rank)
         b.myRank = (ok and type(rank) == "number" and rank > 0) and rank or nil
         renderStatus()
+        pcall(function() Sfx.OnLeaderboardRefreshed(b.myRank) end)
     end)
 
     CloudRank.FetchLeaderboard(10, function(ok, rows)
@@ -3983,6 +4027,7 @@ function Menu.DoExchange()
             b.exchangeMsg:SetText(Text.exchangeFailFormat)
         end
     end
+    if res ~= nil then pcall(function() Sfx.OnExchangeSuccess() end) end
     Menu.RefreshExchange()
     pcall(function() Menu.RefreshCoins() end)
 end

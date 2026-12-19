@@ -5,6 +5,37 @@
 
 local Text = {}
 
+-- ============================================================================
+-- 经济闭环盘点（注释，无运行时开销；所有数值以 config/Settings.lua 为准）
+--
+-- 【金币来源】
+--   1. 对战结算（Settings.Economy）：参与奖 MatchBase 10；获胜 WinBonus 20；
+--      入库 PerDeposit 3/顶；抢帽 PerSteal 1/顶；雪球命中 PerHit 1/次；单局封顶 MaxReward 120。
+--   2. 排位单局奖励（Settings.Rewards.Match）：按段位胜负额外发放金币（青铜胜 30 … 大师胜 90）。
+--   3. 幸运转盘（Settings.Wheel）：金币扇区 20/30/60/80；集齐付费皮肤后重复皮肤折算 120 金币。
+--   4. 钻石兑金币（Settings.Rewards.Exchange）：1 钻石 = 40 金币。
+--   5. 晋升奖励 / 赛季结算奖励（Settings.Rewards.Promotion / Season）。
+--
+-- 【金币消耗】
+--   1. 付费皮肤：60 / 80 金币（Settings.Skins，经典皮肤免费）。
+--   2. 青铜头像框：200 金币（Settings.AvatarFrames）；白银/黄金/钻石/大师框等级解锁。
+--
+-- 【钻石来源】
+--   1. 对战结算（Settings.Economy）：DiamondBase 1/局，获胜 DiamondWinBonus +1；单局封顶 MaxDiamondReward 4。
+--   2. 幸运转盘：1/3/5 钻石扇区（权重 4/2/1，合计 7）。
+--   3. 晋升奖励 / 赛季结算奖励按段位一次性发放钻石。
+--
+-- 【钻石消耗】
+--   1. 幸运转盘：单抽 2 钻石，十连 18 钻石。
+--   2. 钻石兑金币（单向；每日上限 10 钻、每周 50 钻）；金币不能换回钻石。
+--
+-- 【关键结论（按当前数值）】
+--   · 单局金币：败局约 19（入库 2 / 抢帽 1 / 命中 2 口径），胜局约 39；50% 胜率平均约 29 金币/局。
+--   · 最贵皮肤 80 金币：平均约 3 局、保守打法约 5 局、顺风胜局约 2 局；60 金币皮肤平均约 3 局。
+--   · 青铜头像框 200 金币：平均约 7 局、保守约 11 局、顺风胜局约 5 局。
+--   · 钻石每局仅 1~2 个；转盘钻石扇区权重占比约 7%，期望每抽约 0.15 钻，钻石整体偏稀缺。
+-- ============================================================================
+
 -- 标题 / 菜单
 Text.gameTitle = "雪帽大作战"
 Text.subtitle = "3v3 抢帽对战 · 90 秒 · 基地里帽子多的一方获胜"
@@ -76,6 +107,40 @@ Text.rankedRewardFormat = "排位奖励：金币 +%d · 钻石 +%d"
 Text.rankedPromoFormat = "晋升奖励：金币 +%d · 钻石 +%d%s"
 Text.exchangeRateFormat = "1 钻石 = %d 金币（今日剩 %d · 本周剩 %d）"
 
+-- 赛季 / 段位（赛季结算奖励：赛季结束按最终段位发一次，幂等不重复领取）
+Text.seasonPanelTitle = "赛季奖励"
+Text.seasonEndTitle = "赛季结算"
+Text.seasonResultFormat = "赛季结束：最终段位 %s · 金币 +%d · 钻石 +%d%s"
+Text.seasonRewardFormat = "赛季结算奖励：金币 +%d · 钻石 +%d"
+Text.seasonItemFormat = " · 皮肤：%s"
+Text.seasonClaimedTag = "已领取"
+Text.seasonActiveHint = "本赛季进行中，赛季结束后按最终段位发放结算奖励"
+Text.seasonPendingHint = "上一赛季结算奖励待领取"
+Text.seasonRemainingFormat = "赛季剩余 %d 天"
+Text.tierDescBronze = "青铜：排位入门段位，熟悉规则与角色特长"
+Text.tierDescSilver = "白银：稳定发挥，能配合队友搬运与防守"
+Text.tierDescGold = "黄金：队伍中的可靠输出，走位与投掷判断到位"
+Text.tierDescPlatinum = "铂金：具备配合意识，能主动抢帽与护家"
+Text.tierDescDiamond = "钻石：高水平对局者，操作与决策较为成熟"
+Text.tierDescMaster = "大师：排行榜顶尖玩家，全队核心战力"
+
+-- 金币 / 钻石获取途径说明
+Text.coinSourcesTitle = "金币获取途径"
+Text.coinSourcesLines = {
+    "对战结算：参与奖 10 金币，所在队伍获胜额外 +20 金币",
+    "入库帽子每顶 +3 金币，抢到帽子每顶 +1 金币，雪球命中每次 +1 金币",
+    "幸运转盘：金币扇区（20/30/60/80 金币），集齐皮肤后重复皮肤折算 120 金币",
+    "钻石兑换：1 钻石 = 40 金币（每日限 10 钻、每周限 50 钻）",
+    "段位晋升与赛季结算：按段位一次性发放金币与钻石奖励",
+}
+Text.diamondSourcesTitle = "钻石获取途径"
+Text.diamondSourcesLines = {
+    "对战结算：每局必得 1 钻石，获胜再 +1 钻石（单局封顶 4 钻）",
+    "幸运转盘：1/3/5 钻石扇区（权重合计 7，约占 7%）",
+    "段位晋升与赛季结算：按段位一次性发放钻石奖励",
+    "钻石主要用于幸运转盘抽奖；钻石兑金币为单向兑换，不支持金币换回钻石",
+}
+
 -- BP 选角界面（只选不Ban；可重复选，同角色不同颜色；自己的席位顶部有箭头）
 Text.bpTitle = "选择角色"
 Text.bpTag = "只选不Ban · 可重复选"
@@ -123,6 +188,7 @@ Text.shopWheelDupFormat = "重复皮肤折算 %d 金币"
 Text.soloModeHint = "当前为单机启动：联机匹配需从平台联机入口进入（点击模式按钮查看说明）"
 Text.rewardFormat = "本局金币 +%d（当前共 %d 金币）"
 Text.rewardDiamondFormat = "钻石 +%d（当前共 %d 钻石）"
+Text.levelUpFormat = "Lv.%d ↑"
 
 -- 新手引导（首次进入极简说明 + 直接开局体验）
 Text.tutorialStart = "开始体验一局"
