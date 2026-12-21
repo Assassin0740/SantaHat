@@ -9,6 +9,13 @@
 
 ## 2. 现场状态（2026-12-21 更新）
 
+- **2026-12-21（技术美术优化：雪球拖尾去棋盘格 + 雪球重绘与旋转对齐像素格 + 场景内标签像素化）**：
+  - 拖尾（`View.DrawSnowballs`）：原实现把带暗描边的 `dot`/`spark` 整帧放大到接近雪球直径并半透明叠 12 颗 → 灰蓝棋盘格；改为只用无黑描边的 `snow`/`spark` 白色像素雪点，尺寸按美术像素格 `PixelFx.px × ppu`（1080p texel 约 5–7.5px），新点亮白 `alpha=235k` 旧点线性淡出并缩到 0.40 倍，`trailMax=min(1.25, ballPx/80)`，每 3 颗混一颗 `spark` 菱形亮点。
+  - 雪球贴图：新增 `assets/generators/gen_snowball.py` 重绘 `assets/image/game/SnowBall.png`（三帧紧贴切片 10/20/34px 与原包围盒一致，`SpriteCache.SnowballFrames`/物理直径不变）：1px 深蓝黑描边 `(14,20,40)`、左上光源三阶明暗（白高光 / `(234,244,254)` / `(204,226,246)` / `(158,194,230)`，同地面 SNOW 色板）。`DrawSnowballs`/`DrawChargeBall` 旋转改按 90° 步进量化（4 朝向），消除最近邻旋转锯齿。
+  - 头顶 UI（`View.DrawPlayers`）：「背帽 N」改直角像素提示牌（深蓝底 `(18,34,74,238)` + 金 2px 边 + 硬投影）；蓄力条改 48x8 直角像素条（深蓝底槽 + 金边 + 方形填充）；本地玩家蓄力条上移 8px（`headY-34`）避开「你」文字，有背帽且蓄力时背帽牌移到 `headY-78`（你 → 蓄力条 → 满蓄力星芒 → 背帽牌，无重叠）。
+  - 验证脚本：`validate_snowball_fx` 开局后刷新 `me`、清 bots、禁用他体（旧 `me` 失效导致 3 项误报 + `position2D` 报错）；`short_press_fx_rings` 改松手前快照环对象只数新增环。
+  - 回归（`.tmp/val3/`，均 `COMPLETED / report PASS`、0 errors）：snowball_fx 29/0、charge_hats 13/0、frames 19/0、hat_shot PASS、intro 13/0、duel 14/0、balance PASS、menu PASS。截图 `.tmp_view/ta_final3_trail_zoom.png`、`ta_final4_tags_zoom.png`、`ta_final4_charge_hats.png`、`ta_final5_snowball_fx.png`、`ta_snowball_new.png`。
+  - 评估未改：帽/道具像素密度比角色细（重画 19×19 风险大）；雪球三档帧单 texel 3.8~9.5px（优先保证视觉直径=碰撞直径）；弹道预览保持平滑胶囊（可读性优先）；相机不锁像素格（避免滚动步进感）。
 - **2026-12-21（试玩反馈优化：背帽戴头顶 + 结算面板视觉优先 + 教学局简单 AI + 默认选角修复）**：
   - 背帽戴头顶：`Settings.Carry` 删 `SideOffsetX/HeadBaseY`，新增 `HatBrimOverlapY=0.089` 与 `HeadTopY=0.58`；`Settings.Characters[].headTopY`（按角色帧头顶首行像素）+ `Settings.CarriedHatStack(charId, count)` 返回 (底层帽中心 Y, 帽高, 帽堆顶 Y)；`Entities.LockHats` 水平居中叠在头顶；`View.DrawPlayers` 头顶标记整体抬高 `hatLift`（用 `CarriedHatStack` 第 3 返回值），背帽计数改 `string.format("背帽 %d", floor(hats+0.5))`。
   - 结算面板（用户反馈文字太多）：`Hud.DrawGameOver` 重写为图片优先——按 `k=clamp(uh/1080,0.5,1)` 缩放并垂直居中；标题 + 短原因标签（`Text.reason*Short`）+ 比分框；88px 皮肤立绘大头像 + 已装备头像框 + 胜负短句 + 4 个图标统计格（帽/冰屋/雪球第 3 帧/红心）；榜单表头用图标、每行 28px 头像 + `MVP/你` chip + 名字 + 4 列数字（入库橙色高亮，MVP 金行，自己金框）；`CoinImage/DiamondImage` 图标奖励行 + `(总数)`；生涯/排位/升级压缩一行（`careerShortFormat` 等，连胜/最佳/破纪录非 0 才追加）；广告翻倍按钮状态机与 `Hud.ads.rect` 不变；删旧 `Hud.DrawLeaderboard`。新增辅助 `ResultImage/DrawImageRect/DrawSnowballIcon/DrawStatIcon/DrawResultAvatar/PortraitPathFor/DrawTagChip`。

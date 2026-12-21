@@ -1887,8 +1887,12 @@ local function DrawChargeBall(ctx, ox, oy, ratio)
     local world = Settings.SnowballBody.Radius * 2 * HAND_BALL_SCALE
         * Util.Lerp(Settings.Snowball.MinScale, Settings.Snowball.MaxScale, ratio) * wobble
     local bob = math.sin(t * (8.0 + 5.0 * ratio)) * (0.018 + 0.024 * ratio) * ppu
+    -- 像素画旋转量化：与飞行雪球一致，按 90° 步进翻转（4 个朝向），像素格始终对齐，避免锯齿描边
+    local quarter = math.pi * 0.5
+    local spin = -t * math.rad(Settings.Snowball.RotateSpeed) * (0.55 + 0.55 * ratio)
+    local qRot = math.floor(spin / quarter + 0.5) * quarter
     SpriteCache.DrawRect(Settings.Textures.SnowBall, frames[fi], ox, oy + bob, world, world, ppu, {
-        rot = -t * math.rad(Settings.Snowball.RotateSpeed) * (0.55 + 0.55 * ratio),
+        rot = qRot ~= 0 and qRot or nil,
     })
 
     -- 能量环：像素圆环（冰蓝 → 满蓄力转亮金），让蓄力进度与球体轮廓更清楚
@@ -2220,45 +2224,62 @@ function View.DrawPlayers(ents)
         end
 
         -- 本地玩家背着帽子：头顶显示数量，让「抢到了几顶 / 该回基地了」一目了然
+        -- 像素风提示牌（与顶部目标提示同款：深蓝底 + 金色 2px 描边 + 直角硬投影，不再用圆角胶囊）
         if isMe and hats > 0 then
-            local by = charging and (headY - 60) or (headY - 44)
+            -- 蓄力时再往上让位给「蓄力条 + 满蓄力星芒」，四层从下到上：你 → 蓄力条 → 星芒 → 背帽牌
+            local by = charging and (headY - 78) or (headY - 44)
             local text = string.format("背帽 %d", math.floor(hats + 0.5))
             nvgFontSize(ctx, 14)
             nvgFontFace(ctx, "sans")
             nvgTextAlign(ctx, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE)
             local adv = nvgTextBounds(ctx, 0, 0, text, nil) or (#text * 14)
-            local pw, ph = adv + 18, 22
+            local pw, ph = math.floor(adv + 22), 24
+            local bx, btop = math.floor(sx - pw * 0.5), math.floor(by - ph * 0.5)
             nvgBeginPath(ctx)
-            nvgRoundedRect(ctx, sx - pw * 0.5, by - ph * 0.5, pw, ph, ph * 0.5)
-            nvgFillColor(ctx, nvgRGBA(255, 220, 110, 38))
+            nvgRect(ctx, bx + 3, btop + 3, pw, ph)
+            nvgFillColor(ctx, nvgRGBA(6, 18, 48, 150))
             nvgFill(ctx)
-            nvgStrokeWidth(ctx, 1)
-            nvgStrokeColor(ctx, nvgRGBA(255, 226, 130, 170))
-            nvgStroke(ctx)
-            nvgFillColor(ctx, nvgRGBA(255, 240, 180, 255))
-            nvgText(ctx, sx, by, text, nil)
+            nvgBeginPath(ctx)
+            nvgRect(ctx, bx, btop, pw, ph)
+            nvgFillColor(ctx, nvgRGBA(255, 222, 120, 255))
+            nvgFill(ctx)
+            nvgBeginPath(ctx)
+            nvgRect(ctx, bx + 2, btop + 2, pw - 4, ph - 4)
+            nvgFillColor(ctx, nvgRGBA(18, 34, 74, 238))
+            nvgFill(ctx)
+            nvgFillColor(ctx, nvgRGBA(255, 240, 176, 255))
+            nvgText(ctx, bx + pw * 0.5, by + 1, text, nil)
         end
 
-        -- 蓄力条
+        -- 蓄力条（像素风：深蓝底槽 + 2px 金边 + 方形填充，满蓄力转亮金）
         if charging then
             local ratio = chargeRatio
-            local bw, bh = 46, 6
-            local bx = sx - bw * 0.5
-            local by = headY - 26
+            local bw, bh = 48, 8
+            local bx = math.floor(sx - bw * 0.5)
+            -- 本地玩家头顶还有「你」文字 + 三角标（顶部约 headY-26），蓄力条上移 8px 避免叠字
+            local by = math.floor(headY - (isMe and 34 or 26))
             nvgBeginPath(ctx)
-            nvgRoundedRect(ctx, bx, by, bw, bh, 3)
-            nvgFillColor(ctx, nvgRGBA(0, 0, 0, 140))
+            nvgRect(ctx, bx, by, bw, bh)
+            nvgFillColor(ctx, nvgRGBA(10, 22, 52, 235))
             nvgFill(ctx)
+            local fw = math.floor((bw - 4) * Util.Clamp01(ratio) + 0.5)
+            if fw > 0 then
+                nvgBeginPath(ctx)
+                nvgRect(ctx, bx + 2, by + 2, fw, bh - 4)
+                nvgFillColor(ctx, ratio >= 0.999
+                    and nvgRGBA(255, 217, 77, 255) or nvgRGBA(244, 250, 255, 255))
+                nvgFill(ctx)
+            end
             nvgBeginPath(ctx)
-            nvgRoundedRect(ctx, bx, by, bw * ratio, bh, 3)
-            nvgFillColor(ctx, ratio >= 0.999
-                and nvgRGBA(255, 217, 77, 255) or nvgRGBA(255, 255, 255, 230))
-            nvgFill(ctx)
+            nvgRect(ctx, bx, by, bw, bh)
+            nvgStrokeWidth(ctx, 2)
+            nvgStrokeColor(ctx, nvgRGBA(255, 226, 130, 210))
+            nvgStroke(ctx)
 
             -- 蓄力满：头顶冒颗像素金星提示「可以扔了」
             if ratio >= 0.999 then
                 local tw = 0.5 + 0.5 * math.sin(View.time * 10)
-                DrawFxStar(sx, by - 12, 16 + tw * 10, { 255, 226, 110 }, math.floor(150 + 100 * tw),
+                DrawFxStar(sx, by - 13, 16 + tw * 10, { 255, 226, 110 }, math.floor(150 + 100 * tw),
                     math.floor(View.time * 2.5) * (math.pi * 0.5))
             end
         end
@@ -2306,7 +2327,9 @@ function View.DrawSnowballs(ents)
                 10, 26, 58, math.floor(20 + 70 * near))
         end
 
-        -- 拖尾：按 0.024s 采样最近 0.30 秒的位置，像素雪点越旧越小越淡
+        -- 拖尾：按 0.024s 采样最近 0.30 秒的位置。只用无黑描边的白色像素雪点（snow/spark），
+        -- 整颗尺寸按美术像素格（PixelFx.px）缩放、越旧越小越淡；不再把带暗描边的 dot 帧
+        -- 放大成接近雪球大小的半透明方块（那样叠起来会变成灰蓝棋盘格）。
         local key = n.name or tostring(n)
         local tr = View.ballTrail[key]
         if tr == nil then tr = {}; View.ballTrail[key] = tr end
@@ -2316,17 +2339,26 @@ function View.DrawSnowballs(ents)
         end
         local tail = tr[#tr]
         if tail == nil or (now - tail.t) >= 0.024 then
-            tr[#tr + 1] = { x = sx, y = sy, t = now, size = world * View.ppu }
+            tr[#tr + 1] = { x = sx, y = sy, t = now }
         end
         local ballPx = world * View.ppu
+        local artPx = Settings.PixelFx.px * View.ppu
+        local trailMax = math.min(1.25, ballPx / 80)   -- 小雪球拖尾同步收小，避免拖尾比球还抢眼
         for i = 1, #tr do
             local k = 1 - (now - tr[i].t) / TRAIL_LIFE
             if k > 0 then
-                local d = tr[i].size * 0.92 * (0.30 + 0.58 * k)
-                local name = d < 14 and "spark" or "dot"
-                DrawFxScreen(name, tr[i].x, tr[i].y, d, {
-                    tint = { 236, 247, 255, math.floor(150 * k * k) },
-                })
+                local sizeK = (0.40 + 0.60 * k) * trailMax
+                -- 靠近雪球的新点保持亮白（深色天空/远山前不显灰），旧点线性淡出
+                local a = math.floor(235 * k)
+                if i % 3 == 0 then
+                    DrawFxScreen("spark", tr[i].x, tr[i].y, artPx * 4.2 * sizeK, {
+                        tint = { 250, 253, 255, math.min(255, a + 20) },
+                    })
+                else
+                    DrawFxScreen("snow", tr[i].x, tr[i].y, artPx * 5 * sizeK, {
+                        tint = { 248, 252, 255, a },
+                    })
+                end
             end
         end
 
@@ -2362,9 +2394,13 @@ function View.DrawSnowballs(ents)
             Glow(ctx, sx, sy, ballPx * 1.6, 255, 226, 140, 90)
         end
 
+        -- 像素画旋转量化：按 90° 步进（4 个朝向）翻转，像素格始终对齐，滚动时描边不再出锯齿
+        local quarter = math.pi * 0.5
+        local spin = -now * math.rad(Settings.Snowball.RotateSpeed)
+        local qRot = math.floor(spin / quarter + 0.5) * quarter
         SpriteCache.DrawRect(Settings.Textures.SnowBall, rect, sx, sy,
             world, world, View.ppu, {
-                rot = -now * math.rad(Settings.Snowball.RotateSpeed),
+                rot = qRot ~= 0 and qRot or nil,
             })
     end
 end

@@ -28,14 +28,6 @@ sim.Emit = function(self, name, data)
     return emit(self, name, data)
 end
 
--- 只验证本地输入：清掉全部 AI，并禁用其余玩家物理体避免互相碰撞干扰
-sim.bots = {}
-for id, p in pairs(Entities.Players) do
-    if id ~= me.id and p.body ~= nil then
-        pcall(function() p.body:SetEnabled(false) end)
-    end
-end
-
 local t, tick = 0, 0
 local phase = "menu"
 local phaseTimer = 0
@@ -88,6 +80,15 @@ Standalone.onTick = function(dt)
             Profile.SetTutorialSeen(true)
             Menu.HideHelp()
             Standalone.StartMatch("lazi")
+            -- StartMatch 会重建席位（旧玩家对象全部销毁）：必须刷新本地玩家引用，
+            -- 再清掉 AI 并禁用其余玩家物理体（只验证本地输入，避免互相碰撞干扰）
+            me = Standalone.GetLocalPlayer()
+            sim.bots = {}
+            for id, p in pairs(Entities.Players) do
+                if id ~= me.id and p.body ~= nil then
+                    pcall(function() p.body:SetEnabled(false) end)
+                end
+            end
             phase = "countdown"
             phaseTimer = 0
         end
@@ -119,6 +120,10 @@ Standalone.onTick = function(dt)
         end
         if phaseTimer >= 0.02 then
             observed.tap1ReleaseCharge = me.chargeTime or 0
+            -- 快照松手前已在场的冲击环对象：随后只数「本次炸开新加进来的环」，
+            -- 避免入场落地旧环在等待窗口内自然到期导致 base 计数少 1 的偶发误报
+            observed.ringsBeforeRelease = {}
+            for _, r in ipairs(View.rings) do observed.ringsBeforeRelease[r] = true end
             Input.override = { chargeHeld = false, aimX = 1, aimY = 0.35 }
             phase = "tap1_release"
             phaseTimer = 0
@@ -150,8 +155,14 @@ Standalone.onTick = function(dt)
                 string.format("isCharging=%s hasSnowball=%s", tostring(me.isCharging), tostring(me.hasSnowball)))
             Check("short_press_fx_particles", #View.particles > baseParticles,
                 string.format("particles=%d base=%d", #View.particles, baseParticles))
-            Check("short_press_fx_rings", #View.rings >= baseRings + 3,
-                string.format("rings=%d base=%d", #View.rings, baseRings))
+            local newRings = 0
+            for _, r in ipairs(View.rings) do
+                if not (observed.ringsBeforeRelease and observed.ringsBeforeRelease[r]) then
+                    newRings = newRings + 1
+                end
+            end
+            Check("short_press_fx_rings", newRings >= 3,
+                string.format("newRings=%d rings=%d base=%d", newRings, #View.rings, baseRings))
             Check("short_press_fx_shocks", #View.shocks >= baseShocks + 2,
                 string.format("shocks=%d base=%d", #View.shocks, baseShocks))
             Check("short_press_no_throw_cooldown", me.nextThrowTime <= sim.time,

@@ -1,5 +1,27 @@
 # 变更记录（CHANGELOG）
 
+## 2026-12-21（技术美术优化：雪球拖尾去棋盘格 + 雪球重绘与旋转对齐像素格 + 场景内标签像素化）
+
+### 1. 雪球拖尾（消除大块半透明灰蓝棋盘格）
+- 问题：`View.DrawSnowballs` 拖尾把带暗描边的 `dot`/`spark` 整帧放大到接近雪球直径（`d = 球框宽 × 0.92 × (0.30+0.58k)`），每 0.024s 一颗、同时在场约 12 颗；暗描边 `(12,14,24)` 乘染色后成深灰，半透明叠在一起 → 深色天空/雪地上出现灰蓝棋盘格方块（暗描边 texel 被放大约 2~3 倍于角色美术像素）。
+- 修复：拖尾只用无黑描边的白色像素雪点 `snow`/`spark`，整颗尺寸按美术像素格 `Settings.PixelFx.px × View.ppu` 取整（1080p 单 texel 约 5–7.5px，与角色 6px 像素格同档），新点亮白（`alpha = 235k`）、旧点随 `k` 线性淡出并缩到 0.40 倍；`trailMax = min(1.25, ballPx/80)` 让小雪球拖尾同步收小；每 3 颗混一颗菱形亮点 `spark`。
+
+### 2. 雪球像素画重绘 + 旋转按 90° 步进量化
+- 新增 `assets/generators/gen_snowball.py`，重绘 `assets/image/game/SnowBall.png`（192x64，三帧紧贴切片 10/20/34px 与原图包围盒逐像素一致，`SpriteCache.SnowballFrames` 与物理直径不变）：1px 深蓝黑描边 `(14,20,40)`；光源改为左上（与帽子/基地/地面一致）：纯白高光 → 受光雪面 `(234,244,254)` → 背光 `(204,226,246)` → 底部暗部 `(158,194,230)`（沿用地面的 SNOW_HI/SHADE/DEEP 色板）。原图几乎纯白扁圆盘、仅左侧底部一线灰边且光向相反，常被看成白色圆片。
+- `View.DrawSnowballs` / `View.DrawChargeBall`：旋转由任意连续角度改为按 90° 步进（4 个朝向）翻转。最近邻旋转 10~34px 像素圆盘时 1px 描边会呈锯齿抖动，量化后像素格始终对齐，滚动感仍在（220°/s ≈ 0.41s 一步）。
+
+### 3. 场景内玩家头顶 UI 统一为像素风
+- `View.DrawPlayers`「背帽 N」：由半透明圆角胶囊改为与顶部目标提示同款的直角像素提示牌（深蓝底 `(18,34,74,238)` + 金色 2px 描边 `(255,222,120)` + 硬投影 `(6,18,48,150)`，14px 金字）。
+- 蓄力条：圆角胶囊改为 48x8 直角像素条（深蓝底槽 + 2px 金边 + 方形填充，满蓄力亮金）。本地玩家蓄力条上移 8px（`headY-34`）避免与「你」文字/三角标叠字；有背帽且蓄力时背帽牌上移到 `headY-78`，四层从下到上：你 → 蓄力条 → 满蓄力星芒 → 背帽牌。
+
+### 4. 验证脚本修复（非游戏逻辑）
+- `validate_snowball_fx.lua`：`StartMatch` 后刷新 `me = Standalone.GetLocalPlayer()`、清空 bots 并禁用其他玩家物理体（旧 `me` 在席位重建后已销毁 → 3 项状态断言误报 + `position2D` 报错）；`short_press_fx_rings` 改为松手前快照在场冲击环、只数本次炸开新增的环（避免入场落地旧环在等待窗口内到期导致偶发 FAIL）。
+
+### 5. 回归结果（最终工作区，`.tmp/val3/`，均 `COMPLETED / report PASS`、0 lua/resource/engine errors）
+- 视觉/特效相关：`validate_snowball_fx` 29/0、`validate_charge_hats` 13/0、`validate_frames` 19/0、`validate_hat_shot` PASS（`hats=12 floatingAtRest=2 restingOnGround=7 picked=3 worn=3`）、`validate_intro` 13/0、`validate_duel` 14/0、`validate_balance` PASS、`validate_menu` PASS。
+- 截图：`.tmp_view/ta_final3_trail_1x.png` / `ta_final3_trail_zoom.png`（新拖尾 + 新雪球 1:1 与 3x）、`ta_final4_tags_zoom.png`（头顶四层标签 3x）、`ta_final4_charge_hats.png`（整屏）、`ta_final5_snowball_fx.png`（蓄力姿态整屏）、`ta_snowball_new.png`（新雪球三帧 4x 预览）。
+- 已评估但本轮未改（记录备查）：帽子/道具细节像素比角色 2x 美术像素更细（38px 源图在 70~105px 屏幕尺寸内，重画 19×19 风险大收益小）；雪球三档帧按蓄力比例切换时单 texel 在 3.8~9.5px 间变化（由物理直径与源像素数决定，保持视觉直径=碰撞直径优先）；弹道预览为平滑胶囊（可读性优先，保留）；相机平滑跟随不锁像素格（避免滚动步进感，保留）。
+
 ## 2026-12-21（试玩反馈优化：帽子戴在头顶 + 结算面板视觉优先 + 教学局简单 AI + 默认选角修复）
 
 ### 1. 背帽「戴在头上」（用户反馈：帽子为什么不是待在头上）
