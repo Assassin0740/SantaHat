@@ -82,6 +82,15 @@ Standalone.onTick = function(dt)
     if phase == "menu" then
         if t > 0.5 then
             Standalone.StartMatch("qiezi")
+            -- StartMatch 会重建全部玩家实体（旧节点销毁），必须重新取本地玩家 / 清 AI / 禁用其余物理体
+            sim = Standalone.GetSim()
+            me = Standalone.GetLocalPlayer()
+            sim.bots = {}
+            for id, p in pairs(Entities.Players) do
+                if id ~= me.id and p.body ~= nil then
+                    pcall(function() p.body:SetEnabled(false) end)
+                end
+            end
             phase = "countdown"
         end
         return

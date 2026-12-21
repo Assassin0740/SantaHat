@@ -1,5 +1,40 @@
 # 变更记录（CHANGELOG）
 
+## 2026-12-21（试玩反馈 7 项：改名「圣诞帽大作战」+ 像素 LOGO + 白坠工作室启动页 / 背帽渲染同步 / 跑蓄动画 / 角色商店 4 列分区 / 主菜单头像切换 / WASD 直读）
+
+### 1. 改名「圣诞帽大作战」+ 像素风 LOGO + 启动页「白坠工作室」
+- 文案：`scripts/config/Text.lua` `gameTitle="圣诞帽大作战"`、`exitConfirmHint="确定要退出《圣诞帽大作战》吗？"`；`scripts/main.lua` `graphics.windowTitle="圣诞帽大作战"`；`Client.lua`/`Server.lua`/`Standalone.lua` 启动 print 与 `gen_menu_style.py` 文档同步改新名。
+- 像素 LOGO：新增 `assets/generators/gen_pixel_logo.py`（纯像素点阵，`CELL=7`、`NanoPyongHanHei-Regular.ttf` 16px；白→金渐变色带 + 深蓝描边 + 右下硬投影 + 像素圣诞帽 24 列点阵 + 4 颗像素雪花），输出 `assets/image/ui/logo_title.png` 784x364；`gen_menu_style.py` `__main__` 不再调 `build_logo()`，避免覆盖新 LOGO。
+- 启动页：素材取自 `D:/Unity Project/White Jade/Assets/Draws/UI/LOGO.png`（2040x508 透明底白色水滴 + 白坠工作室 + Jade Game Studio），复制为 `assets/image/ui/splash_logo.png`（+`.meta`），`Settings.UI.SplashLogo="image/ui/splash_logo.png"`。`Menu.lua` 新增全屏深蓝 `splashPanel`（`{10,24,58,255}`）居中 `splashLogo`（`backgroundFit="contain"`，桌面 520x130 / 紧凑 300x75），初始显示、1.25s 自动隐藏、点击跳过；新增 `Menu.HideSplash/ShowSplash/IsSplashVisible/GetSplashState`。
+
+### 2. 帽子「跟在身后」修复（渲染时序）
+- 根因：`Sim:Update` 在引擎物理步进前执行，`Entities.LockHats` 写入的是上一拍位置；物理步进后玩家节点前进而帽子节点不动，渲染帧帽子落后一帧。
+- 修复：`Standalone.Render()` 在 `View.Draw` 前对所有 `#p.wornHats>0` 的玩家重新 `Entities.LockHats(p)`；`View.DrawHats` 去掉 carried 帽子的 `drawY/drawRot` 浮动摆动（仅未戴上的基地帽保留贴地偏移）。`validate_latency` 实测渲染帧 `maxDx=0.0000 avgDx=0.0000 maxDyErr=0.0000 (n=105)`。联机 `Client.Render` 未做同样处理（后续可选）。
+
+### 3. 走路/蓄力搓雪球脚部动画 + 删除「背帽 N」文字牌
+- `Settings.Animations` 新增 `RunAndAttack={25..35}`（11 帧，fps 16，边跑边搓雪球迈腿）；`Entities.ANIM` 新增 `RunAndAttack`；`Entities.UpdateAnim` 蓄力时若有横向输入/速度且未眩晕 → `RunAndAttack`（不锁帧），否则 `Set`（锁定踏步）。`View.DrawPlayers` 按时间取帧。
+- `View.DrawPlayers` 删除本地玩家「背帽 %d」像素牌整段（保留帽子计数用于蓄力条/「你」标记抬升），`Text` 相应文案不再绘制。
+
+### 4. 角色商店：标题「角色商店」+ 4 列两行 + 已拥有/未拥有分区 + 立绘清晰
+- 文案：`Text.shopTitle="角色商店"`、新增 `shopSectionOwned="已拥有"`、`shopSectionUnowned="未拥有"`、`shopSectionFormat="%s · %d"`。
+- 布局（`Menu.ShopDensityConfig` 重写）：固定 4 列（视口过窄回退 2 列），按「一屏 4 列×2 行」反推立绘高度 `rowH = floor((pageH - sectionH*2 - sectionGap*3 - gridGap)/2)`，`portrait = rowH - fixedH` 夹在 92–240；紧凑（手机）下 `btnH=44`、`btnFont=13` 等。`shopGrid_` 改 column 布局，子项为 `已拥有 · N` 标题 + 网格、`未拥有 · N` 标题 + 网格；`Menu.RefreshShopSections()` 把卡片 `AddChild` 到对应网格（购买/装备/转盘后经 `RefreshCoins→RefreshShopButtons` 自动重排），数量为 0 时隐藏该区；`GetShopState()` 新增 `ownedCount/unownedCount/ownedIds/unownedIds/ownedHeaderText/unownedHeaderText`。
+- 立绘清晰度：本机 `urhox-libs/UI/Core/ImageCache.lua`（被 `.gitignore` 忽略的开发套件）将 `nvgCreateImage(..., 0)` 改为仅 `image/ui/menu_bg.png` 与 `image/game/BackdropWinter.png` 保持线性过滤，其余 UI 贴图用 `NVG_IMAGE_NEAREST` 最近邻放大硬边像素格。
+
+### 5. 主菜单左上角玩家卡：去木框压图 + 点击循环切换头像
+- 删除 `homePortrait_` 内的 `homeLevelInfo_.frame`（`frame_wood.png` 木框角块压在立绘上导致「奇怪」）；`homeAvatarBox_` 改 `width/height=52`、`pointerEvents="auto"`、`onClick=Menu.CycleHomeAvatar`，右下角加黄色「换」角标 `homeAvatarSwap`。
+- `Menu.CycleHomeAvatar()`：按 `Settings.CharacterOrder` 遍历 `Settings.SkinsFor(charId)` 中 `Profile.IsSkinOwned` 的皮肤，从当前 `selected_+equipped skin` 循环切到下一个（`selected_`、`Profile.EquipSkin`、`bpPicks_[1]`、`Menu.RefreshSelection/RefreshShopButtons`）。新增 `Menu.GetHomeAvatarState()`；`GetTopBarState()` 新增 `avatarClickable/avatarCharId/avatarSkinId`。
+
+### 6. 电脑端 WASD「慢一拍」：桌面直读键盘 + 相机跟随提速
+- `Input.Read`：桌面端（`IsDesktopPlatform()`）直接 `GetKeyDown(KEY_A/KEY_LEFT/D/KEY_RIGHT)` → `out.moveX`，仅无键按下时才回退 `joystick_:getMovement()`；`KEY_SPACE` → `jumpHeld`、`KEY_J` → `charging`。实测按下 D 后第 2 tick 即开始移动（`tickOffset=2`、输入下一 tick 生效 `inputMoveOnFirstTick=1.00`）。
+- `Settings.Level.Camera.followSpeed` 14 → 26（`validate_latency` 实测 `camLagMax=0.070`，阈值 <0.28）。
+
+### 7. 新增/更新验证与回归（`.tmp/val3/`，均 `COMPLETED / report PASS`、0 lua/resource/engine errors）
+- 新增 `scripts/validate_latency.lua`（10/10：选角必胜态、输入下一 tick 生效、立即移动、0.75s 内 `dx=2.23 vx=3.20`、`Run` 动画、相机跟随、蓄力移动 `RunAndAttack` 11 帧 25..35、静止 `Set` 锁定、渲染帧帽子 `maxDx=0.0000`）。
+- 新增 `scripts/validate_splash.lua`（7/7：初始可见、`logoPath`、1.25s 自动隐藏、头像无木框、可点击、点击切换皮肤、切换后 `selected_/equipped/portraitImage` 一致）。
+- 更新：`validate_shop_wheel` 22/22（4 列、`itemWidth>=280`、`portrait>=140`、`btnH>=50`、新增 `shop_sections_split` owned 10/unowned 11 与标题计数）、`validate_shop_mobile` 9/9（假 DPR=3 → 905x509，4 列、`itemWidth>=180`、`portrait>=90`、`buttonHeight==44`、可滚动、owned 10/unowned 11）、`validate_ui_modes` 33/33（新增 `shop_section_moved`：购买 `lazi_ice` 后 owned 10→11、unowned 11→10）、`validate_movement` 6/6（`StartMatch` 后刷新 `sim/me/bots`）。
+- 回归：`charge_hats` 13/0、`menu` PASS、`facing` 14/0、`settings` 10/0、`bp` 28/0、`frames` 19/0、`wheel_anim` 13/0、`input` 14/0、`touch` 33/0、`intro` 13/0、`snowball_fx` 29/0。
+- 截图人工核对：角色商店 4 列分区清晰、手机商店 4 列可滚动、主菜单像素 LOGO「圣诞帽大作战」+ 像素圣诞帽、头像卡「换」角标、启动页白坠工作室 LOGO、3 顶红帽贴头无「背帽 N」牌。
+
 ## 2026-12-21（美术视角试玩：删掉蓄力脚底光环 + 像素弹道/菱形准星 + 边缘指引留距）
 
 ### 1. 删除蓄力脚底光圈（`View.DrawChargeAura`）

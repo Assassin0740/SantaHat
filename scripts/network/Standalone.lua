@@ -185,7 +185,7 @@ function Standalone.Start()
         end)
     end
 
-    print("[Standalone] 雪帽大作战（单机 3v3）已启动")
+    print("[Standalone] 圣诞帽大作战（单机 3v3）已启动")
     Telemetry.Log("boot", { mode = "solo", difficulty = difficulty_ })
 end
 
@@ -700,6 +700,13 @@ end
 
 function Standalone.Render()
     if nvg_ == nil then return end
+    -- 物理步进后才更新玩家节点位置，而 LockHats 在 Sim:Update（物理步进前）里锁的是上一拍位置；
+    -- 渲染前按最新玩家位置重锁背帽，帽子与角色头顶同帧对齐，不再慢一拍像跟在身后。
+    for _, p in pairs(Entities.Players) do
+        if p.node ~= nil and #(p.wornHats or {}) > 0 then
+            Entities.LockHats(p)
+        end
+    end
     local w, h, scale = Viewport.Refresh()
     local ents = View.Collect()
 

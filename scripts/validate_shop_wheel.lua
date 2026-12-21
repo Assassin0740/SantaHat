@@ -95,10 +95,22 @@ Standalone.onTick = function(dt)
         local ss = Menu.GetShopState()
         Check("shop_open_skins_tab", ss.visible == true and ss.tab == "skins" and ss.cardCount == #Settings.Skins,
             string.format("visible=%s tab=%s cards=%d", tostring(ss.visible), tostring(ss.tab), ss.cardCount))
-        Check("shop_big_card_layout", ss.cardWidth <= 1360 and ss.cardWidth > 1000 and ss.columns == 3
-            and ss.itemWidth > 380 and ss.portrait >= 240 and ss.buttonHeight >= 54,
+        Check("shop_big_card_layout", ss.cardWidth <= 1360 and ss.cardWidth > 1000 and ss.columns == 4
+            and ss.itemWidth >= 280 and ss.portrait >= 140 and ss.buttonHeight >= 44,
             string.format("card=%dx%s cols=%d item=%d portrait=%d btnH=%d",
                 ss.cardWidth, tostring(ss.cardHeight), ss.columns, ss.itemWidth, ss.portrait, ss.buttonHeight))
+        -- 分区：已拥有（10 款经典免费）与未拥有（11 款付费）分别成区并带计数标题
+        local Text = require("config.Text")
+        Check("shop_sections_split", ss.ownedCount == 10 and ss.unownedCount == 11
+            and #ss.ownedIds == 10 and #ss.unownedIds == 11
+            and ss.ownedCount + ss.unownedCount == ss.cardCount
+            and string.find(ss.ownedHeaderText, Text.shopSectionOwned, 1, true) ~= nil
+            and string.find(ss.unownedHeaderText, Text.shopSectionUnowned, 1, true) ~= nil
+            and string.find(ss.ownedHeaderText, "10", 1, true) ~= nil
+            and string.find(ss.unownedHeaderText, "11", 1, true) ~= nil,
+            string.format("owned=%d unowned=%d cardCount=%d headers=[%s][%s]",
+                ss.ownedCount, ss.unownedCount, ss.cardCount,
+                tostring(ss.ownedHeaderText), tostring(ss.unownedHeaderText)))
         Check("shop_scrollable", ss.canScroll == true and ss.contentHeight > ss.viewHeight + 100
             and ss.scrollY == 0 and ss.viewHeight > 400,
             string.format("content=%.1f view=%.1f scrollY=%.1f", ss.contentHeight, ss.viewHeight, ss.scrollY))

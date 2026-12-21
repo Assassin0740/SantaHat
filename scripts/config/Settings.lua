@@ -523,6 +523,8 @@ Settings.UI = {
     WheelPointerImage = "image/ui/wheel_pointer.png",
     MenuBackground = "image/ui/menu_bg.png",
     LogoTitle = "image/ui/logo_title.png",
+    -- 启动页 LOGO：White Jade 项目 Assets/Draws/UI/LOGO.png（白坠工作室 / Jade Game Studio）
+    SplashLogo = "image/ui/splash_logo.png",
 }
 
 --- 角色/皮肤头像图路径（64x64 图，源自对应皮肤图集第 0 帧的 2x 放大）
@@ -602,8 +604,8 @@ Settings.Level = {
 
     -- 相机：原场景 Main Camera 的正交尺寸与固定高度
     -- 高度 8.0 = orthoSize 4.0 x 2；固定 Y = 0.3（MainCamera.cameraFixedY）
-    -- followSpeed 由 5 提到 14：跟随时画面不再明显拖后（原值满速约落后一个身位，有操作延迟感）
-    Camera = { y = 0.3, orthoSize = 4.0, followSpeed = 14.0 },
+    -- followSpeed 由 5 提到 14、再提到 26：跟随时画面不再明显拖后（原值满速约落后一个身位，有操作延迟感）
+    Camera = { y = 0.3, orthoSize = 4.0, followSpeed = 26.0 },
 
     -- 天空背景：BackGroundBack.png 挂在场景里名为 "BackGround" 的节点上（静态，无视差）
     -- 贴图世界尺寸 = 1024/12 x 228/12；节点世界位置 = localPosition + 父节点偏移 (4.4, -0.25)

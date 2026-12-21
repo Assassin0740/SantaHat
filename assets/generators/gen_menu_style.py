@@ -3,7 +3,7 @@
 
 输出（assets/image/ui/）：
   menu_bg.png     1920x1080 糖果蓝渐变背景：光晕、光束、透明气泡、星光雪花、雪丘
-  logo_title.png  标题「雪帽大作战」：黑体粗字 + 深蓝描边 + 冰雪白→金渐变 + 立体投影 + 圣诞帽
+  logo_title.png  （已弃用：标题 LOGO 改由 gen_pixel_logo.py 生成像素版「圣诞帽大作战」）
 
 用法（工程根目录）：python assets/generators/gen_menu_style.py
 """
@@ -332,4 +332,5 @@ def build_logo():
 if __name__ == '__main__':
     os.makedirs(OUT_DIR, exist_ok=True)
     build_menu_bg()
-    build_logo()
+    # 标题 LOGO 已改由 gen_pixel_logo.py 生成像素风「圣诞帽大作战」，这里不再覆盖 logo_title.png
+    print('skip build_logo (use gen_pixel_logo.py)')

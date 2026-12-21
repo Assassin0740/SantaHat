@@ -205,7 +205,7 @@ function Client.Start()
         end)
     end
 
-    print("[Client] 雪帽大作战客户端已启动")
+    print("[Client] 圣诞帽大作战客户端已启动")
     Telemetry.Log("boot", { mode = "client" })
 end
 

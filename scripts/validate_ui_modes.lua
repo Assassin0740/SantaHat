@@ -118,6 +118,15 @@ Standalone.onTick = function(dt)
         local ice, classic = SkinState("lazi_ice"), SkinState("lazi_classic")
         Check("shop_state_after_buy", ice ~= nil and ice.owned == true and ice.equipped == true
             and classic ~= nil and classic.owned == true and classic.equipped == false, "lazi_ice=equipped")
+        -- 买完 lazi_ice 后应从「未拥有」分区挪进「已拥有」分区（10→11 / 11→10）
+        local stBuy = Menu.GetShopState()
+        local iceInOwned, iceInUnowned = false, false
+        for _, id in ipairs(stBuy.ownedIds or {}) do if id == "lazi_ice" then iceInOwned = true end end
+        for _, id in ipairs(stBuy.unownedIds or {}) do if id == "lazi_ice" then iceInUnowned = true end end
+        Check("shop_section_moved", stBuy.ownedCount == 11 and stBuy.unownedCount == 10
+            and iceInOwned == true and iceInUnowned == false,
+            string.format("owned=%d unowned=%d inOwned=%s inUnowned=%s",
+                stBuy.ownedCount, stBuy.unownedCount, tostring(iceInOwned), tostring(iceInUnowned)))
         Check("shop_ui_coins_synced", Menu.GetCoinsShown() == coinsAfterBuy
             and Menu.GetShopState().coins == coinsAfterBuy, "coins=" .. tostring(coinsAfterBuy))
 

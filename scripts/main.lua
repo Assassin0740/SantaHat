@@ -10,7 +10,7 @@ local Module = nil
 local adsOk, AdsModule = pcall(require, "ads.Ads")
 
 function Start()
-    graphics.windowTitle = "雪帽大作战"
+    graphics.windowTitle = "圣诞帽大作战"
 
     if IsServerMode() then
         print("[main] SERVER mode")

@@ -38,7 +38,7 @@ local Text = {}
 -- ============================================================================
 
 -- 标题 / 菜单
-Text.gameTitle = "雪帽大作战"
+Text.gameTitle = "圣诞帽大作战"
 Text.subtitle = "3v3 抢帽对战 · 90 秒 · 基地里帽子多的一方获胜"
 Text.controlsShort = "移动 WASD/摇杆 · 跳跃 空格 · 蓄力投掷 J / 鼠标左键"
 Text.helpTitle = "3 秒上手"
@@ -59,7 +59,7 @@ Text.menuExitButton = "退出游戏"
 Text.settingsTitle = "设置"
 Text.settingsDone = "完成"
 Text.exitConfirmTitle = "退出游戏？"
-Text.exitConfirmHint = "确定要退出《雪帽大作战》吗？"
+Text.exitConfirmHint = "确定要退出《圣诞帽大作战》吗？"
 Text.exitCancel = "取消"
 Text.resumeButton = "继续游戏"
 Text.backToSelect = "返回选角"
@@ -162,8 +162,11 @@ Text.matchmakingCancel = "取消匹配"
 
 -- 金币 / 钻石与商店、转盘
 Text.shopButtonFormat = "商店：%d 金币"
-Text.shopTitle = "商店"
-Text.shopTabSkins = "皮肤商店"
+Text.shopTitle = "角色商店"
+Text.shopSectionOwned = "已拥有"
+Text.shopSectionUnowned = "未拥有"
+Text.shopSectionFormat = "%s · %d"
+Text.shopTabSkins = "角色皮肤"
 Text.shopTabWheel = "幸运转盘"
 Text.shopCoinsFormat = "金币：%d"
 Text.shopDiamondsFormat = "钻石：%d"

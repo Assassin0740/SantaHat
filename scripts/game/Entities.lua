@@ -24,6 +24,7 @@ local nextBallId_ = 1
 local ANIM = {
     Idle = "Idle", Run = "Run", Jump = "Jump",
     Fall = "Fall", Luodi = "Luodi", Set = "Set",
+    RunAndAttack = "RunAndAttack",
 }
 
 -- ============================================================================
@@ -270,7 +271,14 @@ function Entities.UpdateAnim(p, dt)
     p.wasFalling = falling
 
     if p.isCharging then
-        Entities.PlayAnim(p, ANIM.Set, true)
+        -- 站定蓄力用 Set（原地踏步 3 帧）；边走边搓雪球用 RunAndAttack（奔跑迈腿 + 搓雪球帧），
+        -- 不再锁在 Set 导致走路搓雪球时双脚不动。
+        local moving = math.abs(p.input.moveX) > 0.01 or math.abs(p.body.linearVelocity.x) > 0.01
+        if moving and not p.isStunned then
+            Entities.PlayAnim(p, ANIM.RunAndAttack, false)
+        else
+            Entities.PlayAnim(p, ANIM.Set, true)
+        end
     elseif not p.isGrounded then
         if vy > 0.1 then
             Entities.PlayAnim(p, ANIM.Jump, false)

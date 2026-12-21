@@ -89,11 +89,16 @@ Standalone.onTick = function(dt)
         Check("mobile_shop_fits", ss.visible == true and ss.tab == "skins" and ss.cardWidth <= vw
             and ss.cardWidth > 600 and ss.cardHeight <= vh and ss.cardHeight >= 400,
             string.format("card=%dx%s vw=%.0f vh=%.0f", ss.cardWidth, tostring(ss.cardHeight), vw, vh))
-        Check("mobile_shop_cards", ss.cardCount == #Settings.Skins and ss.columns == 3
-            and ss.itemWidth >= 200 and ss.portrait >= 120 and ss.buttonHeight == 48
-            and ss.canScroll == true and ss.contentHeight > ss.viewHeight + 100,
-            string.format("cols=%d item=%d portrait=%d btnH=%d content=%.0f view=%.0f",
-                ss.columns, ss.itemWidth, ss.portrait, ss.buttonHeight, ss.contentHeight, ss.viewHeight))
+        local Text = require("config.Text")
+        Check("mobile_shop_cards", ss.cardCount == #Settings.Skins and ss.columns == 4
+            and ss.itemWidth >= 180 and ss.portrait >= 90 and ss.buttonHeight == 44
+            and ss.canScroll == true and ss.contentHeight > ss.viewHeight + 100
+            and ss.ownedCount == 10 and ss.unownedCount == 11
+            and string.find(ss.ownedHeaderText, Text.shopSectionOwned, 1, true) ~= nil
+            and string.find(ss.unownedHeaderText, Text.shopSectionUnowned, 1, true) ~= nil,
+            string.format("cols=%d item=%d portrait=%d btnH=%d owned=%d unowned=%d content=%.0f view=%.0f",
+                ss.columns, ss.itemWidth, ss.portrait, ss.buttonHeight,
+                ss.ownedCount, ss.unownedCount, ss.contentHeight, ss.viewHeight))
         sv = UI.FindById("shopScroll")
         Check("mobile_scroll_found", sv ~= nil, tostring(sv ~= nil))
         if sv then sv:SetScrollDirect(0, 180) end

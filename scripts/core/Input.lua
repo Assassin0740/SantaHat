@@ -210,8 +210,18 @@ function Input.Read(view, px, py)
     end
 
     local out = { moveX = 0, jumpHeld = false, chargeHeld = false, aimX = 0, aimY = 0 }
+    local desktop = IsDesktopPlatform()
 
-    if joystick_ then
+    -- PC 键盘直读（A/D 与 ←/→）：不经过 VirtualControls 的帧首轮询与摇杆死区，按下当帧生效，
+    -- 消除 WASD 移动「慢一拍」的输入延迟；触屏设备仍走虚拟摇杆。
+    if desktop and input ~= nil then
+        local kx = 0
+        if input:GetKeyDown(KEY_A) or input:GetKeyDown(KEY_LEFT) then kx = kx - 1 end
+        if input:GetKeyDown(KEY_D) or input:GetKeyDown(KEY_RIGHT) then kx = kx + 1 end
+        if kx ~= 0 then out.moveX = kx end
+    end
+
+    if joystick_ and out.moveX == 0 then
         local mx = joystick_:getMovement()
         if math.abs(mx) > 0.1 then
             out.moveX = Util.Clamp(mx, -1, 1)
@@ -221,14 +231,20 @@ function Input.Read(view, px, py)
     if jumpButton_ then
         out.jumpHeld = jumpButton_.isPressed or false
     end
+    if desktop and input ~= nil and input:GetKeyDown(KEY_SPACE) then
+        out.jumpHeld = true
+    end
 
     local charging = false
     if chargeButton_ then
         charging = chargeButton_.isPressed or false
     end
+    if desktop and input ~= nil and input:GetKeyDown(KEY_J) then
+        charging = true
+    end
 
     -- 鼠标左键蓄力（PC 桌面端）：按住左键 → 蓄力，松开 → 投掷 / 短按炸开
-    if IsDesktopPlatform() then
+    if desktop then
         local held = input.mousePosition ~= nil and input:GetMouseButtonDown(MOUSEB_LEFT) == true
         if held then
             if PointerOverUI() then mouseBlocked_ = true end

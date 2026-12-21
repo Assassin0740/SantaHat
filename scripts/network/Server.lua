@@ -259,7 +259,7 @@ function Server.Start()
         Server.Update(eventData["TimeStep"]:GetFloat())
     end)
 
-    print("[Server] 雪帽大作战服务器已启动")
+    print("[Server] 圣诞帽大作战服务器已启动")
     Telemetry.Log("boot", { mode = "server", protocol = Shared.PROTOCOL })
 end
 

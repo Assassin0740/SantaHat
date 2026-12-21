@@ -1,4 +1,4 @@
-# HANDOFF — 《雪帽大作战》TapTap 制造版（SnowHatMaker）
+# HANDOFF — 《圣诞帽大作战》TapTap 制造版（SnowHatMaker）
 
 > 面向接手的 AI / 开发者。更新于 2026-12-21。
 > 工程：`D:/Unity Project/SnowHatMaker`（TapTap 制造，UrhoX + Lua 5.4），由 Unity 工程《雪帽大作战》`D:/Unity Project/My project (2)` 移植。
@@ -9,6 +9,14 @@
 
 ## 2. 现场状态（2026-12-21 更新）
 
+- **2026-12-21（试玩反馈 7 项：改名「圣诞帽大作战」+ 像素 LOGO + 白坠工作室启动页 / 背帽渲染同步 / 跑蓄动画 / 角色商店 4 列分区 / 主菜单头像切换 / WASD 直读）**：
+  - 改名：`Text.gameTitle="圣诞帽大作战"`、`exitConfirmHint`、`main.lua` `graphics.windowTitle`、`Client/Server/Standalone` 启动 print、`gen_menu_style.py` 文档。新增 `assets/generators/gen_pixel_logo.py`（像素点阵：白→金渐变 + 深蓝描边 + 像素圣诞帽 + 4 雪花）生成 `logo_title.png` 784x364；`gen_menu_style.py` `__main__` 不再调 `build_logo()`。启动页素材取 `D:/Unity Project/White Jade/Assets/Draws/UI/LOGO.png` → `assets/image/ui/splash_logo.png`(+meta)，`Settings.UI.SplashLogo`；`Menu.lua` 新增 `splashPanel/splashLogo`（深蓝 `{10,24,58,255}` 全屏、LOGO contain，桌面 520x130/紧凑 300x75，1.25s 自动隐藏、点击跳过）及 `HideSplash/ShowSplash/IsSplashVisible/GetSplashState`。
+  - 背帽「跟在身后」：`Sim:Update` 在物理步进前跑，`LockHats` 写上一拍位置 → 渲染落后一帧。`Standalone.Render()` 在 `View.Draw` 前对 `#p.wornHats>0` 玩家重跑 `Entities.LockHats(p)`；`View.DrawHats` carried 帽去 `drawY/drawRot` 摆动。`validate_latency` 渲染帧 `maxDx=0.0000 avgDx=0.0000 (n=105)`。联机 `Client.Render` 未做（可选后续）。
+  - 跑蓄动画：`Settings.Animations.RunAndAttack={25..35}`（11 帧 fps16）；`Entities.ANIM.RunAndAttack`；`UpdateAnim` 蓄力时有横向输入/速度且未眩晕 → `RunAndAttack`（不锁帧），否则 `Set`（锁定踏步）。删除 `View.DrawPlayers` 的「背帽 N」像素牌整段。
+  - 角色商店：`Text.shopTitle="角色商店"`，新增 `shopSectionOwned/shopSectionUnowned/shopSectionFormat`；`ShopDensityConfig` 固定 4 列（过窄 2 列）并按 4 列×2 行反推 `portrait`（92–240），`shopGrid_` 竖向分区 `已拥有 · N` / `未拥有 · N`，`RefreshShopSections()` 在 `RefreshShopButtons()` 末尾重排卡片并隐藏空区；`GetShopState()` 新增 `ownedCount/unownedCount/ownedIds/unownedIds/ownedHeaderText/unownedHeaderText`。立绘清晰度依赖本机 `urhox-libs/UI/Core/ImageCache.lua` 最近邻补丁（仅 `menu_bg.png`/`BackdropWinter.png` 线性，其余 UI 贴图 `NVG_IMAGE_NEAREST`）——注意 `urhox-libs/` 被 `.gitignore` 忽略，属**本机工作区补丁**，不进 git，重装/更新开发套件后需重新应用（文件内 `isSmoothArt` + `flags` 两处，`urhox-libs/UI/Core/ImageCache.lua:54-60`）。
+  - 主菜单头像卡：删除 `homeLevelInfo_.frame`（`frame_wood.png` 木框压图），`homeAvatarBox_` 52x52 + `onClick=Menu.CycleHomeAvatar` + 右下「换」角标 `homeAvatarSwap`；`CycleHomeAvatar()` 按 `Settings.CharacterOrder`/`SkinsFor`/`Profile.IsSkinOwned` 循环切皮肤并同步 `selected_/EquipSkin/bpPicks_[1]/RefreshSelection/RefreshShopButtons`；新增 `GetHomeAvatarState()`，`GetTopBarState()` 增 `avatarClickable/avatarCharId/avatarSkinId`。
+  - WASD 延迟：`Input.Read` 桌面端直读 `KEY_A/KEY_LEFT/D/KEY_RIGHT`→`out.moveX`（仅无键按下才回退 `joystick_:getMovement()`），`KEY_SPACE`→`jumpHeld`、`KEY_J`→`charging`；`Settings.Level.Camera.followSpeed` 14→26。实测第 2 tick 起移动、`camLagMax=0.070`。
+  - 验证（`.tmp/val3/`，均 `COMPLETED / report PASS`、0 错误）：新增 `validate_latency` 10/10、`validate_splash` 7/7；更新 `validate_shop_wheel` 22/22（4 列 + `shop_sections_split`）、`validate_shop_mobile` 9/9（假 DPR=3 4 列 `buttonHeight==44` owned 10/unowned 11）、`validate_ui_modes` 33/33（`shop_section_moved`）、`validate_movement` 6/6；回归 `charge_hats` 13、`menu`、`facing` 14、`settings` 10、`bp` 28、`frames` 19、`wheel_anim` 13、`input` 14、`touch` 33、`intro` 13、`snowball_fx` 29。截图核对角色商店/手机商店/像素 LOGO/头像卡/启动页/3 顶帽贴头。
 - **2026-12-21（美术视角试玩：删蓄力脚底光环 + 像素弹道/菱形准星 + 边缘指引留距）**：
   - `View.lua`：删除 `DrawChargeAura` 及 `DrawPlayers` 内调用（脚底不再画蓄力光环，只剩软阴影与搓雪小雪屑；蓄力反馈看手里雪球 + 头顶蓄力条/星芒）。
   - `View.DrawTrajectory`：原矢量圆头胶囊 + 渐变 + 平滑圆环/柔光 → 硬边像素风——按 `PixelFx.px × ppu` 取整美术像素格（1080p 6px），沿屏幕折线每格取 1 格、2 格亮 2 格暗虚线（1px 深蓝描边 + 橙金主体 `(255,176,34)` / 满蓄力 `(255,218,52)` + 顶部 2px 亮边 + 流动明暗波）；落点改像素菱形环（R=5/6 格整格呼吸 `floor(t*3)%2`）+ 1px 描边 + 四向刻度 + 中心白点；采样公式/判定不变。

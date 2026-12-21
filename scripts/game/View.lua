@@ -1797,12 +1797,9 @@ function View.DrawHats(ents)
         local hatPath = View.HatPathFor(ents, n)
         -- 绘制缩放走 Settings.HatBody.DrawScale（物理碰撞盒不变，只改表现尺寸）
         local drawScale = (Settings.HatBody and Settings.HatBody.DrawScale) or 1.0
-        -- 背帽随角色移动轻微上下浮动 + 左右小摆，贴合角色踏步节奏（纯绘制偏移，不改物理位置）
+        -- 背在头上的帽子：严格按节点位置画在头顶（不再加浮动/摆动偏移，避免看起来跟在身后/飘着）
         local drawY, drawRot = sy, nil
-        if carried then
-            drawY = sy + math.sin(View.time * 3.4 + sx * 0.035) * 1.8
-            drawRot = math.sin(View.time * 2.7 + sy * 0.045) * 0.055
-        else
+        if not carried then
             -- 掉在地上的帽子：碰撞盒半高 0.42 是按原始贴图尺寸定的，而贴图按 DrawScale 缩小后
             -- 半高只有 ≈0.26 —— 直接按物理中心画，帽底会比地面高出 ≈0.16 世界单位（看着像悬空）。
             -- 所以地上帽子改用 GroundDrawScale，并把贴图底边对齐到碰撞盒底边。
@@ -2328,34 +2325,7 @@ function View.DrawPlayers(ents)
             nvgText(ctx, bx + block + gap + nameW * 0.5, by, tier.name, nil)
         end
 
-        -- 本地玩家背着帽子：头顶显示数量，让「抢到了几顶 / 该回基地了」一目了然
-        -- 像素风提示牌（与顶部目标提示同款：深蓝底 + 金色 2px 描边 + 直角硬投影，不再用圆角胶囊）
-        if isMe and hats > 0 then
-            -- 蓄力时再往上让位给「蓄力条 + 满蓄力星芒」，四层从下到上：你 → 蓄力条 → 星芒 → 背帽牌
-            local by = charging and (headY - 78) or (headY - 44)
-            local text = string.format("背帽 %d", math.floor(hats + 0.5))
-            nvgFontSize(ctx, 14)
-            nvgFontFace(ctx, "sans")
-            nvgTextAlign(ctx, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE)
-            local adv = nvgTextBounds(ctx, 0, 0, text, nil) or (#text * 14)
-            local pw, ph = math.floor(adv + 22), 24
-            local bx, btop = math.floor(sx - pw * 0.5), math.floor(by - ph * 0.5)
-            nvgBeginPath(ctx)
-            nvgRect(ctx, bx + 3, btop + 3, pw, ph)
-            nvgFillColor(ctx, nvgRGBA(6, 18, 48, 150))
-            nvgFill(ctx)
-            nvgBeginPath(ctx)
-            nvgRect(ctx, bx, btop, pw, ph)
-            nvgFillColor(ctx, nvgRGBA(255, 222, 120, 255))
-            nvgFill(ctx)
-            nvgBeginPath(ctx)
-            nvgRect(ctx, bx + 2, btop + 2, pw - 4, ph - 4)
-            nvgFillColor(ctx, nvgRGBA(18, 34, 74, 238))
-            nvgFill(ctx)
-            nvgFillColor(ctx, nvgRGBA(255, 240, 176, 255))
-            nvgText(ctx, bx + pw * 0.5, by + 1, text, nil)
-        end
-
+        -- 本地玩家背着帽子只在头顶保留「你」标记（不再显示「背帽 N」文字牌，帽堆数直接看头顶帽子）
         -- 蓄力条（像素风：深蓝底槽 + 2px 金边 + 方形填充，满蓄力转亮金）
         if charging then
             local ratio = chargeRatio

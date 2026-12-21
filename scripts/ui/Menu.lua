@@ -156,7 +156,19 @@ local shopWheelPage_ = nil
 local shopHintLabel_ = nil
 local shopScroll_ = nil
 local shopGrid_ = nil
-local shopCards_ = {}           -- 每个皮肤一张大卡：{ skinId, charId, skin, card, nameLabel, roleLabel, box, inner, btn }
+-- 角色商店分区头部/网格与启动页状态挂在 Menu._ui 上（避免文件顶层局部变量超过 Lua 200 上限）
+Menu._ui = {
+    shopOwnedHeader = nil,   -- 分区标题「已拥有 · N」
+    shopOwnedGrid = nil,     -- 已拥有卡片 4 列网格
+    shopUnownedHeader = nil, -- 分区标题「未拥有 · N」
+    shopUnownedGrid = nil,   -- 未拥有卡片 4 列网格
+    splashPanel = nil,       -- 启动页全屏面板
+    splashLogo = nil,        -- 白坠工作室 LOGO
+    splashVisible = false,
+    splashT = 0,
+    splashDuration = 1.25,
+}
+local shopCards_ = {}           -- 每个皮肤一张大卡：{ skinId, charId, skin, card, nameLabel, roleLabel, tierLabel, box, inner, btn }
 local shopMsg_ = ""
 local shopLastResult_ = ""
 local shopVisible_ = false
@@ -288,6 +300,9 @@ function Menu.Init(onStart, onRestart, onDifficulty, initialDifficulty, opts)
     })
 
     Menu.Build()
+    Menu._ui.splashT = 0
+    Menu._ui.splashVisible = true
+    if Menu._ui.splashPanel ~= nil then Menu._ui.splashPanel:SetVisible(true) end
 
     -- 赛季结算奖励补发：跨赛季期间没来得及结算的，启动时按旧赛季最终段位发一次。
     -- Profile.ClaimSeasonReward 幂等（键 = 赛季号 + 段位），重复调用不会重复发奖。
@@ -385,6 +400,10 @@ function Menu.Shutdown()
     shopHintLabel_ = nil
     shopScroll_ = nil
     shopGrid_ = nil
+    Menu._ui.shopOwnedHeader = nil
+    Menu._ui.shopOwnedGrid = nil
+    Menu._ui.shopUnownedHeader = nil
+    Menu._ui.shopUnownedGrid = nil
     shopCards_ = {}
     shopCoinPill_ = nil
     shopDiamondPill_ = nil
@@ -405,6 +424,10 @@ function Menu.Shutdown()
     bpDiamondLabel_ = nil
     bpDiamondBadge_ = nil
     bpCurrencyRow_ = nil
+    Menu._ui.splashPanel = nil
+    Menu._ui.splashLogo = nil
+    Menu._ui.splashVisible = false
+    Menu._ui.splashT = 0
     shopLayout_ = nil
     lastDensity_ = nil
     shopTab_ = "skins"
@@ -532,6 +555,33 @@ function Menu.RefreshShopButtons()
             ApplyToneToButton(btn, tone)
         end
     end
+    Menu.RefreshShopSections()
+end
+
+--- 角色商店按「已拥有 / 未拥有」分区：把卡片挪到对应 4 列网格并刷新分区标题计数
+--- （购买 / 转盘抽到皮肤 / 切换装备后都会经 RefreshShopButtons → RefreshCoins 自动调用）
+function Menu.RefreshShopSections()
+    if shopCards_ == nil or Menu._ui.shopOwnedGrid == nil or Menu._ui.shopUnownedGrid == nil then return end
+    local ownedN, unownedN = 0, 0
+    for _, entry in ipairs(shopCards_) do
+        local owned = Profile.IsSkinOwned(entry.skinId)
+        local target = owned and Menu._ui.shopOwnedGrid or Menu._ui.shopUnownedGrid
+        if entry.card ~= nil and entry.card.parent ~= target then
+            target:AddChild(entry.card)
+        end
+        entry.owned = owned
+        if owned then ownedN = ownedN + 1 else unownedN = unownedN + 1 end
+    end
+    if Menu._ui.shopOwnedHeader ~= nil then
+        Menu._ui.shopOwnedHeader:SetText(string.format(Text.shopSectionFormat, Text.shopSectionOwned, ownedN))
+        Menu._ui.shopOwnedHeader:SetVisible(ownedN > 0)
+    end
+    if Menu._ui.shopOwnedGrid ~= nil then Menu._ui.shopOwnedGrid:SetVisible(ownedN > 0) end
+    if Menu._ui.shopUnownedHeader ~= nil then
+        Menu._ui.shopUnownedHeader:SetText(string.format(Text.shopSectionFormat, Text.shopSectionUnowned, unownedN))
+        Menu._ui.shopUnownedHeader:SetVisible(unownedN > 0)
+    end
+    if Menu._ui.shopUnownedGrid ~= nil then Menu._ui.shopUnownedGrid:SetVisible(unownedN > 0) end
 end
 
 -- ----------------------------------------------------------------------------
@@ -908,9 +958,17 @@ end
 --- 转盘每帧推进：加速 → 匀速 → 减速缓动，停稳后指针回弹并揭晓结果
 ---@param dt number 秒
 function Menu.Update(dt)
+    local d = tonumber(dt) or 0
+    -- 启动页：停留 SPRASH_DURATION 秒后自动淡出（也可点击立即关闭）
+    if Menu._ui.splashVisible then
+        Menu._ui.splashT = Menu._ui.splashT + d
+        if Menu._ui.splashT >= Menu._ui.splashDuration then
+            Menu.HideSplash()
+        end
+    end
     local a = wheelAnim_
     if a == nil then return end
-    a.t = a.t + (tonumber(dt) or 0)
+    a.t = a.t + d
     local duration = Settings.Wheel.AnimationDuration or 2.6
     local k = a.t / duration
     if k >= 1 then k = 1 end
@@ -1472,6 +1530,62 @@ function Menu.RefreshHome()
     RefreshHomeInfo()
 end
 
+--- 左上角头像点击：按角色顺序循环切换「已拥有的皮肤头像」，
+--- 切到哪个角色就同时把该角色设为当前角色并装备其皮肤（主界面头像/角色名/选角默认同步刷新）
+---@return string|nil 切换后的皮肤 id（只有一个可选头像时返回 nil）
+function Menu.CycleHomeAvatar()
+    local options = {}
+    for _, charId in ipairs(Settings.CharacterOrder) do
+        for _, skin in ipairs(Settings.SkinsFor(charId)) do
+            if Profile.IsSkinOwned(skin.id) then
+                options[#options + 1] = { charId = charId, skin = skin }
+            end
+        end
+    end
+    if #options <= 1 then return nil end
+    local curIdx = 1
+    for i, o in ipairs(options) do
+        if o.charId == selected_ and Profile.GetEquippedSkinId(selected_) == o.skin.id then
+            curIdx = i
+            break
+        end
+    end
+    local nextOpt = options[curIdx % #options + 1]
+    selected_ = nextOpt.charId
+    Profile.EquipSkin(nextOpt.skin.id)
+    bpPicks_[1] = selected_
+    Menu.RefreshSelection()
+    Menu.RefreshShopButtons()
+    return nextOpt.skin.id
+end
+
+--- 启动页控制（初始进入显示「白坠工作室」LOGO）
+function Menu.HideSplash()
+    Menu._ui.splashVisible = false
+    if Menu._ui.splashPanel ~= nil then Menu._ui.splashPanel:SetVisible(false) end
+end
+
+function Menu.ShowSplash()
+    Menu._ui.splashT = 0
+    Menu._ui.splashVisible = true
+    if Menu._ui.splashPanel ~= nil then Menu._ui.splashPanel:SetVisible(true) end
+end
+
+---@return boolean
+function Menu.IsSplashVisible()
+    return Menu._ui.splashVisible == true
+end
+
+---@return table
+function Menu.GetSplashState()
+    return {
+        visible = Menu._ui.splashVisible == true,
+        elapsed = Menu._ui.splashT,
+        duration = Menu._ui.splashDuration,
+        logoPath = Settings.UI.SplashLogo,
+    }
+end
+
 --- 切换 state==0 的子界面（"home" 主界面 / "bp" BP 选角）
 ---@param name string
 local function ApplyScreen(name)
@@ -1733,31 +1847,58 @@ function Menu.Build()
     }
 
     -- ===================== 球球大作战风主界面（实时 AI 演示对局铺满背景，UI 悬浮其上） =====================
-    -- 左上角：玩家头像 + 昵称 + 当前角色（球球大作战主界面左上角的玩家信息）
+    -- 左上角：可点击玩家头像 + 昵称 + 当前角色（球球大作战主界面左上角的玩家信息）
+    -- 头像：蓝底像素头像盒内直接放立绘（不再把木质头像框压在立绘上遮挡角色）；
+    -- 点击头像循环切换已拥有的皮肤头像（Menu.CycleHomeAvatar），右下角挂「换」字角标提示可点。
     homeLevelInfo_ = homeLevelInfo_ or {}
-    homeLevelInfo_.frame = UI.Panel {
-        -- 头像框覆盖在立绘之上（绝对定位铺满立绘框，避免与立绘竖直堆叠溢出头像盒）
-        position = "absolute",
-        top = 0, left = 0, right = 0, bottom = 0,
-        backgroundImage = Settings.FramePortraitPath(Profile.GetEquippedFrame()),
-        backgroundFit = "contain",
-        pointerEvents = "none",
-    }
+    homeLevelInfo_.frame = nil
     homePortrait_ = UI.Panel {
+        id = "homePortrait",
         width = 38,
         height = 38,
         borderRadius = 0,
         backgroundImage = Settings.SkinPortraitPath(Profile.GetEquippedSkinId(selected_)),
         backgroundFit = "contain",
-        children = { homeLevelInfo_.frame },
+        pointerEvents = "none",
+    }
+    local homeAvatarSwap = UI.Panel {
+        id = "homeAvatarSwap",
+        position = "absolute",
+        right = -3,
+        bottom = -3,
+        width = 20,
+        height = 20,
+        borderRadius = 0,
+        alignItems = "center",
+        justifyContent = "center",
+        backgroundColor = { 255, 214, 110, 255 },
+        borderWidth = 2,
+        borderColor = { 10, 22, 66, 255 },
+        pointerEvents = "none",
+        children = {
+            UI.Label {
+                text = "换",
+                fontSize = 10,
+                height = 14,
+                fontWeight = "bold",
+                fontColor = { 84, 40, 0, 255 },
+                textAlign = "center",
+                whiteSpace = "nowrap",
+                pointerEvents = "none",
+            },
+        },
     }
     homeAvatarBox_ = UI.Panel(ApplyAvatarBox({
+        id = "homeAvatarBox",
         width = 52,
         height = 52,
         alignItems = "center",
         justifyContent = "center",
         flexShrink = 0,
-        children = { homePortrait_ },
+        allowOverflow = true,
+        pointerEvents = "auto",
+        onClick = function() Menu.CycleHomeAvatar() end,
+        children = { homePortrait_, homeAvatarSwap },
     }, 52))
     homeNameLabel_ = UI.Label {
         id = "homeName",
@@ -2696,12 +2837,12 @@ function Menu.Build()
         children = { shopTabSkins, shopTabWheel },
     }
 
-    -- 皮肤列表：可上下滑动的大卡网格（每张卡 = 大立绘 + 名字 + 大按钮）
+    -- 角色商店皮肤列表：可上下滑动的 4 列卡片网格（每张卡 = 名字 + 角色/档位 + 大立绘 + 按钮），
+    -- 分为「已拥有」「未拥有」两个分区；每屏以 4 列 × 2 行展示
     shopCards_ = {}
     skinButtons_ = {}
     skinPortraits_ = {}
     skinPortraitInners_ = {}
-    local cardList = {}
     for _, charId in ipairs(Settings.CharacterOrder) do
         local c = Settings.GetCharacter(charId)
         for _, skin in ipairs(Settings.SkinsFor(charId)) do
@@ -2710,7 +2851,7 @@ function Menu.Build()
             skinPortraitInners_[skin.id] = inner
             local nameLabel = UI.Label {
                 text = skin.name,
-                fontSize = 20,
+                fontSize = 18,
                 fontWeight = "bold",
                 fontColor = BROWN_DARK,
                 textAlign = "center",
@@ -2718,7 +2859,7 @@ function Menu.Build()
             }
             local roleLabel = UI.Label {
                 text = c.displayName .. " · " .. c.role,
-                fontSize = 12,
+                fontSize = 11,
                 fontWeight = "bold",
                 fontColor = BROWN_SOFT,
                 textAlign = "center",
@@ -2726,7 +2867,7 @@ function Menu.Build()
             }
             local tierLabel = UI.Label {
                 text = Menu.SkinTierText(skin),
-                fontSize = 12,
+                fontSize = 11,
                 fontWeight = "bold",
                 fontColor = BROWN_SOFT,
                 textAlign = "center",
@@ -2736,8 +2877,8 @@ function Menu.Build()
                 text = SkinButtonText(skin),
                 variant = "secondary",
                 fontSize = 16,
-                height = 54,
-                paddingHorizontal = 10,
+                height = 50,
+                paddingHorizontal = 8,
                 borderWidth = 3,
                 onClick = function()
                     Menu.SkinAction(skin.id)
@@ -2746,10 +2887,23 @@ function Menu.Build()
             skinButtons_[skin.id] = btn
             local card = UI.Panel(CardPanel {
                 id = "shopCard_" .. skin.id,
-                padding = 14,
-                gap = 8,
+                padding = 10,
+                gap = 6,
                 alignItems = "center",
-                children = { nameLabel, roleLabel, tierLabel, box, btn },
+                children = {
+                    nameLabel,
+                    UI.Panel {
+                        flexDirection = "row",
+                        alignItems = "center",
+                        justifyContent = "center",
+                        gap = 5,
+                        flexShrink = 0,
+                        pointerEvents = "none",
+                        children = { roleLabel, tierLabel },
+                    },
+                    box,
+                    btn,
+                },
             })
             local entry = {
                 skinId = skin.id, charId = charId, skin = skin,
@@ -2758,22 +2912,57 @@ function Menu.Build()
                 box = box, inner = inner, btn = btn,
             }
             shopCards_[#shopCards_ + 1] = entry
-            cardList[#cardList + 1] = card
         end
     end
+
+    Menu._ui.shopOwnedHeader = UI.Label {
+        id = "shopOwnedHeader",
+        text = string.format(Text.shopSectionFormat, Text.shopSectionOwned, 0),
+        fontSize = 16,
+        height = 26,
+        fontWeight = "bold",
+        fontColor = BROWN_DARK,
+        textAlign = "left",
+        whiteSpace = "nowrap",
+    }
+    Menu._ui.shopUnownedHeader = UI.Label {
+        id = "shopUnownedHeader",
+        text = string.format(Text.shopSectionFormat, Text.shopSectionUnowned, 0),
+        fontSize = 16,
+        height = 26,
+        fontWeight = "bold",
+        fontColor = BROWN_DARK,
+        textAlign = "left",
+        whiteSpace = "nowrap",
+    }
+    local function MakeSectionGrid(id)
+        return UI.Panel {
+            id = id,
+            width = "100%",
+            flexDirection = "row",
+            flexWrap = "wrap",
+            allowOverflow = true,
+            justifyContent = "center",
+            alignItems = "flex-start",
+            gap = 12,
+            rowGap = 12,
+            children = {},
+        }
+    end
+    Menu._ui.shopOwnedGrid = MakeSectionGrid("shopOwnedGrid")
+    Menu._ui.shopUnownedGrid = MakeSectionGrid("shopUnownedGrid")
     shopGrid_ = UI.Panel {
         id = "shopGrid",
         width = "100%",
-        flexDirection = "row",
-        flexWrap = "wrap",
+        flexDirection = "column",
+        alignItems = "stretch",
         allowOverflow = true,
-        justifyContent = "center",
-        alignItems = "flex-start",
-        gap = 14,
-        rowGap = 14,
+        gap = 10,
         paddingBottom = 10,
-        children = cardList,
+        children = { Menu._ui.shopOwnedHeader, Menu._ui.shopOwnedGrid, Menu._ui.shopUnownedHeader, Menu._ui.shopUnownedGrid },
     }
+    -- 把卡片按已拥有 / 未拥有归入两个分区并更新标题计数
+    Menu.RefreshShopSections()
     shopScroll_ = UI.ScrollView {
         id = "shopScroll",
         width = "100%",
@@ -3174,6 +3363,30 @@ function Menu.Build()
         },
     }
 
+    -- 启动页：初始进入全屏深蓝底 + 白坠工作室 LOGO（素材来自 White Jade 项目），短暂停留或点击后关闭
+    Menu._ui.splashLogo = UI.Panel {
+        id = "splashLogo",
+        width = 520,
+        height = 130,
+        backgroundImage = Settings.UI.SplashLogo,
+        backgroundFit = "contain",
+        pointerEvents = "none",
+    }
+    Menu._ui.splashPanel = UI.Panel {
+        id = "splashPanel",
+        visible = true,
+        position = "absolute",
+        top = 0, left = 0, right = 0, bottom = 0,
+        justifyContent = "center",
+        alignItems = "center",
+        backgroundColor = { 10, 24, 58, 255 },
+        pointerEvents = "auto",
+        onClick = function() Menu.HideSplash() end,
+        children = { Menu._ui.splashLogo },
+    }
+    Menu._ui.splashVisible = true
+    Menu._ui.splashT = 0
+
     root_ = UI.Panel {
         id = "menuRoot",
         width = "100%",
@@ -3182,7 +3395,7 @@ function Menu.Build()
         children = {
             pauseButton_, selectPanel_, overPanel_, pausePanel_,
             settingsPanel_, exitPanel_, helpPanel_, modeHelpPanel_, mmPanel_, shopPanel_, offlinePanel_,
-            b.panel,
+            b.panel, Menu._ui.splashPanel,
         },
     }
     UI.SetRoot(root_)
@@ -3290,37 +3503,43 @@ local function ShopDensityConfig(compact, isMobile, vw, vh, availW, availH)
     local msgH = compact and 18 or 22
     local cardW = math.min(1360, math.floor(availW))
     if cardW < 240 then cardW = 240 end
-    local cardH = math.min(920, math.floor(availH))
+    local cardH = math.min(960, math.floor(availH))
     if cardH < 260 then cardH = 260 end
     local innerW = cardW - pad * 2
     local innerH = cardH - pad * 2
     local pageH = innerH - headerH - tabH - msgH - gap * 3
     if pageH < 120 then pageH = 120 end
 
-    -- 立绘约占屏幕高度 1/4（手机/桌面基准屏都按 25% 屏高；上限避免卡面挤爆 3 列）
-    local portrait = math.floor(vh * 0.25 + 0.5)
-    local pMin = compact and 96 or 120
-    local pMax = compact and 150 or 280
-    if portrait < pMin then portrait = pMin elseif portrait > pMax then portrait = pMax end
-
-    local gridGap = compact and 10 or 14
-    local cardPad = compact and 8 or 12
-    local targetCard = portrait + cardPad * 2 + (compact and 34 or 72)
-    local cols = math.floor((innerW + gridGap) / (targetCard + gridGap))
-    local colMax = compact and 3 or 4
-    local colMin = 2
-    if cols < colMin then cols = colMin elseif cols > colMax then cols = colMax end
-    if innerW < 150 * 2 + gridGap then cols = 1 end
+    -- 角色商店：4 列卡片；立绘大小按「一屏可见 4 列 × 2 行」反推（手机矮屏保底后靠上下滚动）
+    local gridGap = compact and 8 or 12
+    local cardPad = compact and 8 or 10
+    local nameFont = compact and 14 or 18
+    local roleFont = compact and 9 or 11
+    local btnH = compact and 44 or 50
+    local btnFont = compact and 13 or 16
+    local sectionH = compact and 20 or 26
+    local sectionFont = compact and 13 or 16
+    local sectionGap = compact and 6 or 10
+    local cardGap = compact and 4 or 6
+    local boxChrome = 12  -- 头像盒相对立绘每边多 6（PortraitBox: boxSize = size + 12）
+    local cols = 4
+    if innerW < cols * 120 + (cols - 1) * gridGap then cols = 2 end
     local itemW = math.floor((innerW - (cols - 1) * gridGap) / cols)
     if itemW < 120 then itemW = 120 end
-    local maxPortrait = itemW - cardPad * 2 - 12
+
+    local rowH = math.floor((pageH - sectionH * 2 - sectionGap * 3 - gridGap) / 2)
+    if rowH < 120 then rowH = 120 end
+    local nameH = math.ceil(nameFont * (96 / 72) * 1.15)
+    local subH = math.ceil(roleFont * (96 / 72) * 1.15)
+    local fixedH = cardPad * 2 + nameH + subH + cardGap * 3 + btnH + boxChrome
+    local portrait = rowH - fixedH
+    local pMin = compact and 92 or 150
+    local pMax = compact and 220 or 240
+    if portrait < pMin then portrait = pMin elseif portrait > pMax then portrait = pMax end
+    local maxPortrait = itemW - cardPad * 2 - boxChrome
     if portrait > maxPortrait then portrait = math.max(48, maxPortrait) end
 
-    local nameFont = compact and 15 or 20
-    local roleFont = compact and 10 or 12
-    local btnH = compact and 48 or 54
-    local btnFont = compact and 14 or 17
-    local btnW = math.max(90, itemW - cardPad * 2)
+    local btnW = math.max(88, itemW - cardPad * 2)
 
     local pillH = compact and 32 or 38
     local pillIcon = compact and 18 or 22
@@ -3372,6 +3591,7 @@ local function ShopDensityConfig(compact, isMobile, vw, vh, availW, availH)
         innerRadius = 0,
         cols = cols, gridGap = gridGap, itemW = itemW, cardPad = cardPad,
         nameFont = nameFont, roleFont = roleFont,
+        sectionH = sectionH, sectionFont = sectionFont, sectionGap = sectionGap, cardGap = cardGap,
         btnW = btnW, btnH = btnH, btnFont = btnFont,
         pillH = pillH, pillIcon = pillIcon, pillFont = pillFont, pillPad = pillPad, pillGap = pillGap,
         titleFont = titleFont, closeH = closeH, closeW = closeW, closeFont = closeFont, closePad = closePad,
@@ -3450,17 +3670,28 @@ local function ApplyShopDensity(compact, isMobile, vw, vh, availW, availH)
         shopWheelPage_:SetProp("gap", cfg.wheelGap)
     end
     if shopGrid_ then
-        shopGrid_:SetProp("gap", cfg.gridGap)
-        shopGrid_:SetProp("rowGap", cfg.gridGap)
+        shopGrid_:SetProp("gap", cfg.sectionGap)
+    end
+    for _, grid in ipairs({ Menu._ui.shopOwnedGrid, Menu._ui.shopUnownedGrid }) do
+        if grid then
+            grid:SetProp("gap", cfg.gridGap)
+            grid:SetProp("rowGap", cfg.gridGap)
+        end
+    end
+    for _, header in ipairs({ Menu._ui.shopOwnedHeader, Menu._ui.shopUnownedHeader }) do
+        if header then
+            SetLabelFont(header, cfg.sectionFont, 1.15)
+            header:SetProp("height", cfg.sectionH)
+        end
     end
     for _, entry in ipairs(shopCards_ or {}) do
         entry.card:SetProp("width", cfg.itemW)
         entry.card:SetProp("padding", cfg.cardPad)
-        entry.card:SetProp("gap", cfg.compact and 4 or 6)
+        entry.card:SetProp("gap", cfg.cardGap)
         entry.card:SetProp("borderRadius", 0)
-        SetLabelFont(entry.nameLabel, cfg.nameFont)
-        SetLabelFont(entry.roleLabel, cfg.roleFont)
-        if entry.tierLabel then SetLabelFont(entry.tierLabel, cfg.roleFont) end
+        SetLabelFont(entry.nameLabel, cfg.nameFont, 1.15)
+        SetLabelFont(entry.roleLabel, cfg.roleFont, 1.15)
+        if entry.tierLabel then SetLabelFont(entry.tierLabel, cfg.roleFont, 1.15) end
         entry.box:SetProp("width", cfg.boxSize)
         entry.box:SetProp("height", cfg.boxSize)
         entry.box:SetProp("borderRadius", 0)
@@ -3658,6 +3889,10 @@ ApplyDensity = function()
     if homeLogo_ then
         homeLogo_:SetProp("width", compact and 200 or 300)
         homeLogo_:SetProp("height", compact and 72 or 124)
+    end
+    if Menu._ui.splashLogo then
+        Menu._ui.splashLogo:SetProp("width", compact and 300 or 520)
+        Menu._ui.splashLogo:SetProp("height", compact and 75 or 130)
     end
     if startButton_ then
         startButton_:SetProp("height", compact and 46 or 72)
@@ -4329,6 +4564,10 @@ function Menu.GetShopState()
         canScroll = contentH > viewH + 1
     end
     local layout = shopLayout_
+    local ownedIds, unownedIds = {}, {}
+    for _, s in ipairs(skins) do
+        if s.owned then ownedIds[#ownedIds + 1] = s.id else unownedIds[#unownedIds + 1] = s.id end
+    end
     return {
         visible = shopVisible_,
         coins = Profile.GetCoins(),
@@ -4352,6 +4591,14 @@ function Menu.GetShopState()
         buttonHeight = layout and layout.btnH or 0,
         titleFont = layout and layout.titleFont or 0,
         wheelStage = layout and layout.wheelStage or 0,
+        ownedCount = #ownedIds,
+        unownedCount = #unownedIds,
+        ownedIds = ownedIds,
+        unownedIds = unownedIds,
+        ownedHeaderText = Menu._ui.shopOwnedHeader ~= nil and Menu._ui.shopOwnedHeader.props ~= nil
+            and Menu._ui.shopOwnedHeader.props.text or "",
+        unownedHeaderText = Menu._ui.shopUnownedHeader ~= nil and Menu._ui.shopUnownedHeader.props ~= nil
+            and Menu._ui.shopUnownedHeader.props.text or "",
     }
 end
 
@@ -4430,6 +4677,10 @@ function Menu.GetTopBarState()
         compact = lastDensity_ ~= nil and lastDensity_.compact == true,
         avatar = prop(homeAvatarBox_, "width"),
         portrait = prop(homePortrait_, "width"),
+        avatarClickable = prop(homeAvatarBox_, "pointerEvents") == "auto"
+            and type(homeAvatarBox_ ~= nil and homeAvatarBox_.props ~= nil and homeAvatarBox_.props.onClick) == "function",
+        avatarCharId = selected_,
+        avatarSkinId = Profile.GetEquippedSkinId(selected_),
         nameFont = prop(homeNameLabel_, "fontSize"),
         badgeWidth = prop(homeCoinBadge_, "width"),
         badgeHeight = prop(homeCoinBadge_, "height"),
@@ -4447,6 +4698,31 @@ function Menu.GetTopBarState()
         shopCloseHeight = prop(shopCloseButton_, "height"),
         shopTabHeight = prop(shopTabButtons_.skins, "height"),
     }
+end
+
+--- 左上角玩家头像状态（供自动化验证点击切换 / 命中测试）
+---@return table
+function Menu.GetHomeAvatarState()
+    local st = {
+        selected = selected_,
+        skinId = Profile.GetEquippedSkinId(selected_),
+        clickable = false,
+        rect = nil,
+        portraitImage = homePortrait_ ~= nil and homePortrait_.props ~= nil
+            and homePortrait_.props.backgroundImage or nil,
+        hasWoodFrame = homeLevelInfo_ ~= nil and homeLevelInfo_.frame ~= nil,
+        portraitPointersNone = homePortrait_ ~= nil and homePortrait_.props ~= nil
+            and homePortrait_.props.pointerEvents == "none",
+    }
+    if homeAvatarBox_ ~= nil and homeAvatarBox_.props ~= nil then
+        st.clickable = type(homeAvatarBox_.props.onClick) == "function"
+            and homeAvatarBox_.props.pointerEvents ~= "none"
+        if homeAvatarBox_.GetAbsoluteLayout ~= nil then
+            local l = homeAvatarBox_:GetAbsoluteLayout()
+            if l ~= nil then st.rect = { x = l.x, y = l.y, w = l.w, h = l.h } end
+        end
+    end
+    return st
 end
 
 ---@return integer
