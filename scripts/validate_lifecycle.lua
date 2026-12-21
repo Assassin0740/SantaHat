@@ -77,6 +77,9 @@ Standalone.onTick = function(dt)
             Menu.HideHelp()
             Input.override = { moveX = 1, jumpHeld = false, chargeHeld = false, aimX = 1, aimY = 0 }
             Standalone.StartMatch("lazi")
+            -- StartMatch 会 RebuildRoster() 重建全部玩家节点：刷新本地玩家与 sim 引用
+            me = Standalone.GetLocalPlayer()
+            sim = Standalone.GetSim()
             phase = "wait_play"
             pt = 0
         end

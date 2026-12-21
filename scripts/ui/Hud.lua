@@ -744,6 +744,7 @@ function Hud.DrawIntroHint(ctx, w, h, elapsed)
     if elapsed > 7.5 then alpha = math.max(0, 1 - (elapsed - 7.5) / 1.5) end
     if alpha <= 0.01 then return end
     local text = Text.introHint
+    if Hud.sim ~= nil and Hud.sim.mode == "brawl" then text = Text.introHintBrawl end
     local fs = Skin.fontSize.hint
     UseFont(ctx)
     nvgFontSize(ctx, fs)
@@ -981,7 +982,7 @@ function Hud.DrawTopBar(ctx, w, st)
         nvgText(ctx, timerX + timerW * 0.5, by + bh * 0.5, text, nil)
     end
 
-    -- 本地玩家生命：3 颗 20x20 像素爱心（装在左上小面板里；满血红心 / 空槽深色空心）
+    -- 本地玩家生命：按 MaxHP 画 20x20 像素爱心（装在左上小面板里；满血红心 / 空槽深色空心）
     do
         local hpMax = Settings.Health.MaxHP
         local myIdHp = Hud.localPlayer and Hud.localPlayer.id or Hud.viewerId
@@ -1314,6 +1315,7 @@ function Hud.DrawGameOver(ctx, w, h, st)
     local reasonShort = nil
     if st.reason == 2 then reasonShort = Text.reasonCleanShort
     elseif st.reason == 3 then reasonShort = Text.reasonSuddenShort
+    elseif st.reason == 4 then reasonShort = Text.reasonBrawlShort
     elseif st.reason == 1 then reasonShort = Text.reasonScoreShort end
     if reasonShort ~= nil then
         local fs = S(13)

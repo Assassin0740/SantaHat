@@ -176,6 +176,7 @@ end
 -- ----------------------------------------------------------------------------
 
 --- 鼠标屏幕坐标（物理像素）→ 世界瞄准向量；view 为基准像素视口（View.screenW/H/ppu）
+--- 起点取投掷点高度（ThrowPoint.y）：若额外抬高起点，鼠标指着敌人身体时瞄准向量会朝下，近距离尤其容易砸地。
 ---@param view table
 ---@param px number 本地玩家世界 x
 ---@param py number 本地玩家世界 y
@@ -190,7 +191,8 @@ function Input.AimFromScreen(view, px, py, mx, my, scale)
     local lx, ly = mx / s, my / s
     local wx = view.cameraX + (lx - view.screenW * 0.5) / view.ppu
     local wy = view.cameraY - (ly - view.screenH * 0.5) / view.ppu
-    return wx - px, wy - (py + 0.6)
+    local originY = py + ((Settings.ThrowPoint and Settings.ThrowPoint.y) or 0.08)
+    return wx - px, wy - originY
 end
 
 ---@param view table 用于屏幕坐标换算
@@ -257,37 +259,38 @@ function Input.Read(view, px, py)
     end
     out.chargeHeld = charging
 
-    -- 蓄力时才显示瞄准摇杆
+    -- 触屏模式（移动端平台，或验证脚本 SetMobileMode(true)）：才显示并读取瞄准摇杆
+    local touchMode = (not desktop)
+        or (VirtualControls.IsMobileMode ~= nil and VirtualControls.IsMobileMode() == true)
+
+    -- 蓄力时才显示瞄准摇杆（仅触屏模式；PC 键鼠用鼠标瞄准，不再在角落画一只不跟手的摇杆）
     if aimWheel_ and aimWheel_.setVisible then
-        aimWheel_:setVisible(charging)
+        aimWheel_:setVisible(charging and touchMode)
     end
 
-    -- 瞄准：蓄力时优先用瞄准摇杆；否则用鼠标指向（PC）
-    if charging then
-        if aimWheel_ then
-            local ax, ay = aimWheel_:getMovement()
-            if ax * ax + ay * ay > 0.04 then
-                out.aimX, out.aimY = ax, ay
-                lastAimX_, lastAimY_ = ax, ay
-                return out
-            end
+    -- 瞄准：触屏优先瞄准摇杆，PC 用鼠标指针（非蓄力时也实时更新，角色站立/蓄力时面朝鼠标方向）
+    local aimX, aimY = nil, nil
+    if touchMode and aimWheel_ then
+        local ax, ay = aimWheel_:getMovement()
+        if ax * ax + ay * ay > 0.04 then
+            aimX, aimY = ax, ay
         end
-
-        -- 鼠标位置（物理像素）先换算到基准像素，再换算到世界坐标（PC 键鼠瞄准）
+    end
+    if aimX == nil and desktop then
         local mp = input.mousePosition
         if mp ~= nil then
             local dx, dy = Input.AimFromScreen(view, px, py, mp.x, mp.y, Viewport.scale)
             if dx * dx + dy * dy > 0.04 then
-                out.aimX, out.aimY = dx, dy
-                lastAimX_, lastAimY_ = dx, dy
-                return out
+                aimX, aimY = dx, dy
             end
         end
-
-        out.aimX, out.aimY = lastAimX_, lastAimY_
-    else
-        out.aimX, out.aimY = lastAimX_, lastAimY_
     end
+    if aimX ~= nil then
+        lastAimX_, lastAimY_ = aimX, aimY
+    else
+        aimX, aimY = lastAimX_, lastAimY_
+    end
+    out.aimX, out.aimY = aimX, aimY
 
     return out
 end

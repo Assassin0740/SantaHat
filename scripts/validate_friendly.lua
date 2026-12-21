@@ -3,7 +3,7 @@
 -- 覆盖：
 --   1) 蓝方雪球穿过同阵营队友身体不命中、不眩晕、不掉帽，继续飞向并命中红方敌人
 --   2) 红方雪球命中蓝方本地玩家（敌方雪球正常生效）
---   3) 蓝方雪球 0.12s 引信后只放开敌方玩家碰撞（碰撞分组按阵营分离）
+--   3) 蓝方雪球出手即 armTimer=0、碰撞掩码只含地形+敌方玩家（碰撞分组按阵营分离）
 -- 从真人对局点击开局后的选角页开始，清掉 AI 并冻结其余玩家，沿出生点水平直线发射。
 -- ============================================================================
 
@@ -82,6 +82,7 @@ Standalone.onTick = function(dt)
 
     if phase == "count" then
         if sim.state == sim.STATE.Playing then
+            me = Standalone.GetLocalPlayer()
             sim.bots = {}
             -- 清掉 AI 后把残留输入/速度归零，否则玩家会沿最后一帧的 AI 方向一直滑到墙边
             for _, p in pairs(Entities.Players) do
@@ -107,6 +108,12 @@ Standalone.onTick = function(dt)
                 x = startX + 0.2, y = startY + 0.15, vx = 10, vy = 0,
                 owner = me, chargeTime = 1.0, ratio = 0.6,
             })
+            Check("new_ball_arm_zero", blueBall.armTimer == 0, "armTimer=" .. tostring(blueBall.armTimer))
+            Check("new_ball_mask_enemy",
+                blueBall.shape.maskBits == Settings.Group.World
+                    + Settings.EnemyPlayerGroup(Settings.Camp.Blue)
+                    + Settings.EnemySnowballGroup(Settings.Camp.Blue),
+                "mask=" .. tostring(blueBall.shape.maskBits))
             blueBall.body.gravityScale = 0
             blueBall.armTimer = 0
             blueBall.shape.maskBits = Settings.Group.World + Settings.EnemyPlayerGroup(Settings.Camp.Blue)

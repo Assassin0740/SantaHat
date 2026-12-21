@@ -302,7 +302,8 @@ function Menu.Init(onStart, onRestart, onDifficulty, initialDifficulty, opts)
     screen_ = "home"
     bpPicks_ = {}
     mode_ = (opts.mode == "online" or opts.online == true) and "online"
-        or (opts.mode == "duel" and "duel") or "solo"
+        or (opts.mode == "duel" and "duel")
+        or (opts.mode == "brawl" and "brawl") or "solo"
     online_ = (mode_ == "online")
     modeHelpVisible_ = false
     mmVisible_ = false
@@ -533,6 +534,7 @@ function Menu.ModeText()
     if mode_ == "online" then return Text.modeButtonOnline end
     if mode_ == "ranked" then return Text.modeButtonRanked end
     if mode_ == "duel" then return Text.modeButtonDuel end
+    if mode_ == "brawl" then return Text.modeButtonBrawl end
     return Text.modeButtonSolo
 end
 
@@ -541,6 +543,7 @@ function Menu.StartText()
     if mode_ == "online" then return Text.startMatchButton end
     if mode_ == "ranked" then return Text.startRankedButton end
     if mode_ == "duel" then return Text.startDuelButton end
+    if mode_ == "brawl" then return Text.startBrawlButton end
     return Text.startButton
 end
 
@@ -1554,13 +1557,18 @@ local function RefreshHomeInfo()
             homeModeTag_:SetText(string.format(Text.homeModeRankedFormat, r.tierName, r.points))
         elseif mode_ == "duel" then
             homeModeTag_:SetText(Text.homeModeDuel)
+        elseif mode_ == "brawl" then
+            homeModeTag_:SetText(Text.homeModeBrawl)
         else
             local d = Settings.Difficulties[difficulty_] or Settings.Difficulties[Settings.Difficulty.Normal]
             homeModeTag_:SetText(string.format(Text.homeModeSoloFormat, d.name))
         end
     end
     if Menu._ui.homeSubtitleLabel ~= nil then
-        Menu._ui.homeSubtitleLabel:SetText(mode_ == "duel" and Text.homeSubtitleDuel or Text.subtitle)
+        local sub = Text.subtitle
+        if mode_ == "duel" then sub = Text.homeSubtitleDuel
+        elseif mode_ == "brawl" then sub = Text.homeSubtitleBrawl end
+        Menu._ui.homeSubtitleLabel:SetText(sub)
     end
 end
 
@@ -4475,9 +4483,9 @@ end
 
 ---@param mode string "solo"|"online"
 function Menu.SetMode(mode)
-    mode_ = (mode == "online" or mode == "ranked" or mode == "duel") and mode or "solo"
+    mode_ = (mode == "online" or mode == "ranked" or mode == "duel" or mode == "brawl") and mode or "solo"
     if modeButton_ then modeButton_:SetText(Menu.ModeText()) end
-    if difficultyButton_ then difficultyButton_:SetVisible(mode_ == "solo" or mode_ == "duel") end
+    if difficultyButton_ then difficultyButton_:SetVisible(mode_ == "solo" or mode_ == "duel" or mode_ == "brawl") end
     if startButton_ then
         startButton_:SetText(Menu.StartText())
         startButton_:SetProp("fontSize", HomeStartFontSize())
@@ -4497,8 +4505,8 @@ function Menu.ToggleMode()
         Menu.ShowModeHelp()
         return mode_
     end
-    -- 模式循环：人机对战 → 单挑 1v1 → 联机匹配 → 人机对战（1v1 一步可达）
-    local nextMode = ({ solo = "duel", duel = "online", online = "solo" })[mode_] or "solo"
+    -- 模式循环：人机对战 → 单挑 1v1 → 乱斗 3v3 → 联机匹配 → 人机对战
+    local nextMode = ({ solo = "duel", duel = "brawl", brawl = "online", online = "solo" })[mode_] or "solo"
     Menu.SetMode(nextMode)
     onModeChange_(nextMode)
     return mode_

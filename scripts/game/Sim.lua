@@ -14,10 +14,19 @@ Sim.__index = Sim
 
 -- 对局状态
 local STATE = { Selecting = 0, Countdown = 1, Playing = 2, GameOver = 3 }
-local REASON = { None = 0, Score = 1, CleanSweep = 2, SuddenDeath = 3 }
+local REASON = { None = 0, Score = 1, CleanSweep = 2, SuddenDeath = 3, BrawlTime = 4 }
 
 Sim.STATE = STATE
 Sim.REASON = REASON
+
+--- 按模式取对局配置（team=3v3 / duel=单挑 / brawl=乱斗）
+---@param mode string
+---@return table
+local function MatchCfgFor(mode)
+    if mode == "duel" then return Settings.Duel end
+    if mode == "brawl" then return Settings.Brawl end
+    return Settings.Match
+end
 
 -- ============================================================================
 -- 构造
@@ -29,7 +38,7 @@ function Sim.Create(opts)
     local self = setmetatable({}, Sim)
     self.netMode = opts.netMode or LOCAL
     self.mode = opts.mode or "team"
-    self.matchCfg = (self.mode == "duel") and Settings.Duel or Settings.Match
+    self.matchCfg = MatchCfgFor(self.mode)
     self.scene = opts.scene
     self.time = 0
 
@@ -126,10 +135,16 @@ function Sim:OnBeginContact(shapeA, shapeB, nodeA, nodeB)
     if pa then self:AddGroundContact(pa) end
     if pb then self:AddGroundContact(pb) end
 
-    -- 雪球命中
-    local ball = self:FindSnowballByNode(nodeA) or self:FindSnowballByNode(nodeB)
+    -- 雪球命中 / 雪球对撞
+    local ballA = self:FindSnowballByNode(nodeA)
+    local ballB = self:FindSnowballByNode(nodeB)
+    if ballA ~= nil and ballB ~= nil then
+        self:ResolveSnowballClash(ballA, ballB)
+        return
+    end
+    local ball = ballA or ballB
     if ball and not ball.hasHit then
-        local otherNode = (self:FindSnowballByNode(nodeA) ~= nil) and nodeB or nodeA
+        local otherNode = (ballA ~= nil) and nodeB or nodeA
         self:OnSnowballContact(ball, otherNode)
     end
     -- 玩家互相顶撞（身体碰撞）
@@ -318,6 +333,85 @@ function Sim:SpawnBaseHats()
     end
 end
 
+--- 乱斗：在固定刷新点生成一顶「悬空上下浮动」的中立帽
+---@param sp table { x, y, amp?, speed?, phase? }
+---@return table
+function Sim:SpawnBrawlHoverHat(sp)
+    local B = Settings.Brawl
+    return Entities.CreateHat(self, sp.x, sp.y, Settings.Camp.Middle, {
+        hover = {
+            baseY = sp.y,
+            amp = sp.amp or B.HoverAmp,
+            speed = sp.speed or B.HoverSpeed,
+            phase = sp.phase or Util.Random(0, math.pi * 2),
+        },
+    })
+end
+
+--- 乱斗开局：从刷新点里随机挑不重复的若干点，摆上开局悬空帽
+function Sim:SpawnBrawlHats()
+    local L = World.Level()
+    local points = L.HatSpawns or L.NeutralSpawns or {}
+    local pool = {}
+    for i, sp in ipairs(points) do pool[i] = sp end
+    local want = math.min(self.matchCfg.StartHats or 6, #pool)
+    for _ = 1, want do
+        if #pool == 0 then break end
+        local sp = table.remove(pool, Util.RandomInt(1, #pool))
+        self:SpawnBrawlHoverHat(sp)
+    end
+end
+
+--- 乱斗散帽刷新：场上未佩戴的帽子不足上限时，在空着的悬空点刷一顶新的
+---@param dt number
+function Sim:TickBrawlHats(dt)
+    self.neutralTimer = self.neutralTimer - dt
+    if self.neutralTimer > 0 then return end
+    self.neutralTimer = self.matchCfg.NeutralSpawnInterval
+
+    local alive = 0
+    for _, hat in pairs(Entities.Hats) do
+        if not hat.carried then alive = alive + 1 end
+    end
+    if alive >= self.matchCfg.MaxNeutralHats then return end
+
+    local L = World.Level()
+    local points = L.HatSpawns or L.NeutralSpawns or {}
+    local pool = {}
+    for _, sp in ipairs(points) do
+        local ok = true
+        for _, hat in pairs(Entities.Hats) do
+            if not hat.carried and hat.node ~= nil then
+                local hp = hat.node.position2D
+                if math.abs(hp.x - sp.x) < 1.0 and math.abs(hp.y - sp.y) < 2.0 then
+                    ok = false
+                    break
+                end
+            end
+        end
+        if ok then pool[#pool + 1] = sp end
+    end
+    local sp = Util.Pick(pool)
+    if sp ~= nil then
+        self:SpawnBrawlHoverHat(sp)
+    end
+end
+
+--- 乱斗计分：按双方所有玩家当前「佩戴在头上的帽子总数」计分
+function Sim:RefreshBrawlScores()
+    local blue, red = 0, 0
+    for _, p in pairs(Entities.Players) do
+        local n = #(p.wornHats or {})
+        if p.camp == Settings.Camp.Blue then
+            blue = blue + n
+        elseif p.camp == Settings.Camp.Red then
+            red = red + n
+        end
+    end
+    self.blueScore = blue
+    self.redScore = red
+end
+
 --- 应用角色并进入倒数
 ---@param assignments? table<integer, string> playerId -> charId
 ---@param opts? table { tutorial?: boolean } 新手教程关卡：AI 待机不干扰教学
@@ -351,7 +445,15 @@ function Sim:StartMatch(assignments, opts)
         end
     end
 
-    self:SpawnBaseHats()
+    -- 乱斗模式：开局直接在场内悬空刷若干顶帽子（没有基地）
+    if self.mode == "brawl" then
+        self.blueScore = 0
+        self.redScore = 0
+        self:SpawnBrawlHats()
+    else
+        self:SpawnBaseHats()
+    end
+    self.neutralTimer = self.matchCfg.NeutralSpawnInterval or 8.0
     self.state = STATE.Countdown
     self.countdown = self.matchCfg.CountdownTime
     self.timeLeft = self.matchCfg.Duration
@@ -395,8 +497,9 @@ function Sim:ClearEntitiesAndResetPlayers()
         p.carryCap = nil
         Entities.UpdateMoveSpeed(p)
 
-        local spawn = Settings.Level.TeamSpawns[p.camp][p.slot]
-            or Settings.Level.Spawns[p.camp]
+        local L = World.Level()
+        local spawn = L.TeamSpawns[p.camp][p.slot]
+            or L.Spawns[p.camp]
         p.node:SetPosition2D(spawn.x, spawn.y)
         p.body.linearVelocity = Vector2(0, 0)
     end
@@ -457,7 +560,7 @@ function Sim:ResetAttractRound()
     end
     self:SpawnBaseHats()
     -- 额外在中间放几顶中立帽，让背景对局一上来就有冲抢/投掷互动
-    for _, sp in ipairs({ Settings.Level.NeutralSpawns[1], Settings.Level.NeutralSpawns[#Settings.Level.NeutralSpawns] }) do
+    for _, sp in ipairs({ World.Level().NeutralSpawns[1], World.Level().NeutralSpawns[#World.Level().NeutralSpawns] }) do
         if sp ~= nil then
             Entities.CreateHat(self, sp.x, sp.y + 0.4, Settings.Camp.Middle)
         end
@@ -639,6 +742,18 @@ function Sim:UpdatePlayer(p, dt)
         end
     end
 
+    -- 朝向意图：PC 鼠标 / 触屏瞄准轮给出的瞄准方向决定角色面朝哪边（水平方向）
+    -- 玩家：蓄力时始终面向瞄准侧（出手点/弹道预览同侧），站立不动时也跟随鼠标转向；
+    -- AI：只在站定（moveX≈0）时跟随瞄准方向，移动/扫射时保持移动方向，避免倒着走。
+    local aimVX, aimVY = p.input.aimX or 0, p.input.aimY or 0
+    local aimValid = aimVX * aimVX + aimVY * aimVY >= 0.04 and math.abs(aimVX) > 0.05
+    local aimFacing = aimVX >= 0 and 1 or -1
+    local movingInput = math.abs(p.input.moveX or 0) > 0.01
+    local aimControlsFacing = controllable and aimValid and (not p.isBot or not movingInput)
+    if aimControlsFacing and (p.isCharging or not movingInput) then
+        p.facing = aimFacing
+    end
+
     -- 蓄力输入：按下开始、松开投掷
     if controllable then
         if p.input.chargeHeld and not p.isCharging then
@@ -648,6 +763,10 @@ function Sim:UpdatePlayer(p, dt)
         end
     elseif p.isCharging then
         Entities.CancelCharge(self, p)
+    end
+    -- 起手当帧也要把朝向切到瞄准侧，否则首帧出手点仍在旧朝向一侧
+    if aimControlsFacing and p.isCharging then
+        p.facing = aimFacing
     end
 
     -- 移动：带加速度的速度控制（保持竖直速度）
@@ -676,7 +795,9 @@ function Sim:UpdatePlayer(p, dt)
             accel = P.GroundAccel
         end
         p.body.linearVelocity = Vector2(Util.MoveTowards(v.x, target, accel * dt), v.y)
-        if math.abs(h) > 0.01 then p.facing = Util.Sign(h) end
+        if math.abs(h) > 0.01 and not (p.isCharging and aimControlsFacing) then
+            p.facing = Util.Sign(h)
+        end
 
         -- 跳跃：按下瞬间触发；带缓冲，落地前按的也算数
         local jump = p.input.jumpHeld
@@ -816,6 +937,13 @@ function Sim:UpdateHats(dt)
             hat.cooldown = hat.cooldown - dt
         end
 
+        -- 悬空帽：在刷新点上方按正弦上下浮动（被拾取后不再驱动）
+        if hat.hover ~= nil and not hat.carried then
+            local hv = hat.hover
+            local hy = hv.baseY + math.sin(self.time * hv.speed + (hv.phase or 0)) * hv.amp
+            hat.node:SetPosition2D(hv.x, hy)
+        end
+
         if not hat.carried then
             -- 落地后按所在基地归属，离开基地即回到中立（不做延迟一帧的旧状态保留）
             local pos = hat.node.position2D
@@ -824,7 +952,11 @@ function Sim:UpdateHats(dt)
 
             -- 掉出地图兜底
             if pos.y < -12 then
-                hat.node:SetPosition2D(0, 2)
+                if self.mode == "brawl" then
+                    hat.node:SetPosition2D(0, 0.0)
+                else
+                    hat.node:SetPosition2D(0, 2)
+                end
                 hat.body.linearVelocity = Vector2(0, 0)
             end
         end
@@ -839,6 +971,12 @@ end
 function Sim:UpdateSnowballs(dt)
     local toRemove = {}
     for _, ball in pairs(Entities.Snowballs) do
+        -- 对撞胜出的雪球：连续几帧恢复对撞前的飞行速度（碰撞只削蓄力/体积，不把球撞偏；
+    -- 多帧恢复可覆盖物理步与 Sim 更新先后顺序不同的情况）
+        if ball.restoreFrames ~= nil and ball.restoreFrames > 0 then
+            ball.body.linearVelocity = Vector2(ball.restoreVx or 0, ball.restoreVy or 0)
+            ball.restoreFrames = ball.restoreFrames - 1
+        end
         ball.age = ball.age + dt
 
         -- 出手后放开与玩家的碰撞
@@ -853,16 +991,76 @@ function Sim:UpdateSnowballs(dt)
         if ball.age >= Settings.Snowball.AutoDestroyTime or ball.hasHit then
             table.insert(toRemove, ball)
         end
+        local v = ball.body.linearVelocity
+        ball.lastVx, ball.lastVy = v.x, v.y
     end
     for _, ball in ipairs(toRemove) do
         Entities.RemoveSnowball(self, ball)
     end
 end
 
+--- 雪球对撞（防守抵消）：按蓄力时间「大的减去小的」——蓄力更大的雪球存活，
+--- 蓄力扣掉对方部分（体积/眩晕/蓄力档位随之降级）并按原方向继续飞；小球碎掉；
+--- 蓄力相同或剩余不足 ClashMinRemain 时双方同归于尽。
+---@param a table
+---@param b table
+function Sim:ResolveSnowballClash(a, b)
+    if a == nil or b == nil or a == b then return end
+    if a.hasHit or b.hasHit then return end
+    if a.ownerCamp == b.ownerCamp then return end   -- 同阵营雪球互不碰撞（掩码已隔离，兜底）
+    local S = Settings.Snowball
+    local ca = math.max(0, a.chargeTime or 0)
+    local cb = math.max(0, b.chargeTime or 0)
+    local big, small = a, b
+    if cb > ca then big, small = b, a end
+    local remain = math.abs(ca - cb)
+    local ap, bp = a.node.position2D, b.node.position2D
+    local cx, cy = (ap.x + bp.x) * 0.5, (ap.y + bp.y) * 0.5
+
+    -- 小球碎掉；大球先标记，若剩余蓄力足够再复活继续飞（UpdateSnowballs 统一移除 hasHit）
+    small.hasHit = true
+    big.hasHit = true
+
+    if remain > (S.ClashMinRemain or 0.05) then
+        big.hasHit = false
+        big.chargeTime = remain
+        big.ratio = Util.Clamp01(remain / S.MaxChargeTime)
+        if big.node ~= nil then
+            big.node:SetVar("Ratio", Variant(big.ratio))
+        end
+        -- 物理碰撞会把大球撞偏：恢复成对撞前的飞行速度（只削蓄力，方向/速度不变）
+        if big.lastVx ~= nil and big.body ~= nil then
+            big.body.linearVelocity = Vector2(big.lastVx, big.lastVy or 0)
+            big.restoreVx, big.restoreVy = big.lastVx, big.lastVy
+            big.restoreFrames = 3
+        end
+        self:Emit("SnowballClash", {
+            x = cx, y = cy,
+            remain = remain,
+            ratio = big.ratio,
+            winnerId = big.id,
+            winnerCamp = big.ownerCamp,
+            winnerOwnerId = big.ownerId,
+            power = big.ratio,
+        })
+    else
+        self:Emit("SnowballClash", {
+            x = cx, y = cy,
+            remain = 0, ratio = 0,
+            winnerId = 0, winnerCamp = 0, winnerOwnerId = 0, power = 0,
+        })
+    end
+end
+
 ---@param ball table
 ---@param otherNode Node
 function Sim:OnSnowballContact(ball, otherNode)
-    if ball.hasHit then return end
+    if ball == nil or ball.hasHit then return end
+    local otherBall = self:FindSnowballByNode(otherNode)
+    if otherBall ~= nil and otherBall ~= ball then
+        self:ResolveSnowballClash(ball, otherBall)
+        return
+    end
     local target = self:FindPlayerByNode(otherNode)
     -- 兜底：己方雪球不会命中队友（碰撞分组已按阵营过滤，正常不会进到这里）
     if target ~= nil and target.id ~= ball.ownerId and target.camp == ball.ownerCamp then
@@ -951,6 +1149,12 @@ function Sim:ScanBases(dt)
     if self.baseScanTimer > 0 then return end
     self.baseScanTimer = 0.12
 
+    -- 乱斗：没有基地入库，比分 = 双方玩家当前佩戴在头上的帽子总数
+    if self.mode == "brawl" then
+        self:RefreshBrawlScores()
+        return
+    end
+
     local blue, red = 0, 0
     for _, hat in pairs(Entities.Hats) do
         if not hat.carried then
@@ -982,6 +1186,11 @@ end
 
 ---@param dt number
 function Sim:TickNeutralHats(dt)
+    -- 乱斗：不刷基地中立帽，改为定期在悬空点刷上下浮动的帽子
+    if self.mode == "brawl" then
+        self:TickBrawlHats(dt)
+        return
+    end
     self.neutralTimer = self.neutralTimer - dt
     if self.neutralTimer > 0 then return end
     self.neutralTimer = self.matchCfg.NeutralSpawnInterval
@@ -1008,6 +1217,19 @@ end
 
 function Sim:CheckWin()
     if self.suddenDeath then
+        if self.mode == "brawl" then
+            -- 乱斗加时：抢到金帽戴在头上的一方直接获胜
+            for _, hat in pairs(Entities.Hats) do
+                if hat.golden and hat.carried then
+                    local owner = hat.owner and Entities.Players[hat.owner] or nil
+                    if owner ~= nil then
+                        self:EndGame(owner.camp, REASON.SuddenDeath)
+                        return
+                    end
+                end
+            end
+            return
+        end
         if self.blueScore ~= self.suddenBlue or self.redScore ~= self.suddenRed then
             local winner = self.blueScore > self.redScore
                 and Settings.Camp.Blue or Settings.Camp.Red
@@ -1015,6 +1237,9 @@ function Sim:CheckWin()
         end
         return
     end
+
+    -- 乱斗没有基地清空判负：打满 3 分钟看双方佩戴帽数
+    if self.mode == "brawl" then return end
 
     if self.elapsed < self.matchCfg.EmptyBaseGrace then return end
 
@@ -1035,12 +1260,13 @@ function Sim:CheckWin()
 end
 
 function Sim:OnTimeUp()
+    if self.mode == "brawl" then self:RefreshBrawlScores() end
     if self.blueScore == self.redScore then
         self:EnterSuddenDeath()
     else
         local winner = self.blueScore > self.redScore
             and Settings.Camp.Blue or Settings.Camp.Red
-        self:EndGame(winner, REASON.Score)
+        self:EndGame(winner, self.mode == "brawl" and REASON.BrawlTime or REASON.Score)
     end
 end
 
@@ -1051,8 +1277,17 @@ function Sim:EnterSuddenDeath()
     self.suddenRed = self.redScore
     self.winnerText = "加时：金帽"
 
-    -- 场中刷一顶金帽，先进库者胜
-    Entities.CreateHat(self, 0, 3.0, Settings.Camp.Middle, { golden = true })
+    -- 场中刷一顶金帽，先进库者胜（乱斗：悬空在中央最高平台正上方，谁抢到戴上谁领先）
+    if self.mode == "brawl" then
+        local sp = World.Level().SuddenHat
+            or { x = 0, y = 3.25, amp = 0.30, speed = 1.8, phase = 0 }
+        Entities.CreateHat(self, sp.x, sp.y, Settings.Camp.Middle, {
+            golden = true,
+            hover = { baseY = sp.y, amp = sp.amp, speed = sp.speed, phase = sp.phase },
+        })
+    else
+        Entities.CreateHat(self, 0, 3.0, Settings.Camp.Middle, { golden = true })
+    end
     self:Emit("SuddenDeath", {})
 end
 
@@ -1069,6 +1304,8 @@ function Sim:EndGame(winner, reason)
         self.winnerText = camp .. "清空对手！"
     elseif reason == REASON.SuddenDeath then
         self.winnerText = camp .. "金帽制胜！"
+    elseif reason == REASON.BrawlTime then
+        self.winnerText = camp .. "乱斗获胜！"
     else
         self.winnerText = camp .. "获胜！"
     end

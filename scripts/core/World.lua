@@ -18,13 +18,32 @@ World.platforms = {}
 World.walls = {}
 World.bases = {}
 
+-- 当前关卡（team=标准 3v3/单挑/教程地图；brawl=乱斗大地图）
+World.levelKey = "team"
+World.levelCfg = Settings.Level
+World.levelNodes = {}   -- 当前关卡创建的静态节点（切换地图时统一销毁重建）
+
+--- 取当前关卡配置（几何/出生点/相机边界等）
+---@return table
+function World.Level()
+    return World.levelCfg or Settings.Level
+end
+
+--- 选择关卡配置（不建物理；BuildLevel 时按它重建静态几何）
+---@param key? string "team"|"brawl"
+function World.SetLevel(key)
+    World.levelKey = (key == "brawl") and "brawl" or "team"
+    World.levelCfg = (World.levelKey == "brawl") and (Settings.BrawlMap or Settings.Level) or Settings.Level
+end
+
 -- ----------------------------------------------------------------------------
 -- 场景与物理世界
 -- ----------------------------------------------------------------------------
 
 --- 创建场景与 Box2D 物理世界
 ---@param withPhysics boolean 是否创建物理（服务器/单机 true，客户端 false）
-function World.Create(withPhysics)
+---@param levelKey? string 关卡 key（默认 team）
+function World.Create(withPhysics, levelKey)
     -- 客户端也必须自建 Scene：它是 Scene Replication 的同步媒介，
     -- 由 PlayerSessions 在上报就绪前 assign 给服务器连接（connection.scene）。
     World.scene = Scene()
@@ -39,6 +58,7 @@ function World.Create(withPhysics)
         World.physics = pw
     end
 
+    World.SetLevel(levelKey)
     World.BuildLevel(withPhysics)
     return World.scene
 end
@@ -76,7 +96,17 @@ end
 ---@param withPhysics boolean
 function World.BuildLevel(withPhysics)
     local G = Settings.Group
-    local L = Settings.Level
+    local L = World.Level()
+
+    -- 切换地图（team ↔ brawl）时先销毁上一关卡的静态节点
+    for _, n in ipairs(World.levelNodes or {}) do
+        pcall(function() n:Dispose() end)
+    end
+    World.levelNodes = {}
+    local function Track(n)
+        if n ~= nil then World.levelNodes[#World.levelNodes + 1] = n end
+        return n
+    end
 
     World.platforms = {}
     World.walls = {}
@@ -84,24 +114,29 @@ function World.BuildLevel(withPhysics)
 
     if withPhysics then
         -- 地面
-        World.ground = CreateStaticBox("Ground", L.Ground.x, L.Ground.y,
-            L.Ground.w, L.Ground.h, G.World)
+        World.ground = Track(CreateStaticBox("Ground", L.Ground.x, L.Ground.y,
+            L.Ground.w, L.Ground.h, G.World))
 
-        -- 中间平台
+        -- 额外高低地面 / 台地（乱斗大地图：多块不同高度的实心地面）
+        for i, g in ipairs(L.Grounds or {}) do
+            Track(CreateStaticBox("Terrace" .. i, g.x, g.y, g.w, g.h, G.World))
+        end
+
+        -- 平台
         for i, p in ipairs(L.Platforms) do
-            local n = CreateStaticBox("Platform" .. i, p.x, p.y, p.w, p.h, G.World)
+            local n = Track(CreateStaticBox("Platform" .. i, p.x, p.y, p.w, p.h, G.World))
             table.insert(World.platforms, { data = p, node = n })
         end
 
         -- 基地两侧挡墙：只挡帽子（原工程排除玩家/雪球图层），玩家可自由穿行
         for i, w in ipairs(L.Walls) do
-            local n = CreateStaticBox("Wall" .. i, w.x, w.y, w.w, w.h, G.HatGate, G.Hat)
+            local n = Track(CreateStaticBox("Wall" .. i, w.x, w.y, w.w, w.h, G.HatGate, G.Hat))
             table.insert(World.walls, { data = w, node = n })
         end
 
         -- 地图左右边界墙：实心，挡玩家/雪球/帽子
         for i, w in ipairs(L.EdgeWalls or {}) do
-            local n = CreateStaticBox("EdgeWall" .. i, w.x, w.y, w.w, w.h, G.World, 0xFFFF)
+            local n = Track(CreateStaticBox("EdgeWall" .. i, w.x, w.y, w.w, w.h, G.World, 0xFFFF))
             table.insert(World.walls, { data = w, node = n })
         end
 
@@ -109,7 +144,7 @@ function World.BuildLevel(withPhysics)
         for i, b in ipairs(L.Bases) do
             local cx = b.x + b.boxOffX
             local cy = b.y + b.boxOffY
-            local node = World.scene:CreateChild("Base" .. b.camp, LOCAL)
+            local node = Track(World.scene:CreateChild("Base" .. b.camp, LOCAL))
             node:SetPosition2D(cx, cy)
 
             local body = node:CreateComponent("RigidBody2D", LOCAL)
@@ -185,7 +220,8 @@ end
 --- 地面顶面高度
 ---@return number
 function World.GroundTop()
-    return Settings.Level.Ground.y + Settings.Level.Ground.h * 0.5
+    local L = World.Level()
+    return L.Ground.y + L.Ground.h * 0.5
 end
 
 return World

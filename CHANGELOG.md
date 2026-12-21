@@ -1,5 +1,29 @@
 # 变更记录（CHANGELOG）
 
+## 2026-12-21（近距命中/鼠标实时瞄准 + 5 血制/受击积雪血条 + 雪球对撞 + 3v3 乱斗模式与大地图）
+
+### 1. 投掷手感与瞄准
+- `Entities.CreateSnowball`：`armTimer=0`（出手即生效），碰撞掩码出手即含敌方玩家 + 敌方雪球分组（`Settings.EnemyPlayerGroup/EnemySnowballGroup`），近身不再穿过敌人。
+- `Input.lua`：桌面按鼠标实时算瞄准（对准角色投掷点），移动端自动隐藏桌面摇杆残留；`Sim.lua` 朝向跟随瞄准方向，站立/蓄力时面向鼠标。
+
+### 2. 5 血制 / 血条 / 积雪雪人
+- `Settings.Health`：`MaxHP=5`、`DamageMin=DamageMax=1`（满蓄力命中 5 下倒地，HUD 本地 5 颗心）。
+- `View.DrawPlayers`：非本地玩家头顶像素血条（敌人红 / 队友蓝，`DrawHpBar`）；受击按已损血量比例逐档覆盖积雪 `DrawSnowCover`，血量归零/倒地变雪人 `DrawSnowman`；延迟后在己方基地满血复活带无敌。
+- `Entities`：`CreatePlayer/RespawnPlayer` 改用 `World.Level()`。
+
+### 3. 雪球对撞抵消（大减小）
+- `Settings.Snowball.ClashMinRemain=0.05`；`Sim:ResolveSnowballClash`：按 `chargeTime` 大球吃小球并扣掉小球蓄力（`chargeTime/ratio` 与节点 `Ratio` 同步、3 帧恢复原速度方向），小球 `hasHit=true` 碎掉；同蓄力或余量不足双方同归于尽；`Emit("SnowballClash", ...)`，`View.OnEvent` 加对撞表现。新增 `validate_snow_clash.lua` 28/28。
+
+### 4. 3v3 乱斗模式（brawl）与独立大地图
+- 规则：`Settings.Brawl`（`PerTeam=3`、`Duration=180`、`DropOnHit=1`、`StartHats=4`、`MaxNeutralHats=6`、`NeutralSpawnInterval=3.0`、`SuddenDeathTime=20`、`HoverAmp=0.28`、`HoverSpeed=1.5`）；无基地入库，比分 = 双方当前佩戴帽总数（`Sim:RefreshBrawlScores`）；非加时不触发清空判负；受击只掉 1 顶（`Entities.OnHitBySnowball` → `DropTopHat`，掉落后清 `hover` 恢复普通物理）；180 秒到 `REASON.BrawlTime=4`；平局进加时在中央最高平台上方悬空金帽（`BrawlMap.SuddenHat`），谁戴上谁胜（`REASON.SuddenDeath`）。
+- 大地图：`Settings.BrawlMap` 宽 102.4（48 瓦片）、5 块高低台地（低台顶 -1.10 / 高台顶 +0.70 / 中央台顶 -1.00）、11 块方块平台（顶面 +0.05~+2.20，按「地面单跳→低台→高台」阶梯可达）、悬空帽刷新点与平台一一对应（`x=平台中心`，`y=平台顶+1.55`，站上平台即可够到）；`Camera.orthoSize 4.4→5.6` 拉远镜头（`Camera.y=0.60`）。
+- `core/World.lua`：`levelKey/levelCfg/Level()/SetLevel(key)`，`BuildLevel(withPhysics)` 切换时销毁旧 `levelNodes` 重建，支持 `Grounds` 多级实心台地；全工程关卡引用改 `World.Level()`。
+- `Entities`：`CreateHat(..., {hover={baseY,amp,speed,phase}})` 运动学刚体 + `gravityScale=0`，节点 Var `Hover`；`ReleaseHat` 清 `hover` 与节点标记。
+- `Sim`：`UpdateHats` 悬空帽按正弦上下浮动（掉出地图放回 (0,0)）；`SpawnBrawlHats/TickBrawlHats` 开局 4 顶并在空刷新点按间隔补到上限 6 顶；`Bot` 乱斗自由找最近帽（金帽加权）/空中补跳，不再回家防守。
+- `View.DrawLevel`：多级台地（冰岩渐变台体 + 像素砖缝 + 顶面雪地砖）、`PlatformsStyle="block"` 硬边像素方块平台（雪盖 + 冰砖体 + 垂冰）、雪地砖下方深色冰崖台体（避免拉远后露底）；`DrawHats` 悬空帽按节点位置绘制并加冷色微光、不画贴地阴影。
+- 入口与文案：`Menu.ToggleMode` 循环 solo→duel→brawl→online（难度按钮保留、选角页 6 席）；`Text.homeModeBrawl/homeSubtitleBrawl/modeButtonBrawl/startBrawlButton/reasonBrawlShort/reasonBrawl/introHintBrawl`；`Hud` 结算短标签与开局提示按乱斗取文案；`Standalone.SetMode/StartMatch/Restart/BackToSelect` 支持 brawl 与地图切换（回菜单切回标准图）。
+- 验证：新增 `validate_brawl.lua` 26/26（配置、模式循环、地图节点 19、出生点、悬空帽 4 顶与正弦浮动、刷新上限 6、受击掉 1 顶、佩戴计分、非加时不判负、180 秒 BrawlTime、平局加时悬空金帽与金帽制胜、帽点全部对齐平台上方并校验拾取距离）；`validate_ui_modes` 更新为四档循环 36/36；回归 `duel 14/0`、`health 18/0`、`impact 25/0`、`snow_clash 28/0`、`friendly 6/0`、`hat_carry 13/0`、`charge_hats 13/0`、`lifecycle 18/0`、`help 25/0`、`tutorial` 全 PASS、`menu` PASS。截图 `.tmp/val3/brawl/718a5416-.../screenshot.png`（已核对浮帽位于平台正上方、拉远镜头与台地/崖体渲染）。
+
 ## 2026-12-21（体验整理：帮助面板分页/插画/去间隔号 + 新手教程关卡 + 1v1 单挑模式 + 背帽等身/跟随/像素格摇摆）
 
 ### 1. 帮助面板「3 秒上手」：插画、精简、去「·」、分页

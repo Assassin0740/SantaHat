@@ -253,7 +253,7 @@ end
 
 --- 背景演示镜头焦点：优先持帽最多者，其次最靠近中场的球员
 local function PickAttractFocus()
-    local bounds = Settings.Level.CameraBounds
+    local bounds = World.Level().CameraBounds
     local cx = (bounds.leftEdge + bounds.rightEdge) * 0.5
     local best, bestHats, bestDist = nil, -1, math.huge
     for _, p in pairs(Entities.Players) do
@@ -294,11 +294,28 @@ function Standalone.StartMatch(charId, picks, tutorial)
     if tutorial == true and (recordMode_ == "online" or recordMode_ == "ranked") then
         recordMode_ = "solo"
     end
+    -- 乱斗按单机休闲对局记战绩（不进排位）
+    if mode_ == "brawl" then recordMode_ = "solo" end
 
-    -- 按当前模式重建席位：duel=1v1（蓝本地 1 人 + 红 AI 1 人），其余=3v3；
-    -- 教程局沿用当前模式（联机模式回落 3v3），AI 待机不干扰教学
-    sim_.mode = (mode_ == "duel") and "duel" or "team"
-    sim_.matchCfg = (sim_.mode == "duel") and Settings.Duel or Settings.Match
+    -- 按当前模式重建席位：duel=1v1（蓝本地 1 人 + 红 AI 1 人），brawl=乱斗 3v3，其余=3v3；
+    -- 教程局沿用标准 3v3 地图，AI 待机不干扰教学
+    local wantMode = "team"
+    if tutorial ~= true then
+        if mode_ == "duel" then
+            wantMode = "duel"
+        elseif mode_ == "brawl" then
+            wantMode = "brawl"
+        end
+    end
+    -- 切换关卡几何：乱斗用独立大地图（多级高低地面 + 平台），其余用标准图
+    local wantLevel = (wantMode == "brawl") and "brawl" or "team"
+    if World.levelKey ~= wantLevel or #(World.levelNodes or {}) == 0 then
+        World.SetLevel(wantLevel)
+        World.BuildLevel(true)
+    end
+    sim_.mode = wantMode
+    sim_.matchCfg = (wantMode == "duel") and Settings.Duel
+        or (wantMode == "brawl") and Settings.Brawl or Settings.Match
     -- 首局新手体验局这一局统一用「简单」AI：新手还在看分步提示，不该被普通/困难 AI 快速打空血量；
     -- 不改进玩家选择的难度（difficulty_/HUD 不变），下一局开局或返回选角时恢复
     Bot.SetDifficulty((tutorial == true) and Settings.Difficulty.Easy or difficulty_)
@@ -356,6 +373,18 @@ function Standalone.StartMatch(charId, picks, tutorial)
     end
 end
 
+--- 回到选角/菜单时把场景切回标准 3v3 地图（背景演示演示标准图）
+local function ResetToMenuLevel()
+    if World.levelKey ~= "team" then
+        World.SetLevel("team")
+        World.BuildLevel(true)
+    end
+    if sim_ ~= nil then
+        sim_.mode = "team"
+        sim_.matchCfg = Settings.Match
+    end
+end
+
 function Standalone.Restart()
     if sim_.state ~= Sim.STATE.GameOver then return end
     paused_ = false
@@ -365,6 +394,7 @@ function Standalone.Restart()
     -- 离开对局时恢复玩家所选难度（教学局以简单 AI 结束后背景演示/下一局回到原难度）
     Bot.SetDifficulty(difficulty_)
     sim_:ResetMatch()
+    ResetToMenuLevel()
     RestoreLocalSeat()
     Telemetry.Log("restart", { mode = "solo", difficulty = difficulty_ })
     Hud.OnMatchReset()
@@ -386,6 +416,7 @@ function Standalone.BackToSelect()
     View.StopIntro()
     Bot.SetDifficulty(difficulty_)
     sim_:ResetMatch()
+    ResetToMenuLevel()
     RestoreLocalSeat()
     Telemetry.Log("back_to_select", { mode = "solo" })
     Hud.OnMatchReset()
@@ -493,15 +524,17 @@ function Standalone.GetRankDecision()
 end
 
 --- 切换选角页的对战模式（单机入口只切 UI 说明，不实际联网）
----@param mode string "solo"|"online"
+---@param mode string "solo"|"duel"|"brawl"|"online"
 function Standalone.SetMode(mode)
     mode_ = (mode == "online") and "online"
         or (mode == "duel" and "duel")
+        or (mode == "brawl" and "brawl")
         or (mode == "ranked" and "ranked")
         or "solo"
     if sim_ ~= nil and mode_ ~= "online" then
-        sim_.mode = (mode_ == "duel") and "duel" or "team"
-        sim_.matchCfg = (sim_.mode == "duel") and Settings.Duel or Settings.Match
+        sim_.mode = (mode_ == "duel") and "duel" or (mode_ == "brawl") and "brawl" or "team"
+        sim_.matchCfg = (sim_.mode == "duel") and Settings.Duel
+            or (sim_.mode == "brawl") and Settings.Brawl or Settings.Match
     end
     if mode_ == "ranked" then Standalone.ResolveRankDecision() end
     Telemetry.Log("mode_select", { mode = "solo", selected = mode_ })

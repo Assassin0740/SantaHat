@@ -40,8 +40,9 @@ function Entities.CreatePlayer(sim, opts)
     local B = Settings.PlayerBody
 
     local profile = Settings.GetCharacter(opts.charId)
-    local spawn = Settings.Level.TeamSpawns[opts.camp][opts.slot]
-        or Settings.Level.Spawns[opts.camp]
+    local L = World.Level()
+    local spawn = L.TeamSpawns[opts.camp][opts.slot]
+        or L.Spawns[opts.camp]
 
     local node = sim.scene:CreateChild("Player" .. tostring(opts.id), sim.netMode)
     node:SetPosition2D(spawn.x, spawn.y)
@@ -432,6 +433,8 @@ local function ReleaseHat(sim, hat, spreadX, upSpeed)
     hat.carried = false
     hat.owner = 0
     hat.camp = Settings.Camp.Middle
+    hat.hover = nil   -- 悬空帽掉落/被打掉后恢复普通物理下落
+    if hat.node ~= nil then hat.node:SetVar("Hover", Variant(false)) end
     -- 掉落后 1.2s 内谁都不能捡（对应 TriggerDropCoolDown）
     hat.cooldown = Settings.Hit.RepickupLock
 
@@ -506,6 +509,10 @@ end
 ---@return integer dropped
 function Entities.OnHitBySnowball(sim, p, stunTime)
     Entities.Stun(sim, p, stunTime * p.profile.stunTakenMultiplier)
+    -- 乱斗模式：被打中只掉 1 顶帽子（其他模式沿用角色特性的掉帽规则）
+    if sim ~= nil and sim.mode == "brawl" then
+        return Entities.DropTopHat(sim, p)
+    end
     if p.profile.dropOnlyTopOnHit then
         return Entities.DropTopHat(sim, p)
     end
@@ -524,7 +531,7 @@ end
 ---@param x number
 ---@param y number
 ---@param camp integer
----@param opts? table { golden }
+---@param opts? table { golden, hover? = { baseY, amp, speed, phase } }
 ---@return table
 function Entities.CreateHat(sim, x, y, camp, opts)
     opts = opts or {}
@@ -535,9 +542,21 @@ function Entities.CreateHat(sim, x, y, camp, opts)
     local node = sim.scene:CreateChild("Hat" .. tostring(id), sim.netMode)
     node:SetPosition2D(x, y)
 
+    local hover = nil
+    if opts.hover ~= nil then
+        -- 悬空帽：运动学刚体，由 Sim:UpdateHats 上下浮动（受击掉落/拾取后失效）
+        hover = {
+            x = x,
+            baseY = opts.hover.baseY or y,
+            amp = opts.hover.amp or Settings.Brawl.HoverAmp,
+            speed = opts.hover.speed or Settings.Brawl.HoverSpeed,
+            phase = opts.hover.phase or 0,
+        }
+    end
+
     local body = node:CreateComponent("RigidBody2D", LOCAL)
-    body.bodyType = BT_DYNAMIC
-    body.gravityScale = 1.0
+    body.bodyType = hover ~= nil and BT_KINEMATIC or BT_DYNAMIC
+    body.gravityScale = hover ~= nil and 0 or 1.0
     body.fixedRotation = true
     body.linearDamping = Settings.HatBody.LinearDamping or 0.06
 
@@ -561,11 +580,13 @@ function Entities.CreateHat(sim, x, y, camp, opts)
         cooldown = 0,
         everPicked = false,
         golden = opts.golden or false,
+        hover = hover,
     }
 
     node:SetVar("EntityType", Variant("hat"))
     node:SetVar("HatId", Variant(id))
     node:SetVar(Settings.VARS.Golden, Variant(hat.golden))
+    node:SetVar("Hover", Variant(hover ~= nil))
     hat.sync = {}
 
     Entities.Hats[id] = hat
@@ -610,9 +631,11 @@ function Entities.CreateSnowball(sim, opts)
     shape.friction = 0.0
     shape.restitution = 0.0
     local ownerCamp = opts.owner and opts.owner.camp or 0
-    -- 出手瞬间不与玩家碰撞，避免打到自己；0.12s 后只放开敌方玩家
+    -- 出手即只与地形 + 敌方玩家 + 敌方雪球碰撞：己方/自己阵营的分组天然被掩码排除，不会误伤自己；
+    -- 不再设 0.12s 出手延迟（近身贴脸时延迟期内雪球会直接穿过敌人导致打不到）。
+    -- 与敌方雪球互撞由 Sim 按蓄力时间「大减小」抵消（见 Sim:ResolveSnowballClash）。
     shape.categoryBits = Settings.SnowballGroup(ownerCamp)
-    shape.maskBits = G.World
+    shape.maskBits = G.World + Settings.EnemyPlayerGroup(ownerCamp) + Settings.EnemySnowballGroup(ownerCamp)
 
     local ball = {
         id = id,
@@ -625,7 +648,7 @@ function Entities.CreateSnowball(sim, opts)
         ratio = opts.ratio or 0,
         age = 0,
         hasHit = false,
-        armTimer = 0.12,
+        armTimer = 0,
     }
 
     node:SetVar("EntityType", Variant("snowball"))
@@ -684,8 +707,9 @@ end
 
 -- 回己方基地出生点复活：血回满、清眩晕、给复活无敌
 function Entities.RespawnPlayer(sim, p)
-    local spawn = Settings.Level.TeamSpawns[p.camp][p.slot]
-        or Settings.Level.Spawns[p.camp]
+    local L = World.Level()
+    local spawn = L.TeamSpawns[p.camp][p.slot]
+        or L.Spawns[p.camp]
     p.node:SetPosition2D(spawn.x, spawn.y)
     p.body.linearVelocity = Vector2(0, 0)
     p.isDown = false

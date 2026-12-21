@@ -170,11 +170,19 @@ Standalone.onTick = function(dt)
         Check("invuln_blocks_extra_hit", me.hp == hpFull - dmgMax,
             "hp=" .. tostring(me.hp))
 
-        -- 排空受击无敌帧后第二发：血量归零倒地，进入复活倒计时
-        sim:UpdatePlayer(me, Settings.Hit.InvulnerableTime)
-        local ball2 = freshBall(enemy)
-        sim:OnSnowballContact(ball2, me.node)
+        -- 排空受击无敌帧后连续命中直到血量归零（满蓄力 5 下倒地）：进入复活倒计时
+        local hitsToDown = 1
+        local guard = 0
+        while me.hp > 0 and guard < 20 do
+            guard = guard + 1
+            me.invulnTimer = 0
+            sim:OnSnowballContact(freshBall(enemy), me.node)
+            hitsToDown = hitsToDown + 1
+        end
         Check("down_on_zero_hp", me.isDown == true, "down=" .. tostring(me.isDown))
+        Check("full_charge_hits_to_down",
+            hitsToDown == math.ceil(hpFull / math.max(1, dmgMax)) and hitsToDown == 5,
+            string.format("hits=%d maxHp=%d dmg=%d", hitsToDown, hpFull, dmgMax))
         Check("respawn_timer_set", me.respawnTimer > 0
             and math.abs(me.respawnTimer - Settings.Health.RespawnDelay) < 1e-6,
             "respawnTimer=" .. tostring(me.respawnTimer))

@@ -9,6 +9,12 @@
 
 ## 2. 现场状态（2026-12-21 更新）
 
+- **2026-12-21（近距命中/鼠标瞄准 + 5 血制/积雪血条 + 雪球对撞 + 3v3 乱斗与大地图）**：
+  - 雪球出手 `armTimer=0`、掩码出手即含敌方玩家 + 敌方雪球（近身可命中）；桌面鼠标实时瞄准、朝向跟随；`Health.MaxHP=5`、伤害固定 1（满蓄力 5 下倒地），非本地玩家头顶像素血条 + 受击按损血比例积雪/雪人，倒地延迟己方基地满血复活。
+  - 雪球对撞 `Sim:ResolveSnowballClash` 大减小（`chargeTime/ratio/Ratio` 扣减、3 帧恢复原速度方向、发射 `SnowballClash`），同蓄力同归于尽。
+  - 乱斗：`Settings.Brawl`（180 秒、3v3、受击掉 1 顶、开场 4 顶/上限 6 顶/3 秒补帽、平局 20 秒悬空金帽）；`Settings.BrawlMap`（宽 102.4、5 台地、11 方块平台、`PlatformsStyle="block"`、11 个悬空帽点 = 平台中心/平台顶+1.55、`Camera.orthoSize=5.6` 拉远）；`World.SetLevel/Level/BuildLevel` 切换 map；比分 = 双方佩戴帽总数，无清空判负；180 秒 `REASON.BrawlTime=4`；平局金帽戴上即胜；`Sim:TickBrawlHats/SpawnBrawlHoverHat`、`Bot.ChooseBrawlTarget` + 空中补跳；`View.DrawLevel` 台地/平台/冰崖、`DrawHats` 悬空帽冷光；`Menu` 四档模式循环 solo→duel→brawl→online、`Text.*Brawl*`、HUD 提示/结算标签。
+  - 验证（`.tmp/val3/`）：`brawl 26/0`、`ui_modes 36/0`、`duel 14/0`、`health 18/0`、`impact 25/0`、`snow_clash 28/0`、`friendly 6/0`、`hat_carry 13/0`、`charge_hats 13/0`、`lifecycle 18/0`、`help 25/0`、`tutorial` 全 PASS、`menu` PASS；截图 `val3/brawl/<最新>/screenshot.png` 已核对平台正上方浮帽与拉远大地图。注：验证进程被强杀后若提示 `.maker-preview/.cleanup-unverified`，确认无残留 `taptap-maker/UrhoXRuntime` 进程删标记即可；偶发「联网预览鉴权失败」重跑即可。
+
 - **2026-12-21（体验整理：帮助分页 + 新手教程 + 1v1 单挑 + 背帽等身/像素格摇摆）**：
   - 帮助面板：`assets/generators/gen_help_controls.py` 生成 `assets/image/ui/controls/*.png`，桌面只画 WASD/空格/鼠标、移动端只画摇杆/按钮（`helpCapW=200`、`helpCapWMobile=176`，鼠标说明两行）；上方「目标/抢帽/入库」改分页（`Menu.ApplyHelpPage/HelpPrevPage/HelpNextPage`，`Text.helpPage*`，最后一页主按钮变「新手教程」直接进教程）；`Menu.GetHelpState()` 返回 `page/pageCount/pageTitle/pageText/pageIndicatorText/pageTitles/pageTexts/pageBytes/prevVisible/prevText/nextText/nextIsTutorial`；全界面去「·」；`scripts/core/PixelFilter.lua` 运行时最近邻补丁（smoothArt 4 项保持线性）。`validate_help` 25/25 PASS。
   - 新手教程：`scripts/game/Tutorial.lua` + `Settings.Tutorial` + `Hud.DrawTutorialMarker/DrawTutorialHint`；`Standalone.StartMatch(charId, picks, tutorial)`、`Sim:StartMatch(...,{tutorial=true})`（AI 待机）；走路 4m → 蓄力丢雪球 → 对面基地捡帽 → 回己方基地入库 → 完成横幅，3 秒后收起引导。`validate_tutorial` 24/24 PASS（含帮助三连翻→新手教程按钮进入）。

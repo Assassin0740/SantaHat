@@ -350,7 +350,8 @@ function View.Resize(w, h)
     if w == nil or h == nil or w <= 0 or h <= 0 then return end
     View.screenW = w
     View.screenH = h
-    View.ppu = h / (Settings.Level.Camera.orthoSize * 2)
+    local cam = World.Level().Camera
+    View.ppu = h / (cam.orthoSize * 2)
 end
 
 --- 确保屏幕尺寸已就绪。首帧 NanoVGRender 可能早于 Update，Resize 还没跑过
@@ -365,12 +366,13 @@ end
 ---@param speed? number 跟随速度（默认正常跟随；入场演出用更紧的加速）
 function View.FollowCamera(targetX, dt, speed)
     local halfW = (View.screenW * 0.5) / View.ppu
-    local b = Settings.Level.CameraBounds
+    local L = World.Level()
+    local b = L.CameraBounds
     local lo = b.leftEdge + halfW
     local hi = b.rightEdge - halfW
     local clamped = lo <= hi and Util.Clamp(targetX, lo, hi) or (lo + hi) * 0.5
-    View.cameraX = Util.Approach(View.cameraX, clamped, speed or Settings.Level.Camera.followSpeed, dt)
-    View.cameraY = Settings.Level.Camera.y
+    View.cameraX = Util.Approach(View.cameraX, clamped, speed or L.Camera.followSpeed, dt)
+    View.cameraY = L.Camera.y
 end
 
 -- ----------------------------------------------------------------------------
@@ -759,6 +761,31 @@ function View.OnEvent(ev)
                 speed = 5.4 + 2.6 * ratio, up = 0.8,
                 size = 0.048, life = 0.36, gravity = 0.55, drag = 1.3,
                 shapes = { "star", "dot" }, color = { 255, 240, 196 },
+            })
+        end
+    elseif name == "SnowballClash" then
+        -- 雪球对撞抵消：双方雪球在白点炸开；蓄力大的胜出时再叠一圈冰蓝余波（越大越明显）
+        if ev.x ~= nil then
+            local power = ev.power or 0
+            local winner = (ev.winnerId or 0) ~= 0
+            View.shake = math.max(View.shake, winner and (0.07 + 0.06 * power) or 0.10)
+            View.shakeTime = math.max(View.shakeTime, 0.10)
+            View.AddShock(ev.x, ev.y, 1.15 + 0.55 * power, { 255, 255, 255 }, 0.20, 190)
+            View.AddRing(ev.x, ev.y, { 244, 250, 255 }, 0.14, 0.95 + 0.35 * power, 0.26, 230, 4.5)
+            if winner then
+                View.AddRing(ev.x, ev.y, { 170, 220, 255 }, 0.20, 1.35 + 0.55 * power, 0.34, 165, 3)
+                if power >= 0.45 then
+                    View.AddRing(ev.x, ev.y, { 255, 228, 150 }, 0.10, 0.9 + 0.3 * power, 0.24, 180, 2)
+                end
+            end
+            SpawnPuffs(ev.x, ev.y, winner and 2 or 3, {
+                speed = 1.5 + 0.5 * power, up = 0.6, size = 0.12, life = 0.38, kind = "burst",
+            })
+            View.Burst(ev.x, ev.y, math.floor((winner and 9 or 14) + 8 * power), {
+                speed = 3.2 + 2.2 * power, up = 1.4 + 0.9 * power,
+                size = 0.09, life = 0.52, drag = 0.8, floor = true,
+                shapes = { "chunk", "flake", "dot", "flake", "dot" },
+                color = { 244, 250, 255 },
             })
         end
     end
@@ -1258,9 +1285,10 @@ function View.BackdropCoverScale(w, h, ppu)
     if w == nil or h == nil or ppu == nil or w <= 0 or h <= 0 or ppu <= 0 then return 1 end
     local ws = SpriteCache.WorldSize[Settings.Textures.BackdropWinter]
     if ws == nil then return 1 end
-    local b = Settings.Level.Backdrop
+    local L = World.Level()
+    local b = L.Backdrop
     local halfW = (w * 0.5) / ppu
-    local cb = Settings.Level.CameraBounds
+    local cb = L.CameraBounds
     local maxCam = math.max(math.abs(cb.leftEdge + halfW), math.abs(cb.rightEdge - halfW))
     local maxShift = maxCam * (b.parallax or 0)
     local needW = (w / ppu) + 2 * maxShift
@@ -1280,7 +1308,7 @@ end
 function View.LayerCoverScale(layer, w, h, ppu)
     if layer == nil or w == nil or h == nil or ppu == nil or w <= 0 or h <= 0 or ppu <= 0 then return 1 end
     local halfW = (w * 0.5) / ppu
-    local cb = Settings.Level.CameraBounds
+    local cb = World.Level().CameraBounds
     local maxCam = math.max(math.abs(cb.leftEdge + halfW), math.abs(cb.rightEdge - halfW))
     local maxShift = maxCam * (layer.parallax or 0)
     local needW = (w / ppu) + 2 * maxShift
@@ -1329,7 +1357,7 @@ end
 function View.DrawBackground()
     local ctx = View.ctx
     local w, h = View.screenW, View.screenH
-    local b = Settings.Level.Backdrop
+    local b = World.Level().Backdrop
     local P = Settings.Parallax
     local sky = (P ~= nil and P.layers ~= nil and P.layers[1] ~= nil) and P.layers[1] or nil
     -- 分层视差背景：最远层（天空/月亮）就绪才走新链路；任一层缺失即跳过该层，不黑屏
@@ -1386,7 +1414,7 @@ function View.DrawBackground()
 end
 
 function View.DrawLevel()
-    local L = Settings.Level
+    local L = World.Level()
     local ctx = View.ctx
 
     -- 像素雪地：4 张 96x30 变体（冰砖雪脊 / 雪堆 / 冰砖 / 雪脊块）按瓦片索引错位叠放，
@@ -1427,17 +1455,207 @@ function View.DrawLevel()
         end
     end
 
-    -- 像素雪台：PlatformPixel.png（112x30）贴合平台碰撞顶面
-    local platPath = Settings.Textures.PlatformPixel
-    local pws = SpriteCache.WorldSize[platPath] or { 112 / Settings.BasePpu, 30 / Settings.BasePpu }
-    for _, p in ipairs(L.Platforms) do
-        local pcx = View.ToScreenX(p.x)
-        local topW = p.y + p.h * 0.5
-        local pTop = View.ToScreenY(topW)
-        SoftEllipse(ctx, pcx, pTop + p.h * View.ppu + 0.24 * View.ppu,
-            p.spriteW * 0.44 * View.ppu, 0.16 * View.ppu, 18, 44, 88, 76)
-        SpriteCache.Draw(platPath, pcx,
-            View.ToScreenY(topW - pws[2] * 0.5 + 0.03), View.ppu)
+    -- 乱斗大地图镜头拉远：雪地砖下方补一段深色冰崖台体，避免露出大片背景底
+    if L.Grounds ~= nil then
+        local bx0 = View.ToScreenX(L.Ground.x - L.Ground.w * 0.5)
+        local bx1 = View.ToScreenX(L.Ground.x + L.Ground.w * 0.5)
+        local by0 = gcy + tileH * 0.5 * View.ppu
+        local by1 = View.screenH + 4
+        if by1 > by0 and bx1 > bx0 then
+            nvgBeginPath(ctx)
+            nvgRect(ctx, bx0, by0, bx1 - bx0, by1 - by0)
+            nvgFillPaint(ctx, nvgLinearGradient(ctx, 0, by0, 0, by1,
+                nvgRGBA(34, 62, 108, 255), nvgRGBA(9, 20, 42, 255)))
+            nvgFill(ctx)
+            -- 冰层横纹 + 交错竖缝
+            local pxUnit = View.ppu / Settings.BasePpu
+            local bh = 0.3333 * View.ppu
+            local bw = 1.0667 * View.ppu
+            local row = 0
+            local yy = by0 + bh
+            while yy < by1 do
+                nvgBeginPath(ctx)
+                nvgRect(ctx, bx0, yy, bx1 - bx0, math.max(1, pxUnit * 0.6))
+                nvgFillColor(ctx, nvgRGBA(6, 14, 32, 150))
+                nvgFill(ctx)
+                local off = ((row % 2 == 0) and 0 or 0.5) * bw
+                local xx = bx0 + off
+                nvgBeginPath(ctx)
+                while xx < bx1 do
+                    nvgRect(ctx, xx, yy - bh, math.max(1, pxUnit * 0.6), bh)
+                    xx = xx + bw
+                end
+                nvgFillColor(ctx, nvgRGBA(6, 14, 32, 110))
+                nvgFill(ctx)
+                row = row + 1
+                yy = yy + bh
+            end
+            -- 雪沿垂边：贴雪地砖下沿的浅色垂雪像素
+            local span2 = bx1 - bx0
+            local dripN = math.max(1, math.floor(span2 / (pxUnit * 26)))
+            for k = 0, dripN do
+                local dx = bx0 + (k + 0.5) * (span2 / (dripN + 1))
+                local dh = pxUnit * (2 + (k % 3))
+                nvgBeginPath(ctx)
+                nvgRect(ctx, dx - pxUnit, by0, pxUnit * 2, dh)
+                nvgFillColor(ctx, nvgRGBA(168, 204, 242, 200))
+                nvgFill(ctx)
+            end
+        end
+    end
+
+    -- 乱斗大地图：多级高低台地（深色冰块台体 + 顶面铺雪地砖，一级台面就是一层高差）
+    if L.Grounds ~= nil then
+        local pxUnit = View.ppu / Settings.BasePpu
+        for _, g in ipairs(L.Grounds) do
+            local topW = g.y + g.h * 0.5
+            local botW = g.y - g.h * 0.5
+            local leftX = g.x - g.w * 0.5
+            local sx0 = View.ToScreenX(leftX)
+            local sx1 = View.ToScreenX(g.x + g.w * 0.5)
+            local syTop = View.ToScreenY(topW)
+            local syBot = View.ToScreenY(botW)
+            local wpx, hpx = sx1 - sx0, syBot - syTop
+            if wpx > 0 and hpx > 0 then
+                -- 台体：上浅下深的冰岩渐变
+                nvgBeginPath(ctx)
+                nvgRect(ctx, sx0, syTop, wpx, hpx)
+                nvgFillPaint(ctx, nvgLinearGradient(ctx, sx0, syTop, sx0, syBot,
+                    nvgRGBA(40, 74, 126, 255), nvgRGBA(17, 33, 66, 255)))
+                nvgFill(ctx)
+                -- 像素砖缝：水平层 + 交错竖缝
+                local bh = 0.3333 * View.ppu
+                local bw = 1.0667 * View.ppu
+                local row = 0
+                local yy = syBot - bh
+                while yy > syTop do
+                    nvgBeginPath(ctx)
+                    nvgRect(ctx, sx0, yy, wpx, math.max(1, pxUnit * 0.6))
+                    nvgFillColor(ctx, nvgRGBA(8, 18, 40, 150))
+                    nvgFill(ctx)
+                    local off = (row % 2 == 0) and 0 or bw * 0.5
+                    local xx = sx0 + off
+                    nvgBeginPath(ctx)
+                    while xx < sx1 do
+                        nvgRect(ctx, xx, yy, math.max(1, pxUnit * 0.6), math.min(bh, syBot - yy))
+                        xx = xx + bw
+                    end
+                    nvgFillColor(ctx, nvgRGBA(8, 18, 40, 110))
+                    nvgFill(ctx)
+                    row = row + 1
+                    yy = yy - bh
+                end
+                -- 左缘高光 / 右缘暗面，强调台体侧面
+                nvgBeginPath(ctx)
+                nvgRect(ctx, sx0, syTop, math.max(1.5, pxUnit * 1.2), hpx)
+                nvgFillColor(ctx, nvgRGBA(150, 196, 244, 80))
+                nvgFill(ctx)
+                nvgBeginPath(ctx)
+                nvgRect(ctx, sx1 - math.max(2, pxUnit * 2), syTop, math.max(2, pxUnit * 2), hpx)
+                nvgFillColor(ctx, nvgRGBA(6, 14, 32, 110))
+                nvgFill(ctx)
+                -- 顶面雪地砖：宽度按 96px 瓦片整数倍对齐，与主地面同色同款
+                local nTiles = math.max(1, math.floor(g.w / tileW + 0.5))
+                for k = 0, nTiles - 1 do
+                    local cx = leftX + (k + 0.5) * tileW
+                    local idx = math.floor((leftX + k * tileW) / tileW + 0.5)
+                    local seq = GROUND_SEQ[(idx % seqN) + 1]
+                    local path = groundVariants[((seq - 1) % varN) + 1]
+                    if SpriteCache.Get(path) >= 0 then
+                        SpriteCache.Draw(path, View.ToScreenX(cx), View.ToScreenY(topW - tileH * 0.5), View.ppu)
+                    end
+                end
+            end
+        end
+    end
+
+    if L.PlatformsStyle == "block" then
+        -- 乱斗平台：硬边像素方块（雪盖 + 冰砖体 + 垂冰），贴合碰撞顶面
+        local u = math.max(1, View.ppu / Settings.BasePpu)
+        for _, p in ipairs(L.Platforms) do
+            local topW = p.y + p.h * 0.5
+            local botW = p.y - p.h * 0.5
+            local sx0 = View.ToScreenX(p.x - p.w * 0.5)
+            local sx1 = View.ToScreenX(p.x + p.w * 0.5)
+            local syTop = View.ToScreenY(topW)
+            local syBot = View.ToScreenY(botW)
+            local wpx, hpx = sx1 - sx0, syBot - syTop
+            if wpx > 0 and hpx > 0 then
+                local capH = math.min(hpx * 0.52, 0.24 * View.ppu)
+                -- 底部一点悬浮阴影
+                SoftEllipse(ctx, (sx0 + sx1) * 0.5, syBot + 0.10 * View.ppu, wpx * 0.40, 0.10 * View.ppu,
+                    8, 18, 42, 80)
+                -- 深色像素描边底
+                nvgBeginPath(ctx)
+                nvgRect(ctx, sx0 - u, syTop - u, wpx + 2 * u, hpx + 2 * u)
+                nvgFillColor(ctx, nvgRGBA(12, 26, 54, 255))
+                nvgFill(ctx)
+                -- 冰砖台体
+                nvgBeginPath(ctx)
+                nvgRect(ctx, sx0, syTop + capH, wpx, hpx - capH)
+                nvgFillPaint(ctx, nvgLinearGradient(ctx, sx0, syTop + capH, sx0, syBot,
+                    nvgRGBA(58, 104, 166, 255), nvgRGBA(32, 63, 114, 255)))
+                nvgFill(ctx)
+                -- 砖缝（两行交错）
+                local rowH = math.max(u * 2, (hpx - capH) * 0.5)
+                local bw = math.max(u * 6, wpx * 0.34)
+                local row = 0
+                local yy = syTop + capH + rowH
+                while yy < syBot - u * 0.5 do
+                    nvgBeginPath(ctx)
+                    nvgRect(ctx, sx0, yy, wpx, u * 0.6)
+                    nvgFillColor(ctx, nvgRGBA(14, 30, 62, 190))
+                    nvgFill(ctx)
+                    local off = ((row % 2 == 0) and 0.5 or 0.25) * bw
+                    local xx = sx0 + off
+                    nvgBeginPath(ctx)
+                    while xx < sx1 - u do
+                        nvgRect(ctx, xx, yy - rowH, u * 0.6, rowH)
+                        xx = xx + bw
+                    end
+                    nvgFillColor(ctx, nvgRGBA(14, 30, 62, 150))
+                    nvgFill(ctx)
+                    row = row + 1
+                    yy = yy + rowH
+                end
+                -- 雪盖：亮白顶面 + 下沿浅蓝阴面
+                nvgBeginPath(ctx)
+                nvgRect(ctx, sx0, syTop, wpx, capH)
+                nvgFillColor(ctx, nvgRGBA(238, 248, 255, 255))
+                nvgFill(ctx)
+                nvgBeginPath(ctx)
+                nvgRect(ctx, sx0, syTop + capH - u * 1.4, wpx, u * 1.4)
+                nvgFillColor(ctx, nvgRGBA(168, 204, 242, 255))
+                nvgFill(ctx)
+                -- 垂冰：底部几根短冰凌
+                local iceN = math.max(2, math.floor(wpx / (u * 11) + 0.5))
+                for k = 1, iceN do
+                    local fx = sx0 + wpx * (k / (iceN + 1))
+                    local len = u * (2 + (k % 2) * 2)
+                    nvgBeginPath(ctx)
+                    nvgRect(ctx, fx - u, syBot, u * 2, len)
+                    nvgFillColor(ctx, nvgRGBA(196, 226, 255, 255))
+                    nvgFill(ctx)
+                    nvgBeginPath(ctx)
+                    nvgRect(ctx, fx - u * 0.5, syBot + len, u, u * 1.2)
+                    nvgFillColor(ctx, nvgRGBA(226, 242, 255, 255))
+                    nvgFill(ctx)
+                end
+            end
+        end
+    else
+        -- 像素雪台：PlatformPixel.png（112x30）贴合平台碰撞顶面
+        local platPath = Settings.Textures.PlatformPixel
+        local pws = SpriteCache.WorldSize[platPath] or { 112 / Settings.BasePpu, 30 / Settings.BasePpu }
+        for _, p in ipairs(L.Platforms) do
+            local pcx = View.ToScreenX(p.x)
+            local topW = p.y + p.h * 0.5
+            local pTop = View.ToScreenY(topW)
+            SoftEllipse(ctx, pcx, pTop + p.h * View.ppu + 0.24 * View.ppu,
+                p.spriteW * 0.44 * View.ppu, 0.16 * View.ppu, 18, 44, 88, 76)
+            SpriteCache.Draw(platPath, pcx,
+                View.ToScreenY(topW - pws[2] * 0.5 + 0.03), View.ppu)
+        end
     end
 
     -- 地图边界：左右两端挡玩家的冰棱提示（基地内侧 HatGate 墙保持不可见）
@@ -1806,12 +2024,11 @@ function View.CarriedHatSway(owner, index, t)
     local tier = 1 + 0.5 * math.min(idx - 1, 3)   -- 越靠上的帽子摆幅越大（叠帽甩尾感）
     local shiftT, hopT = 0, 0
     if sway > 0 then
-        -- 走动拖尾（帽堆略向速度反方向偏一点）+ 左右摇摆（逐顶相位递增）
-        local dir = (fx.vx or 0) >= 0 and 1 or -1
-        local lag = -dir * (HB.SwayLagTexels or 1.0) * sway
+        -- 走动左右摇摆（逐顶相位递增）：帽子始终居中戴在头顶，只做轻微左右摆动 + 上颠；
+        -- 不再往速度反方向拖尾（之前 1 格拖尾 + 摆动叠加，奔跑时整摞帽子看起来像被甩在身后）。
         local phase = t * freq + owner * 1.3 + (idx - 1) * 0.55
         local swing = math.sin(phase) * (HB.SwayShiftTexels or 2.2) * tier * 0.62 * sway
-        shiftT = lag + swing
+        shiftT = swing
         hopT = math.abs(math.sin(t * freq * 0.5 + owner * 0.7 + (idx - 1) * 0.3))
             * (HB.SwayHopTexels or 0.9) * sway
     end
@@ -1837,6 +2054,7 @@ function View.DrawHats(ents)
         local camp = GetNum(n, Settings.VARS.HatCamp, Settings.Camp.Middle)
         local golden = GetBool(n, Settings.VARS.Golden, false)
         local carried = GetBool(n, Settings.VARS.Carried, false)
+        local hovering = GetBool(n, "Hover", false)
         local hatPath = View.HatPathFor(ents, n)
         -- 绘制缩放走 Settings.HatBody.DrawScale（物理碰撞盒不变，只改表现尺寸）
         local drawScale = (Settings.HatBody and Settings.HatBody.DrawScale) or 1.0
@@ -1849,6 +2067,9 @@ function View.DrawHats(ents)
             local shiftX, bobY = View.CarriedHatSway(owner, idx, View.time)
             drawX = sx + shiftX * View.ppu
             drawY = sy - bobY * View.ppu
+        elseif hovering then
+            -- 悬空帽：按物理节点位置居中绘制（不贴地），带一圈冷色微光
+            drawScale = (Settings.HatBody and Settings.HatBody.DrawScale) or drawScale
         else
             -- 掉在地上的帽子：碰撞盒半高 0.42 是按原始贴图尺寸定的，而贴图按 DrawScale 缩小后
             -- 半高只有 ≈0.26 —— 直接按物理中心画，帽底会比地面高出 ≈0.16 世界单位（看着像悬空）。
@@ -1862,10 +2083,13 @@ function View.DrawHats(ents)
         end
 
         -- 掉在雪地上的散帽：脚下一点软阴影，帽子不再像浮在空中
-        if not carried and camp == Settings.Camp.Middle then
+        if not carried and not hovering and camp == Settings.Camp.Middle then
             local colliderHalf = (Settings.HatBody and Settings.HatBody.ColliderHalf) or 0.42
             SoftEllipse(ctx, sx, sy + colliderHalf * View.ppu, 0.30 * View.ppu, 0.07 * View.ppu,
                 12, 30, 64, 78)
+        end
+        if hovering and not carried then
+            Glow(ctx, sx, sy, 0.66 * drawScale * View.ppu, 170, 212, 255, 44)
         end
 
         -- 加时金帽：金色光晕 + 环绕的像素四角星（一眼就能认出来）
@@ -2208,10 +2432,229 @@ local function DrawSkinSparkle(sparkleId, sx, sy, facing, stunned)
     end
 end
 
+-- ============================================================================
+-- 受击积雪表现（纯绘制层，不改规则）：被雪球打中 → 身上积雪逐层变多 → 满身雪变成雪人
+-- 全部按角色 32x32 源像素格（u = 角色一格在屏幕上的像素）绘制，保持像素块硬边。
+-- ============================================================================
+-- { 格x, 格y, 格宽, 格高, 至少需要多少积雪比例(0..1) }
+local SNOW_CLUMPS = {
+    { 10, 3.0, 6, 2.0, 0.20 },   -- 头顶
+    { 6, 12.5, 4, 3.0, 0.20 },   -- 左肩
+    { 21, 14.5, 3, 4.0, 0.20 },  -- 右胸
+    { 19, 25.0, 4, 2.0, 0.20 },  -- 右脚
+    { 10, 5.2, 4, 2.0, 0.50 },   -- 额头
+    { 17, 6.5, 4, 3.0, 0.50 },   -- 头右
+    { 13, 12.0, 5, 4.0, 0.50 },  -- 胸口
+    { 7, 16.5, 4, 5.0, 0.50 },   -- 左侧身
+    { 19, 19.5, 4, 4.0, 0.50 },  -- 右腰
+    { 12, 22.0, 5, 3.0, 0.50 },  -- 腿
+    { 10, 9.5, 4, 2.0, 0.80 },   -- 满档补缝（更高血量上限时用）
+    { 15, 17.5, 4, 4.0, 0.80 },
+    { 21, 11.0, 2, 3.0, 0.80 },
+    { 8, 22.0, 4, 2.0, 0.80 },
+}
+
+---@param ctx any
+---@param sx number 角色屏幕中心 x
+---@param sy number 角色屏幕中心 y
+---@param u number 1 源像素格在屏幕上的边长
+---@param snow number 积雪比例 0..1
+local function DrawSnowCover(ctx, sx, sy, u, snow)
+    if snow <= 0.01 then return end
+    local x0, y0 = sx - 16 * u, sy - 16 * u
+    -- 先画所有雪块的深蓝像素描边（合并轮廓），再画白雪与阴影，避免雪块之间出现内部描边
+    nvgBeginPath(ctx)
+    for _, c in ipairs(SNOW_CLUMPS) do
+        if snow >= c[5] then
+            nvgRect(ctx, x0 + (c[1] - 0.32) * u, y0 + (c[2] - 0.32) * u,
+                (c[3] + 0.64) * u + 0.5, (c[4] + 0.64) * u + 0.5)
+        end
+    end
+    nvgFillColor(ctx, nvgRGBA(26, 44, 84, 175))
+    nvgFill(ctx)
+    for _, c in ipairs(SNOW_CLUMPS) do
+        if snow >= c[5] then
+            local gx, gy, gw, gh = c[1], c[2], c[3], c[4]
+            nvgBeginPath(ctx)
+            nvgRect(ctx, x0 + gx * u, y0 + gy * u, gw * u + 0.5, gh * u + 0.5)
+            nvgFillColor(ctx, nvgRGBA(247, 252, 255, 255))
+            nvgFill(ctx)
+            -- 下沿浅蓝阴影
+            local sh = math.min(0.55, gh * 0.45)
+            nvgBeginPath(ctx)
+            nvgRect(ctx, x0 + gx * u, y0 + (gy + gh - sh) * u, gw * u + 0.5, sh * u + 0.5)
+            nvgFillColor(ctx, nvgRGBA(194, 222, 252, 235))
+            nvgFill(ctx)
+            -- 顶部小高光
+            if gw >= 3 then
+                nvgBeginPath(ctx)
+                nvgRect(ctx, x0 + (gx + 0.5) * u, y0 + (gy + 0.35) * u,
+                    math.min(1.4, gw * 0.4) * u, 0.4 * u)
+                nvgFillColor(ctx, nvgRGBA(255, 255, 255, 255))
+                nvgFill(ctx)
+            end
+        end
+    end
+end
+
+--- 满身雪时的雪人形态（替代角色贴图）：两个雪球 + 煤眼 + 胡萝卜鼻 + 红围巾 + 纽扣 + 树枝手
+---@param ctx any
+---@param sx number
+---@param sy number
+---@param u number
+---@param facing number 1 朝右 / -1 朝左（胡萝卜鼻、围巾尾随朝向镜像）
+local function DrawSnowman(ctx, sx, sy, u, facing)
+    local x0, y0 = sx - 16 * u, sy - 16 * u
+    local function BallHit(gx, gy)
+        local cx, cy = gx + 0.5, gy + 0.5
+        local dx, dy = cx - 16, cy - 24.5
+        if dx * dx + dy * dy <= 7.0 * 7.0 then return 1, dx, dy end
+        dx, dy = cx - 16, cy - 12.0
+        if dx * dx + dy * dy <= 4.9 * 4.9 then return 2, dx, dy end
+        return nil
+    end
+    local outline, white, shade = {}, {}, {}
+    for gy = 0, 31 do
+        for gx = 0, 31 do
+            local ball, dx, dy = BallHit(gx, gy)
+            if ball ~= nil then
+                local edge = (BallHit(gx - 1, gy) == nil) or (BallHit(gx + 1, gy) == nil)
+                    or (BallHit(gx, gy - 1) == nil) or (BallHit(gx, gy + 1) == nil)
+                if edge then
+                    outline[#outline + 1] = gx; outline[#outline + 1] = gy
+                else
+                    local r = ball == 1 and 7.0 or 4.9
+                    local k = (dx + dy) / (r * 1.4142)
+                    if k > 0.34 or dy > r * 0.62 then
+                        shade[#shade + 1] = gx; shade[#shade + 1] = gy
+                    else
+                        white[#white + 1] = gx; white[#white + 1] = gy
+                    end
+                end
+            end
+        end
+    end
+    local function FillList(list, grow, r, g, b, a)
+        if #list == 0 then return end
+        nvgBeginPath(ctx)
+        local sz = (1 + grow * 2) * u
+        for i = 1, #list, 2 do
+            nvgRect(ctx, x0 + (list[i] - grow) * u, y0 + (list[i + 1] - grow) * u, sz + 0.5, sz + 0.5)
+        end
+        nvgFillColor(ctx, nvgRGBA(r, g, b, a))
+        nvgFill(ctx)
+    end
+    FillList(outline, 0.16, 18, 32, 68, 255)
+    FillList(white, 0, 247, 252, 255, 255)
+    FillList(shade, 0, 199, 224, 250, 255)
+
+    local function R(gx, gy, gw, gh, r, g, b, a)
+        nvgBeginPath(ctx)
+        nvgRect(ctx, x0 + gx * u, y0 + gy * u, gw * u + 0.5, gh * u + 0.5)
+        nvgFillColor(ctx, nvgRGBA(r, g, b, a or 255))
+        nvgFill(ctx)
+    end
+    local function M(gx, gy, gw, gh, r, g, b, a)
+        if facing >= 0 then R(gx, gy, gw, gh, r, g, b, a)
+        else R(32 - gx - gw, gy, gw, gh, r, g, b, a) end
+    end
+    local CR, CG, CB = 22, 34, 66
+    -- 眼睛（煤块 + 高光）
+    R(12.5, 9.4, 1.8, 1.9, CR, CG, CB)
+    R(17.7, 9.4, 1.8, 1.9, CR, CG, CB)
+    R(12.9, 9.8, 0.6, 0.6, 255, 255, 255)
+    R(18.1, 9.8, 0.6, 0.6, 255, 255, 255)
+    -- 胡萝卜鼻子（朝面朝方向伸出）
+    M(15.6, 11.9, 2.4, 1.2, 244, 138, 40)
+    M(15.6, 11.9, 2.2, 0.4, 255, 184, 92)
+    M(17.9, 12.2, 1.1, 0.7, 224, 106, 28)
+    -- 嘴（煤渣小弧线）
+    R(13.0, 13.8, 0.9, 0.9, CR, CG, CB)
+    R(14.6, 14.8, 0.9, 1.0, CR, CG, CB)
+    R(16.3, 15.2, 1.0, 1.0, CR, CG, CB)
+    R(17.9, 14.4, 0.9, 0.9, CR, CG, CB)
+    -- 红围巾（绕颈 + 垂下的一截）
+    R(10.9, 16.5, 5.0, 1.2, 214, 56, 72)
+    R(15.7, 16.8, 4.0, 1.2, 214, 56, 72)
+    R(19.5, 16.5, 2.2, 1.2, 200, 46, 62)
+    R(11.3, 16.7, 9.8, 0.35, 244, 120, 122)
+    M(20.0, 17.7, 1.7, 3.8, 200, 46, 62)
+    M(20.0, 21.5, 1.7, 0.7, 246, 238, 226)
+    -- 纽扣
+    R(15.2, 20.2, 1.7, 1.7, CR, CG, CB)
+    R(15.2, 23.6, 1.7, 1.7, CR, CG, CB)
+    R(15.2, 27.0, 1.7, 1.7, CR, CG, CB)
+    -- 树枝手臂（左右对称像素阶梯 + 枝杈）
+    local TR, TG, TB = 118, 76, 42
+    for i = 0, 3 do
+        R(8.6 - i * 1.35, 20.4 - i * 1.35, 1.35, 1.35, TR, TG, TB)
+        R(22.05 + i * 1.35, 20.4 - i * 1.35, 1.35, 1.35, TR, TG, TB)
+    end
+    R(3.3, 15.9, 1.4, 1.2, TR, TG, TB)
+    R(27.3, 15.9, 1.4, 1.2, TR, TG, TB)
+end
+
+--- 其他玩家头顶像素血条（3 格，受击逐格减少；敌人红 / 队友蓝）
+---@param ctx any
+---@param cx number 屏幕中心 x
+---@param bottomY number 血条底边 y
+---@param hp number 当前血量
+---@param maxHp number 血量上限
+---@param r number 填充色 R
+---@param g number 填充色 G
+---@param b number 填充色 B
+local function DrawHpBar(ctx, cx, bottomY, hp, maxHp, r, g, b)
+    local cellW, cellH, gap, pad = 10, 6, 2, 2
+    local totalW = maxHp * cellW + (maxHp - 1) * gap + pad * 2
+    local totalH = cellH + pad * 2
+    local x = math.floor(cx - totalW * 0.5)
+    local y = math.floor(bottomY - totalH)
+    -- 深色外框 + 内底
+    nvgBeginPath(ctx)
+    nvgRect(ctx, x - 1, y - 1, totalW + 2, totalH + 2)
+    nvgFillColor(ctx, nvgRGBA(10, 20, 46, 240))
+    nvgFill(ctx)
+    nvgBeginPath(ctx)
+    nvgRect(ctx, x, y, totalW, totalH)
+    nvgFillColor(ctx, nvgRGBA(36, 50, 88, 245))
+    nvgFill(ctx)
+    for i = 1, maxHp do
+        local cx0 = x + pad + (i - 1) * (cellW + gap)
+        local cy0 = y + pad
+        if i <= hp then
+            nvgBeginPath(ctx)
+            nvgRect(ctx, cx0, cy0, cellW, cellH)
+            nvgFillColor(ctx, nvgRGBA(r, g, b, 255))
+            nvgFill(ctx)
+            nvgBeginPath(ctx)
+            nvgRect(ctx, cx0, cy0, cellW, 2)
+            nvgFillColor(ctx, nvgRGBA(255, 255, 255, 80))
+            nvgFill(ctx)
+        else
+            nvgBeginPath(ctx)
+            nvgRect(ctx, cx0, cy0, cellW, cellH)
+            nvgFillColor(ctx, nvgRGBA(56, 72, 110, 240))
+            nvgFill(ctx)
+        end
+    end
+end
+
 ---@param ents table
 function View.DrawPlayers(ents)
     local ctx = View.ctx
     local sheet = Settings.CharacterSheet
+    local maxHp = Settings.Health.MaxHP
+    local snowU = sheet.WorldSize / 32 * View.ppu
+    -- 本地玩家阵营（用于区分其他玩家头顶血条颜色：敌人红 / 队友蓝）
+    local localCamp = nil
+    if View.localPlayerId ~= 0 then
+        for _, pn in ipairs(ents.players) do
+            if GetNum(pn, "PlayerId", 0) == View.localPlayerId then
+                localCamp = GetNum(pn, Settings.VARS.Camp, 1)
+                break
+            end
+        end
+    end
 
     for _, n in ipairs(ents.players) do
         local pos = n.position2D
@@ -2281,6 +2724,11 @@ function View.DrawPlayers(ents)
         local grounded = GetBool(n, "Grounded", false)
         local charging = GetBool(n, Settings.VARS.Charging, false)
         local chargeRatio = charging and GetNum(n, Settings.VARS.Charge, 0) or 0
+        -- 血量 / 积雪：血越少身上雪越多；血归零（倒地）直接变成雪人，稍后在己方基地复活
+        local hpNow = GetNum(n, Settings.VARS.Hp, maxHp)
+        if hpNow < 0 then hpNow = 0 elseif hpNow > maxHp then hpNow = maxHp end
+        local snow = 1 - hpNow / maxHp
+        local frozen = downed or hpNow <= 0
 
         -- 移动表现：落地雪雾 + 奔跑雪尘 + 蓄力脚边雪屑（在画角色前推进本帧位置追踪 + 背帽摇摆）
         local hats = GetNum(n, Settings.VARS.Hats, 0)
@@ -2292,7 +2740,10 @@ function View.DrawPlayers(ents)
             10, 26, 58, grounded and 110 or 55)
 
         -- 蓄力表现集中在手里雪球（球体能量环 / 环绕雪晶 / 吸入雪雾 / 头顶蓄力条），脚底不再画光环
-        if not blinkSkip then
+        if frozen then
+            -- 血量归零：角色被雪糊成雪人（不再画角色本体，等复活倒计时结束从己方基地出生）
+            DrawSnowman(ctx, sx, sy, snowU, facing)
+        elseif not blinkSkip then
             SpriteCache.DrawCharacterFrame(charId, frameIndex, sx, sy, View.ppu, {
                 flipX = facing > 0,  -- 贴图原生面朝左，facing>0 时镜像成面朝右
                 tint = tint,
@@ -2302,6 +2753,10 @@ function View.DrawPlayers(ents)
             })
             -- 皮肤外置闪光（世界层，不烘在图集里）：贴在角色身旁随身体位移/镜像
             DrawSkinSparkle(skin and skin.sparkle, sx, sy, facing, stunned)
+            -- 受击积雪：按已损失血量逐层覆盖在角色身上（一层雪 → 大半身雪）
+            if snow > 0.01 then
+                DrawSnowCover(ctx, sx, sy, snowU, snow)
+            end
         end
 
         -- 蓄力时手里的雪球 + 环绕雪晶 + 吸入雪雾（按下即出现，随蓄力长大转金）
@@ -2391,6 +2846,20 @@ function View.DrawPlayers(ents)
             nvgFill(ctx)
             nvgFillColor(ctx, nvgRGBA(255, 255, 255, 235))
             nvgText(ctx, bx + block + gap + nameW * 0.5, by, tier.name, nil)
+        end
+
+        -- 其他玩家头顶像素血条：敌人红 / 队友蓝（本地玩家由左上角爱心显示）；
+        -- 放在「AI/箭头」标记与蓄力条上方，头像框存在时再抬过头像框，避免互相遮挡。
+        if not isMe then
+            local barLift = 0
+            if app ~= nil then
+                barLift = Settings.Appearance.FrameWorldSize * View.ppu + 14
+            end
+            local br, bg, bb = 240, 92, 98
+            if localCamp ~= nil and camp == localCamp then
+                br, bg, bb = 104, 178, 255
+            end
+            DrawHpBar(ctx, sx, headY - 28 - barLift, hpNow, maxHp, br, bg, bb)
         end
 
         -- 本地玩家背着帽子只在头顶保留「你」标记（不再显示「背帽 N」文字牌，帽堆数直接看头顶帽子）

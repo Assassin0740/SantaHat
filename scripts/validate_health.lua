@@ -85,6 +85,8 @@ local script = coroutine.create(function(dt)
     local dmgFull = Entities.DamageAmount(1)
     Check("damage_charge_linked", dmgWeak == H.DamageMin and dmgFull == H.DamageMax,
         string.format("weak=%d full=%d", dmgWeak, dmgFull))
+    Check("full_charge_five_hits", H.MaxHP == 5 and dmgFull == 1 and H.MaxHP / dmgFull == 5,
+        string.format("maxHp=%d fullDmg=%d hits=%d", H.MaxHP, dmgFull, H.MaxHP / math.max(1, dmgFull)))
 
     -- 4) 背 2 顶帽子，然后血量归零倒地
     local mp = me.node.position2D

@@ -263,6 +263,48 @@ local function CarryGoal(sim, p)
     return 2
 end
 
+--- 乱斗目标选择：谁近捡谁（优先金帽），队友已盯上的降权；场上没帽子就在中场游走找敌人
+---@param sim table
+---@param bot table
+local function ChooseBrawlTarget(sim, bot)
+    local p = bot.player
+    local px, py = p.node.position2D.x, p.node.position2D.y
+    local best, bestScore = nil, math.huge
+    for _, hat in pairs(Entities.Hats) do
+        if not hat.carried and hat.cooldown <= 0 and hat.camp ~= p.camp then
+            local hx, hy = hat.node.position2D.x, hat.node.position2D.y
+            local score = Util.Dist(px, py, hx, hy)
+            if hat.golden then score = score - 12.0 end
+            for _, other in pairs(sim.bots) do
+                if other ~= bot and other.player.camp == p.camp
+                    and other.targetHatId == hat.id then
+                    score = score + 2.5
+                    break
+                end
+            end
+            if score < bestScore then
+                bestScore = score
+                best = hat
+            end
+        end
+    end
+    if best ~= nil then
+        bot.state = "Collect"
+        bot.targetHatId = best.id
+        bot.targetPlayerId = 0
+        bot.targetX = best.node.position2D.x
+        bot.targetY = best.node.position2D.y
+        bot.hasTarget = true
+        return
+    end
+    bot.state = "Hunt"
+    bot.targetHatId = 0
+    bot.targetPlayerId = 0
+    bot.targetX = math.sin((sim.time or 0) * 0.6 + (p.id or 0) * 1.3) * 10.0
+    bot.targetY = -1.0
+    bot.hasTarget = true
+end
+
 ---@param sim table
 ---@param bot table
 local function ChooseTarget(sim, bot)
@@ -518,7 +560,7 @@ local function CombatMove(sim, bot, dt)
         dir = away
     end
     -- 场地边界内收
-    local bounds = Settings.Level.CameraBounds
+    local bounds = World.Level().CameraBounds
     if pos.x <= bounds.leftEdge + 1.2 then
         dir = 1
     elseif pos.x >= bounds.rightEdge - 1.2 then
@@ -627,13 +669,23 @@ function Bot.Update(sim, bot, dt)
         return
     end
 
-    -- 单趟搬运目标：加时赛 / 大比分领先时只背 1 顶，平时 2 顶（见 CarryGoal）
-    p.carryCap = CarryGoal(sim, p)
+    -- 乱斗：每个人自由找帽戴帽（不回家、不守基地）
+    if sim.mode == "brawl" then
+        p.carryCap = Settings.Carry.CarrySoftLimit
+        bot.targetRefreshTimer = bot.targetRefreshTimer - dt
+        if bot.targetRefreshTimer <= 0 then
+            bot.targetRefreshTimer = diff_.thinkInterval or 0.25
+            ChooseBrawlTarget(sim, bot)
+        end
+    else
+        -- 单趟搬运目标：加时赛 / 大比分领先时只背 1 顶，平时 2 顶（见 CarryGoal）
+        p.carryCap = CarryGoal(sim, p)
 
-    bot.targetRefreshTimer = bot.targetRefreshTimer - dt
-    if bot.targetRefreshTimer <= 0 then
-        bot.targetRefreshTimer = diff_.thinkInterval or 0.25
-        ChooseTarget(sim, bot)
+        bot.targetRefreshTimer = bot.targetRefreshTimer - dt
+        if bot.targetRefreshTimer <= 0 then
+            bot.targetRefreshTimer = diff_.thinkInterval or 0.25
+            ChooseTarget(sim, bot)
+        end
     end
 
     -- 攻击节奏：蓄满就松手
@@ -655,6 +707,16 @@ function Bot.Update(sim, bot, dt)
         p.input.moveX = 0
     end
     CombatMove(sim, bot, dt)
+
+    -- 乱斗：目标/帽子在头顶上方、空中还有跳数时补一段跳（够到高处的悬空帽 / 高台）
+    if sim.mode == "brawl" and bot.hasTarget and not p.isGrounded and p.jumpsLeft > 0 then
+        local pos = p.node.position2D
+        if bot.targetY - pos.y > 0.5 and p.body.linearVelocity.y < 1.5 and not bot.heldJump
+            and not p.isCharging then
+            bot.jumpWanted = true
+            bot.dodgeJump = false
+        end
+    end
 
     TryAttack(sim, bot)
     DetectStuck(bot, dt)
