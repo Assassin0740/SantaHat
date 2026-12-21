@@ -274,6 +274,12 @@ function Hud.SetViewer(id, camp)
     Hud.viewerCamp = camp or 0
 end
 
+--- 单机：席位重建（RebuildRoster）后刷新本地玩家引用
+---@param p table|nil
+function Hud.SetLocalPlayer(p)
+    Hud.localPlayer = p
+end
+
 ---@param rec table|nil
 function Hud.SetRecord(rec)
     Hud.record = rec
@@ -604,7 +610,7 @@ local function PixelPanel(ctx, x, y, w, h, imgKey, fill, rim, shadow, alpha)
     end
 
     if useImg then
-        local s = Skin.borderWidth
+        local s = Skin.panelSlice or Skin.borderWidth
         -- 九宫格：四角固定 s×s，上下边 / 左右边 / 中央拉伸
         local slices = {
             { x,         y,         s,         s,         0,     0,     s,         s },
@@ -860,8 +866,7 @@ function Hud.DrawTopBar(ctx, w, st)
         nvgText(ctx, timerX + timerW * 0.5, by + bh * 0.5, text, nil)
     end
 
-    -- 本地玩家生命：实心红心 = 剩余生命，空槽 = 已损失；凹陷暗槽托底，不看数字也能懂。
-    -- 红心按 16px 基准网格排列：槽内 6px 内边距、心间距 4px，全部取整，不落半像素。
+    -- 本地玩家生命：3 颗 20x20 像素爱心（装在左上小面板里；满血红心 / 空槽深色空心）
     do
         local hpMax = Settings.Health.MaxHP
         local myIdHp = Hud.localPlayer and Hud.localPlayer.id or Hud.viewerId
@@ -871,23 +876,24 @@ function Hud.DrawTopBar(ctx, w, st)
                 if r.id == myIdHp then hpNow = r.hp or 0; break end
             end
         end
-        hpNow = math.max(0, math.min(hpNow, hpMax))
-
-        local heart = 16
-        local gap = 4
-        local pad = 6
-        local trackW = pad * 2 + hpMax * heart + (hpMax - 1) * gap
-        local trackH = heart + pad * 2
-        local hpx, hpy = ins.left + 14, ins.top + 74
-        PixelPanel(ctx, hpx, hpy, trackW, trackH, "surface",
-            Skin.color.hpTrack, Skin.color.border, Skin.shadowBtn, 1)
+        local hs = Skin.hpSize or 20
+        local gap = Skin.hpGap or 5
+        local padX, padY = 8, 6
+        local pw = hpMax * hs + (hpMax - 1) * gap + padX * 2
+        local ph = hs + padY * 2
+        local hx, hy = ins.left + 12, ins.top + 50
+        PixelPanel(ctx, hx, hy, pw, ph, "surface",
+            Skin.color.surface, Skin.color.border, Skin.shadowBtn)
         for i = 1, hpMax do
-            local filled = i <= hpNow
-            local cx = hpx + pad + (i - 1) * (heart + gap)
-            local cy = hpy + pad
-            PixelPanel(ctx, cx, cy, heart, heart, filled and "hp" or "hpEmpty",
-                filled and Skin.color.hpFill or Skin.color.hpEmpty,
-                filled and Skin.color.dangerDark or Skin.color.border, nil, 1)
+            local img = HudImage(ctx, i <= hpNow and "heart" or "heartEmpty")
+            if img ~= nil and img >= 0 then
+                local ix = hx + padX + (i - 1) * (hs + gap)
+                local iy = hy + padY
+                nvgBeginPath(ctx)
+                nvgRect(ctx, ix, iy, hs, hs)
+                nvgFillPaint(ctx, nvgImagePattern(ctx, ix, iy, hs, hs, 0, img, 1))
+                nvgFill(ctx)
+            end
         end
     end
 end

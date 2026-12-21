@@ -18,7 +18,7 @@ local Menu = require("ui.Menu")
 Standalone.Start()
 
 local sim = Standalone.GetSim()
-local me = Standalone.GetLocalPlayer()
+local function GetMe() return Standalone.GetLocalPlayer() end
 
 local t, phaseTimer, tick = 0, 0, 0
 local phase = "init"
@@ -99,7 +99,7 @@ Standalone.onTick = function(dt)
     if phase == "wait_playing" then
         if sim.state == sim.STATE.Playing then
             Input.override = { moveX = 1 }
-            P("PLAYING tick=%d elapsed=%.2f x=%.2f", tick, sim.elapsed, me.node.position2D.x)
+            P("PLAYING tick=%d elapsed=%.2f x=%.2f", tick, sim.elapsed, GetMe().node.position2D.x)
             phase = "pre_pause"
             phaseTimer = 0
         end
@@ -110,7 +110,7 @@ Standalone.onTick = function(dt)
         if phaseTimer >= 0.4 then
             elapsed0 = sim.elapsed
             timeLeft0 = sim.timeLeft
-            xPause = me.node.position2D.x
+            xPause = GetMe().node.position2D.x
             Standalone.SetPaused(true)
             P("PAUSE_CALL elapsed=%.3f left=%.2f x=%.2f paused=%s menuPaused=%s",
                 elapsed0, timeLeft0, xPause, tostring(Standalone.IsPaused()), tostring(Menu.IsPaused()))
@@ -125,7 +125,7 @@ Standalone.onTick = function(dt)
     if phase == "paused" then
         pauseT = pauseT + dt
         if phaseTimer >= 0.7 then
-            local xNow = me.node.position2D.x
+            local xNow = GetMe().node.position2D.x
             local dElapsed = sim.elapsed - elapsed0
             local dLeft = sim.timeLeft - timeLeft0
             local dX = xNow - xPause
@@ -148,8 +148,8 @@ Standalone.onTick = function(dt)
     if phase == "resumed" then
         if phaseTimer >= 0.5 then
             local dElapsed = sim.elapsed - elapsed0
-            local dX = me.node.position2D.x - xPause
-            P("RESUMED dElapsed=%.3f dX=%.3f x=%.2f", dElapsed, dX, me.node.position2D.x)
+            local dX = GetMe().node.position2D.x - xPause
+            P("RESUMED dElapsed=%.3f dX=%.3f x=%.2f", dElapsed, dX, GetMe().node.position2D.x)
             Check("resume_advances", dElapsed > 0.35, string.format("dElapsed=%.3f", dElapsed))
             Check("resume_input_works", dX > 0.5, string.format("dX=%.3f", dX))
             Input.override = nil

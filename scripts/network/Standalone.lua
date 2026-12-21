@@ -70,6 +70,8 @@ local function RebuildRoster()
     end
     localPlayer_ = Entities.Players[1]
     View.localPlayerId = localPlayer_.id
+    -- 席位重建会换掉玩家对象：同步给 HUD，避免血量/新手引导读到旧对象
+    if Hud.SetLocalPlayer ~= nil then Hud.SetLocalPlayer(localPlayer_) end
 end
 
 -- ============================================================================

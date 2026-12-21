@@ -44,8 +44,13 @@ HudSkin.color = {
     hpTrack       = { 27, 27, 58, 255 },
 }
 
--- 描边宽度（px）：2px 深色内描边
+-- 描边宽度（px）：2px 深色内描边（回退平涂用）
 HudSkin.borderWidth = 2
+-- 九宫格面板切片边距（px）：panel_*.png 为 36x36，四角 12x12 固定、边与中央拉伸
+HudSkin.panelSlice = 12
+-- 生命爱心（20x20 像素爱心，2px 逻辑格）
+HudSkin.hpSize = 20
+HudSkin.hpGap = 5
 
 -- 硬投影（无模糊）：按钮 / 单元格 3px，卡片 / 面板 4px
 HudSkin.shadowBtn = { x = 3, y = 3 }
@@ -79,8 +84,8 @@ HudSkin.fontSize = {
     diamond     = 14,
 }
 
--- 九宫格贴图（相对 assets/；gen_hud.py 生成）
--- hp       = 实心红心（剩余生命），hpEmpty = 凹陷空槽（已损失生命）
+-- 九宫格贴图（相对 assets/；gen_pixel_ui.py 生成，gen_hud.py 为兼容入口）
+-- hp/hpEmpty = 16x16 兼容血格（已换像素爱心）；heart/heartEmpty = 20x20 主用像素爱心
 HudSkin.images = {
     surface  = "image/hud/panel_surface.png",
     dark     = "image/hud/panel_dark.png",
@@ -89,6 +94,8 @@ HudSkin.images = {
     blue     = "image/hud/panel_blue.png",
     hp       = "image/hud/hp_cell.png",
     hpEmpty  = "image/hud/hp_cell_empty.png",
+    heart      = "image/hud/heart_full.png",
+    heartEmpty = "image/hud/heart_empty.png",
 }
 
 return HudSkin

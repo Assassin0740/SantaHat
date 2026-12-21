@@ -1,14 +1,27 @@
 # HANDOFF — 《雪帽大作战》TapTap 制造版（SnowHatMaker）
 
-> 面向接手的 AI / 开发者。更新于 2026-12-18。
+> 面向接手的 AI / 开发者。更新于 2026-12-21。
 > 工程：`D:/Unity Project/SnowHatMaker`（TapTap 制造，UrhoX + Lua 5.4），由 Unity 工程《雪帽大作战》`D:/Unity Project/My project (2)` 移植。
 
 ## 1. 目标
 
-单机 **3v3 人机对战**（本地玩家 + 5 个 AI），全分辨率平滑渲染（矢量世界 + 高清冬夜背景 + 清晰手绘像素角色/基地/帽子/像素特效）+ 矢量圆角界面；每次改动后用 `taptap-maker preview validate` 实测回归。
+单机 **3v3 人机对战**（本地玩家 + 5 个 AI），全分辨率平滑渲染（矢量世界 + 高清冬夜背景 + 清晰手绘像素角色/基地/帽子/像素特效）+ 像素风界面（Frosty Pixel 9-slice 贴图 + 像素字体）；每次改动后用 `taptap-maker preview validate` 实测回归。
 
-## 2. 现场状态（2026-12-18 更新）
+## 2. 现场状态（2026-12-21 更新）
 
+- **2026-12-21（像素 UI 重画：Frosty Pixel 9-slice 套件；已变基到远端 `d00cdc7`，与 12-19~12-20 的 HUD 重做/广告/4 档定价/匹配策略合并）**：
+  - 同步说明：本地先在 `39a0486` 上完成重画，推送时发现 `github/main` 已被另一会话推进 4 个提交（`57270cc` 帽子/地面/背景重做 + HUD 像素重做与红心 + 匹配策略、`d361e36` 说明面板修复 + 两张换帽皮立绘 + 回归对齐、`4455196` 广告 + 皮肤 4 档定价、`d00cdc7` maker 配置）。现以 `d00cdc7` 为基线合入本地提交（备份分支 `backup/local-ui-da69bf5`）：远端功能与新版验证脚本全部保留，像素 UI 统一为 Frosty Pixel 一套。
+  - 参考：`My project (2)/searched-images/` 7 张像素按钮/面板参考图；规范（1px 网格、0 抗锯齿/0 渐变/0 圆角 2~4px 阶梯切角、外 2px 深墨→1px rim→1px 顶部高光→平涂→底部 2px 阴影带+1px 深阴影线、按钮四态同尺寸硬切、9-slice 四角 1:1、限定调色板）整理在 `assets/generators/gen_pixel_ui.py` 头部与 `scripts/config/UiSkin.lua` 头部。
+  - 新增 `assets/generators/gen_pixel_ui.py` → `assets/image/ui/px/` 34 张 PNG（`btn_<tone>_<normal|hover|pressed|disabled>` 7 色×4 态 48x48 边距 16、`card_light` 64x64 边距 24、`badge_gold/blue` 32x32 边距 12、`avatar_box` 48x48 边距 16、`tag_blue/gold` 28x28 边距 10）+ `assets/image/hud/` 9 张（`panel_{dark,surface,gold,red,blue}` 36x36 边距 12、`hp_cell`/`hp_cell_empty`、新 `heart_full`/`heart_empty` 20x20）；均带 `.meta`；`gen_hud.py` 改为兼容入口转发 `gen_pixel_ui.generate()`（远端 57270cc 的 20x20 三层环 HUD 版本被本套件统一取代，避免两套生成器互相覆盖）。
+  - `scripts/config/UiSkin.lua` 重写：`PX/SLICE/PRESSED_PADDING/TONES(6色)/TONE_ALIAS/PICK_TONES(8色)`、`SmoothButton` 输出四态 9-slice 贴图、`ApplyToneToButton`/`CardPanel`/`ApplyAvatarBox`/`BadgeProps`/`TagProps`/`BuildTheme`。
+  - `Menu.lua`：`ApplyToneToButton` 委托 UiSkin；BP `PickCard`→`SmoothButton("blue")`、`ApplyPickCardTone`→`ApplyToneToButton`；`homeModeTag_`→`TagProps("blue")`；主页卡/商店卡/设置/帮助/退出/模式说明/离线卡换 `CardPanel`；帮助弹窗 标题 28/正文 16/`maxWidth 780`/padding 24/gap 10，13 处多行标签补 `lineHeight=1.45`；设置新增「头像框（点击切换）」标题；`Text.exchangeButton`=「用 5 钻石兑换 200 金币」、`exchangeInfoFormat` 拆两行。
+  - 修 bug：① `SetLabelFont` 多行标签改 `SetHeightAuto()`（旧 `SetHeight` 关掉 autoHeight 把弹窗正文裁成单行）；② 主页头像框绝对定位覆盖立绘（消 `children=38x76 container=52x52` 警告）；③ 紧凑视口 905x509 主页卡收紧（paddingV 6/gap 4/logo 72/start 46）与商店顶栏关闭 compact 38；④ BP「▼ 你」角标 height 28/top -17；⑤ 天梯榜兑换/关闭按钮 `alignSelf="center"`。
+  - `HudSkin.lua` 增 `panelSlice=12`/`hpSize=20`/`hpGap=5`/`images.heart/heartEmpty`（并保留远端 `hpTrack`）；`Hud.lua` `PixelPanel` 用 `panelSlice`、左上血量冲突段取本地实现：3 颗 20x20 像素爱心（`heart_full`/`heart_empty`，装在 `surface` 小面板内、去 `2/3` 文本），新增 `Hud.SetLocalPlayer(p)` 并在 `Standalone.RebuildRoster` 末尾同步；远端 `4455196` 结算面板「看广告 结算金币 ×2」等代码全部保留。
+  - 补 `gen_ui.py` 缺的 `denglong_blackhat`/`xueren_garden` 立绘 → `skin_denglong_blackhat.png`、`skin_xueren_garden.png`（+`.meta`；远端 `d361e36` 已补同内容，冲突去重保留注释与两条登记，`.meta` 取远端）。
+  - 验证脚本：`validate_pause`/`validate_bp` `me`→`GetMe()`、`validate_bp` `dockCount 4→5`（自动合入）；`validate_ui_modes`/`validate_shop_wheel` 取远端新版（已按 4 档价格、三态模式循环、11 款付费皮肤 0.48 皮肤扇区、`SkinDuplicateRate` 改写）；远端 `validate_economy/hat_skins/intro/ads` 全部保留。
+  - 合并后验证（均 `COMPLETED`/`report PASS`、0 lua/resource/engine error、0 Layout Warning，输出 `My project (2)/.tmp/val2/`）：`validate_ui_modes` 32/0、`validate_help` 3/0、`validate_settings` 10/0、`validate_shop_mobile` 9/0、`validate_shop_wheel` 21/0、`validate_bp` 28/0、`validate_dpr_menu` 5/0、`validate_pause` 24/0、`validate_cloud_rank` 35/0、`validate_result` 3/0、`validate_menu` PASS、`validate_health` 17/0、`validate_frames` 19/0、`validate_economy` 41/0（首跑 1000 帧截图 `bootstrap_incomplete`，改 1700/1800 帧 PASS）、`validate_progression` 28/0、`validate_intro` 12/0。
+  - 截图目视：`.tmp/val2/ui_modes/<run>/screenshot.png`（商店像素卡 + 档位标签 + 「看广告 +200 金币 今日剩余 10/10 次」）、`.tmp/val2/help/<run>/screenshot.png`（帮助正文分行）、`.tmp/val2/result/<run>/screenshot.png`（局内 HUD 顶部比分牌 + 左上 3 颗像素红心）；重画期截图 `.tmp_view/px_*.png`（主页/设置/退出/天梯榜/移动端商店/头像框等）。
+  - 已知：`validate_ads.lua` 为纯逻辑入口（断言 27/0、0 错误），无场景渲染导致截图全黑、工具层 RESULT FAIL（与远端 `4455196` 记录一致）；联机预览连远端旧构建测试服，开局血量以本地单机为准。
 - **2026-12-18 续 11（商店滚动大卡 + 幸运转盘 + 钻石 + 新手体验局 + 开局入场演出 + 像素世界 + 去跳板）**：
   - 商店（`Menu.lua`）：滚动大卡 + 双页签「角色皮肤 / 幸运转盘」；桌面 1920x1080 卡片 1360x920 / 3 列（item 432 / 立绘 228 / 按钮高 54）/ content 2873 / view 703；手机 DPR=3（基准 905x509）卡片 767x455 / 3 列（item 242 / 立绘 117 / 按钮高 44）/ content 1806 / view 292；网格 `allowOverflow=true` 消 flexWrap 溢出误报；去掉商店「完成对局获得金币…」文案；`ApplyTopBars`+`DetectMobilePlatform` 顶栏两档（桌面 avatar 52/徽章 126x40/图标 22/字号 16；手机 40/102x34/18/14）；`SetMobileOverride(true/false/nil)` 供测试注入。
   - 幸运转盘（`Settings.Wheel`/`Profile.SpinWheel`）：单抽 2 钻、十连 18 钻；8 扇区 30金币 w24 / 1钻石 w16 / 60金币 w14 / 皮肤 w6 / 20金币 w26 / 3钻石 w5 / 80金币 w9 / 5钻石 w3（和 103）；皮肤优先未拥有付费款，集齐折 120 金币；旋转 `base=-targetAngle; m=floor((wheelRot_-720-base)/360)` 保证 `(angle+rot)%360==0`；纯本地 Profile 不走网络；钻石 `DiamondBase=1`/`DiamondWinBonus=1`/`MaxDiamondReward=4`（`Profile` 新增 `diamonds/totalDiamonds/wheelSpins`、`CalcDiamondReward/SpinWheel/SetWheelRandom/AddDiamonds/GetDiamonds`；结算/HUD 显示钻石）。

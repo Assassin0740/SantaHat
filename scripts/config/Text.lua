@@ -253,8 +253,8 @@ Text.leaderboardStatusFormat = "前 %d 名 · 我的名次：%s"
 Text.leaderboardNotRanked = "未上榜"
 
 -- 钻石兑金币（排位面板内）
-Text.exchangeButton = "用 5 钻石兑换金币"
-Text.exchangeInfoFormat = "钻石 %d · 1 钻石 = %d 金币 · 今日还可换 %d 钻 / 本周 %d 钻"
+Text.exchangeButton = "用 5 钻石兑换 200 金币"
+Text.exchangeInfoFormat = "钻石 %d · 1 钻石 = %d 金币\n今日还可换 %d 钻 / 本周 %d 钻"
 Text.exchangeOkFormat = "兑换成功：-%d 钻石，+%d 金币"
 Text.exchangeFailFormat = "兑换失败：钻石不足或超出今日/本周额度"
 Text.leaderboardRowFormat = "#%d  %s  %d 分  %d 胜"

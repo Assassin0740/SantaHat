@@ -1,5 +1,50 @@
 # 变更记录（CHANGELOG）
 
+## 2026-12-21（像素 UI 重画并入远端基线：Frosty Pixel 9-slice 套件 + 菜单/HUD 接入 + 与 12-19~12-20 远端改动合并）
+
+> 本地在 `39a0486` 上重画像素 UI 后推送被拒：`github/main` 已被另一个会话推进 4 个提交（`57270cc` 帽子/地面/背景重做 + HUD 像素重做与血量红心 + 匹配策略、`d361e36` 说明面板修复 + 补两张立绘 + 回归对齐、`4455196` 广告系统 + 皮肤 4 档定价、`d00cdc7` maker 配置）。本提交把本地改动变基到 `d00cdc7` 之上（原提交 `da69bf5` 保留在备份分支 `backup/local-ui-da69bf5`），保留远端全部新功能与新版验证脚本，冲突处按「统一 Frosty Pixel 一套视觉、保留远端功能」解决。
+
+### 0. 参考与规范（先找好看的像素 UI，再对照重画）
+- 参考图 7 张（`My project (2)/searched-images/`）：像素按钮 / 面板九宫格 / 图标徽章样例；规范来源 stylekit.top、designforai.dev、dodio12138/pixel-hud-ui、colorosse Dusk、ciyo.ai 9-slice。
+- 落地规范：1px 网格、0 抗锯齿、0 渐变、0 圆角（2~4px 阶梯切角做「像素圆角」）；分层描边 = 外 2px 深墨 → 1px 色相描边(rim) → 1px 顶部内高光 → 平涂主体 → 底部 2px 阴影带 + 1px 深阴影线；按钮四态同尺寸硬切（hover 提亮并点亮最外圈，pressed 整面下沉 2px、去顶部高光 + `pressedPadding {2,0,-2}` 文本同步下沉）；9-slice 四角 1:1 固定、边/中拉伸只放纯色与直线避免接缝；限定调色板（夜空靛蓝 / 冰白 / 暖金 / 珊瑚红 / 松石蓝 / 紫罗兰）；文字靠深色字或底板保证对比。
+
+### 1. 贴图套件（新增 `assets/generators/gen_pixel_ui.py`）
+- 输出 `assets/image/ui/px/`（34 张 + `.meta`，共 68 个文件）：`btn_<tone>_<normal|hover|pressed|disabled>.png` 7 色（red/blue/green/gold/purple/teal/gray）× 4 态（48x48，九宫格边距 16；UiSkin 的 `TONES` 用前 6 色，gray 为禁用灰备用）、`card_light.png`(64x64,边距 24)、`badge_gold.png`/`badge_blue.png`(32x32,边距 12)、`avatar_box.png`(48x48,边距 16)、`tag_blue.png`/`tag_gold.png`(28x28,边距 10)。
+- 输出 `assets/image/hud/`：重画 5 张九宫格面板 `panel_{dark,surface,gold,red,blue}.png`（36x36，分层描边 + 顶部高光带 + 角部雪点 + 底部阴影带，边距 12）、`hp_cell.png`/`hp_cell_empty.png`（16x16 兼容血格，已换像素爱心缩小版），新增 `heart_full.png`/`heart_empty.png`（20x20 像素爱心，HUD 主用）——共 9 张。
+- 生成器自带 `--sheet` 导出 4x 预览拼图；`gen_hud.py`（远端 57270cc 重写为 20x20 三层环 + 16x16 爱心）改为**兼容入口**：转发 `gen_pixel_ui.generate()`，保证主界面与 HUD 同一套描边语言，并与 `HudSkin.panelSlice=12`/`hpSize=20` 配套；生成 41 张幂等。
+
+### 2. `scripts/config/UiSkin.lua` 重写为 Frosty Pixel 9-slice 皮肤
+- 目录常量 `PX = "image/ui/px/"`；九宫格边距 `BUTTON_SLICE={16,16,16,16}`、`CARD_SLICE=24`、`BADGE_SLICE=12`、`AVATAR_SLICE=16`、`TAG_SLICE=10`；硬投影按钮 3px / 卡片 4px / 徽章 3px（blur=0）；`PRESSED_PADDING={2,0,-2}`。
+- `TONES` 6 色（fill/hover/pressed/text/rim/hi + 四态贴图路径）、`TONE_ALIAS`（primary→red、secondary→blue、lime→green、pink→red）；`PICK_TONES` 8 色（BP 重复选角轮换）。
+- 辅助函数：`SmoothButton(tone, props)` 输出 `backgroundImage/hoverBackgroundImage/pressedBackgroundImage/disabledBackgroundImage` + `backgroundFit="sliced"` + `pressedBoxShadow=false` + `pressedPadding`，不再用纯色/渐变背景；`ApplyToneToButton`、`CardPanel`、`ApplyAvatarBox`、`BadgeProps("coin"|"diamond")`、`TagProps("blue"|"gold")`；`BuildTheme` 组件边框归零、圆角全 0。
+- 冲突取舍：本文件整文件取本地版本（远端 57270cc 给 `PIXEL_SHADOW_BUTTON` 加的三层硬边被贴图内烘焙的高光/描边/硬投影取代）。
+
+### 3. `scripts/ui/Menu.lua` 合并结果
+- 保留远端 `4455196` 的广告位（皮肤商店页「看广告 +200 金币 / 今日剩余 N/10 次」、转盘页免费抽/钻石位、0.6s 防连点、播放中/用尽禁用）与 `d361e36` 的档位标签 `tierLabel`/`Menu.SkinTierText`；冲突的商店卡片合并为 `UI.Panel(CardPanel { ... children = { nameLabel, roleLabel, tierLabel, box, btn } })`。
+- 本地样式：`ApplyToneToButton` 委托 UiSkin；BP `PickCard`→`SmoothButton("blue")`、`ApplyPickCardTone`→`ApplyToneToButton`；`homeModeTag_`→`TagProps("blue")`；主页卡/商店卡/设置/帮助/退出/模式说明/离线卡换 `CardPanel`；帮助弹窗 标题 28 / 正文 16 / `maxWidth 780` / `padding 24` / `gap 10`，13 处多行标签补 `lineHeight=1.45`；设置新增「头像框（点击切换）」标题。
+- **修复：多行标签被裁成细条**。根因：`SetLabelFont` 对所有标签都 `SetHeight(...)`，会置 `userSetHeight_=true; autoHeight_=false`；现对 `whiteSpace=="normal"` 或含 `\n` 的标签只改字号并 `SetHeightAuto()`。远端 `d361e36` 在帮助循环里「只改字号不改高度」的临时写法被此修复替代（冲突行取 `SetLabelFont(lbl, compact and 12 or 16)`）。
+- **修复：主界面头像框溢出**。头像框从与立绘竖直堆叠改为 `position="absolute"` 铺满立绘框、作为立绘子节点覆盖其上（消除 `children=38x76, container=52x52` 布局警告）。
+- **修复紧凑视口（905x509）溢出**：`ApplyDensity` 紧凑档主页卡 `paddingVertical 10→6`、`gap 7→4`、`homeLogo_` 高 `82→72`、`startButton_` 高 `50→46`；商店顶栏关闭按钮 compact `closeH 44→38`。
+- **修复 BP「▼ 你」角标溢出**：外层 `top -14→-17`，内层黄底标签 `height 22→28`（内容高 21 < 文字 23，中心点不变）。
+- **修复天梯榜面板按钮被拉伸**：兑换（gold）与关闭（purple）按钮加 `alignSelf="center"`。
+- `scripts/config/Text.lua`（自动合并）：本地 `exchangeButton`「用 5 钻石兑换 200 金币」+ `exchangeInfoFormat` 拆两行；远端广告相关文案全部保留。
+
+### 4. `scripts/ui/Hud.lua` + `scripts/config/HudSkin.lua` 合并结果
+- 冲突的血量段取本地实现：3 颗 20x20 像素爱心（`heart_full`/`heart_empty`，`HudImage` + `nvgImagePattern` 最近邻绘制，装在 `surface` 小面板内，`ins.left+12 / ins.top+50`，`hpSize=20 / hpGap=5`）；同时保留远端 `HudSkin.color.hpTrack` token。
+- `HudSkin`：`panelSlice=12`、`hpSize=20`、`hpGap=5`、`images.heart/heartEmpty` + 远端 `hpTrack`；`PixelPanel` 九宫格切片用 `Skin.panelSlice or Skin.borderWidth`。
+- 保留远端 `4455196` 结算面板「看广告 结算金币 ×2」等全部新增代码；保留本地 `Hud.SetLocalPlayer(p)` + `network/Standalone.lua` `RebuildRoster` 末尾同步（席位重建后 HUD 血量读新对象）。
+
+### 5. 保留的远端改动（未回退）
+- `57270cc`：帽子改回第一代 12 张帽皮、地面雪 4 变体、背景/极光/雪山接缝重做、排位匹配策略 `config/Matchmaking.lua`、`SkyFx/View/Server/Client/Standalone` 等。
+- `d361e36`：说明面板文字重叠修复、`gen_ui.py` 两张换帽皮立绘 `denglong_blackhat`/`xueren_garden`（本文件冲突去重：保留注释与两条登记，PNG 与远端逐字节一致，`.meta` 取远端）、`validate_economy/hat_skins/intro/shop_wheel/ui_modes` 对齐 v3。
+- `4455196`：广告系统 `config/Ads.lua` + `ads/Ads.lua` + `validate_ads.lua`、皮肤 4 档定价 600/1200/2400/4800、结算翻倍、`Profile` 钻石/转盘券/广告次数。
+- `validate_ui_modes.lua` / `validate_shop_wheel.lua` 取远端新版（已适配 4 档价格、三态模式循环、11 款付费皮肤 0.48 皮肤扇区、`SkinDuplicateCoins` 删除改 `SkinDuplicateRate=0.1`）；`validate_pause.lua`/`validate_bp.lua` 的 `GetMe()` 与 `dockCount=5` 自动合入。
+
+### 6. 合并后实测（`--mode both --network`，输出 `My project (2)/.tmp/val2/<name>/<run>/`）
+- 全部 `COMPLETED` / `report PASS` / `lua_errors=0` / `resource_errors=0` / `engine_errors=0` / `LayoutWarnings=0`：`validate_ui_modes` 32/0、`validate_help` 3/0、`validate_settings` 10/0、`validate_shop_mobile` 9/0、`validate_shop_wheel` 21/0、`validate_bp` 28/0、`validate_dpr_menu` 5/0、`validate_pause` 24/0、`validate_cloud_rank` 35/0、`validate_result` 3/0、`validate_menu` PASS、`validate_health` 17/0、`validate_frames` 19/0、`validate_economy` 41/0（首跑 1000 帧截图 `bootstrap_incomplete`，按远端口径改 1700/1800 帧后 PASS）、`validate_progression` 28/0、`validate_intro` 12/0。
+- `validate_ads`：断言 27/0、0 lua/resource/engine error、0 LayoutWarning；脚本为纯逻辑入口无场景渲染，截图近全黑，工具层 RESULT FAIL（与远端 `4455196` 记录一致）。
+- 截图目视：`.tmp/val2/ui_modes/.../screenshot.png`（合并后商店：像素卡 + 档位标签「经典·免费 / 普通 / 稀有 / 传说」+「看广告 +200 金币 今日剩余 10/10 次」）、`.tmp/val2/help/.../screenshot.png`（帮助正文多行清晰不重叠、绿色像素按钮）、`.tmp/val2/result/.../screenshot.png`（局内 HUD：顶部蓝/金/红像素比分牌、左上 3 颗像素红心、像素提示条）。
+
 ## 2026-12-19 续五（看广告得金币 / 转盘看广告得物品 / 皮肤分档定价）
 
 > 本轮在 **3K-20251226ONPC** 上执行（`D:\Unity Project\SnowHatMaker`，基线 `d361e36`）。价格与广告位由主控直接拍板，5 路并行落地，主控负责接线与回归。

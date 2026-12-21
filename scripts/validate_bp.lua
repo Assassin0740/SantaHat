@@ -22,7 +22,7 @@ Profile.SetTutorialSeen(true)
 Standalone.Start()
 
 local sim = Standalone.GetSim()
-local me = Standalone.GetLocalPlayer()
+local function GetMe() return Standalone.GetLocalPlayer() end
 local pass, fail = 0, 0
 local t, phase, ticks = 0, "home", 0
 
@@ -83,9 +83,9 @@ local function RunFlow()
         and hs.backdropImage == nil and type(hs.scrimAlpha) == "number" and hs.scrimAlpha < 128,
         string.format("attract=%s active=%s bg=%s scrim=%s", tostring(sim.attract),
             tostring(Standalone.IsAttractActive()), tostring(hs.backdropImage), tostring(hs.scrimAlpha)))
-    -- 球球大作战风主界面信息：大号开始按钮 / 模式标签 / 当前角色 / 右上角金币 / 底部 4 个快捷入口
+    -- 球球大作战风主界面信息：大号开始按钮 / 模式标签 / 当前角色 / 右上角金币 / 底部 5 个快捷入口
     Check("home_ui_info", hs.startText == "开始游戏" and type(hs.modeTag) == "string" and hs.modeTag ~= ""
-        and type(hs.charText) == "string" and hs.charText ~= "" and hs.coinsText ~= nil and hs.dockCount == 4,
+        and type(hs.charText) == "string" and hs.charText ~= "" and hs.coinsText ~= nil and hs.dockCount == 5,
         string.format("start=%s mode=%s char=%s coins=%s dock=%d", tostring(hs.startText),
             tostring(hs.modeTag), tostring(hs.charText), tostring(hs.coinsText), hs.dockCount))
     Check("home_bp_hidden", st.bpVisible == false and st.pickCount == #Settings.CharacterOrder,
@@ -191,7 +191,7 @@ local function RunFlow()
     end
     table.sort(detail)
     Check("match_uses_bp_picks", matchOk, table.concat(detail, " "))
-    Check("local_char_matches", me ~= nil and me.charId == "qiezi", "local=" .. tostring(me and me.charId))
+    Check("local_char_matches", GetMe() ~= nil and GetMe().charId == "qiezi", "local=" .. tostring(GetMe() and GetMe().charId))
 
     -- 8) 回到选角 → 重新进入 BP，固定一组含重复的选角供截图
     Standalone.BackToSelect()

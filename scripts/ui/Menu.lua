@@ -45,15 +45,7 @@ end
 ---@param tone table BTN_TONES 条目
 local function ApplyToneToButton(btn, tone)
     if btn == nil or btn.SetProp == nil or tone == nil then return end
-    btn:SetProp("backgroundColor", tone.fill)
-    btn:SetProp("hoverBackgroundColor", tone.hover)
-    btn:SetProp("pressedBackgroundColor", tone.pressed)
-    btn:SetProp("borderColor", tone.rim)
-    btn:SetProp("textColor", tone.text)
-    btn:SetProp("boxShadow", tone.shadow)
-    btn:SetProp("borderWidth", 2)
-    btn:SetProp("borderRadius", 0)
-    btn:SetProp("backgroundGradient", nil)
+    require("config.UiSkin").ApplyToneToButton(btn, tone)
 end
 
 -- 通用卡片面板像素样式见 config.UiSkin.CARD_STYLE
@@ -1203,7 +1195,7 @@ local function PickCard(id)
         children = { avatarBox, nameLabel, roleLabel, traitLabel },
     }
     local blue = BTN_TONES.blue
-    local btn = UI.Button({
+    local btn = UI.Button(SmoothButton("blue", {
         variant = "secondary",
         height = 124,
         flex = 1,
@@ -1211,13 +1203,7 @@ local function PickCard(id)
         flexShrink = 1,
         minWidth = 0,
         padding = 4,
-        borderRadius = 0,
-        borderWidth = 2,
-        borderColor = blue.rim,
-        backgroundColor = blue.fill,
-        hoverBackgroundColor = blue.hover,
-        pressedBackgroundColor = blue.pressed,
-        boxShadow = blue.shadow,
+        paddingHorizontal = 4,
         alignItems = "center",
         justifyContent = "center",
         onClick = function()
@@ -1226,7 +1212,7 @@ local function PickCard(id)
             Menu.RefreshSelection()
         end,
         children = { content },
-    })
+    }))
     local card = {
         btn = btn, avatarBox = avatarBox, portrait = portrait,
         nameLabel = nameLabel, roleLabel = roleLabel, traitLabel = traitLabel,
@@ -1244,15 +1230,7 @@ end
 local function ApplyPickCardTone(card, isSelected)
     if card == nil then return end
     local tone = isSelected and BTN_TONES.gold or BTN_TONES.blue
-    local btn = card.btn
-    btn:SetProp("backgroundColor", tone.fill)
-    btn:SetProp("hoverBackgroundColor", tone.hover)
-    btn:SetProp("pressedBackgroundColor", tone.pressed)
-    btn:SetProp("borderColor", tone.rim)
-    btn:SetProp("boxShadow", tone.shadow)
-    btn:SetProp("borderWidth", 2)
-    btn:SetProp("borderRadius", 0)
-    btn:SetProp("backgroundGradient", nil)
+    ApplyToneToButton(card.btn, tone)
     if isSelected then
         card.nameLabel:SetFontColor({ 104, 44, 0, 255 })
         card.roleLabel:SetFontColor({ 132, 66, 4, 255 })
@@ -1340,7 +1318,7 @@ local function SlotCard(index)
         slot.arrow = UI.Panel {
             id = "bpYouArrow",
             position = "absolute",
-            top = -14,
+            top = -17,
             left = 0,
             right = 0,
             alignItems = "center",
@@ -1352,7 +1330,7 @@ local function SlotCard(index)
                     alignItems = "center",
                     justifyContent = "center",
                     paddingHorizontal = 8,
-                    height = 22,
+                    height = 28,
                     borderRadius = 0,
                     borderWidth = 2,
                     borderColor = { 176, 92, 0, 255 },
@@ -1660,6 +1638,7 @@ function Menu.Build()
         fontColor = { 255, 84, 70, 255 },
         textAlign = "center",
         whiteSpace = "normal",
+        lineHeight = 1.45,
         maxWidth = "100%",
         visible = false,
     }
@@ -1757,8 +1736,9 @@ function Menu.Build()
     -- 左上角：玩家头像 + 昵称 + 当前角色（球球大作战主界面左上角的玩家信息）
     homeLevelInfo_ = homeLevelInfo_ or {}
     homeLevelInfo_.frame = UI.Panel {
-        width = 38,
-        height = 38,
+        -- 头像框覆盖在立绘之上（绝对定位铺满立绘框，避免与立绘竖直堆叠溢出头像盒）
+        position = "absolute",
+        top = 0, left = 0, right = 0, bottom = 0,
         backgroundImage = Settings.FramePortraitPath(Profile.GetEquippedFrame()),
         backgroundFit = "contain",
         pointerEvents = "none",
@@ -1769,6 +1749,7 @@ function Menu.Build()
         borderRadius = 0,
         backgroundImage = Settings.SkinPortraitPath(Profile.GetEquippedSkinId(selected_)),
         backgroundFit = "contain",
+        children = { homeLevelInfo_.frame },
     }
     homeAvatarBox_ = UI.Panel(ApplyAvatarBox({
         width = 52,
@@ -1776,7 +1757,7 @@ function Menu.Build()
         alignItems = "center",
         justifyContent = "center",
         flexShrink = 0,
-        children = { homeLevelInfo_.frame, homePortrait_ },
+        children = { homePortrait_ },
     }, 52))
     homeNameLabel_ = UI.Label {
         id = "homeName",
@@ -1918,24 +1899,17 @@ function Menu.Build()
         backgroundFit = "contain",
         flexShrink = 0,
     }
-    homeModeTag_ = UI.Label {
+    homeModeTag_ = UI.Label(require("config.UiSkin").TagProps("blue", {
         id = "homeModeTag",
         text = "",
-        fontSize = 13,
+        fontSize = 14,
         fontWeight = "bold",
         fontColor = { 255, 255, 255, 255 },
         textAlign = "center",
         whiteSpace = "nowrap",
-        paddingHorizontal = 14,
-        paddingVertical = 4,
-        borderRadius = 0,
-        backgroundColor = { 44, 132, 250, 250 },
-        borderWidth = 2,
-        borderColor = { 255, 255, 255, 235 },
-        boxShadow = {
-            { x = 3, y = 3, blur = 0, spread = 0, color = { 10, 52, 140, 170 } },
-        },
-    }
+        paddingHorizontal = 16,
+        paddingVertical = 5,
+    }))
     startButton_ = UI.Button(SmoothButton("gold", {
         id = "homeStartButton",
         text = Menu.StartText(),
@@ -1966,24 +1940,16 @@ function Menu.Build()
         textAlign = "center",
         whiteSpace = "nowrap",
     }
-    homeCard_ = UI.Panel {
+    homeCard_ = UI.Panel(CardPanel {
         id = "homeCard",
         width = "86%",
         maxWidth = 440,
-        paddingVertical = 20,
+        paddingVertical = 22,
         paddingHorizontal = 24,
         gap = 12,
         alignItems = "center",
-        -- 半透冰蓝像素卡：演示对局（角色/雪球/帽子）透出来，深海军蓝文字保持可读
-        backgroundColor = { 210, 234, 255, 176 },
-        borderRadius = 0,
-        borderWidth = 2,
-        borderColor = { 255, 255, 255, 200 },
-        boxShadow = {
-            { x = 4, y = 4, blur = 0, spread = 0, color = { 6, 22, 64, 140 } },
-        },
         children = { homeLogo_, homeModeTag_, startButton_, homeSubtitle_, homeControls_ },
-    }
+    })
     local homeCenter_ = UI.Panel {
         id = "homeCenter",
         flex = 1,
@@ -2232,6 +2198,13 @@ function Menu.Build()
                         gap = 12,
                         children = { muteToggle_, musicToggle_ },
     },
+                    UI.Label {
+                        text = "头像框（点击切换）",
+                        fontSize = 13,
+                        fontWeight = "bold",
+                        fontColor = BROWN_TEXT,
+                        textAlign = "left",
+                    },
     UI.Panel {
         flexDirection = "row",
         flexWrap = "wrap",
@@ -2374,6 +2347,7 @@ function Menu.Build()
                         fontColor = BROWN_TEXT,
                         textAlign = "center",
                         whiteSpace = "normal",
+                        lineHeight = 1.45,
                         maxWidth = "100%",
                     },
                     UI.Panel {
@@ -2410,19 +2384,20 @@ function Menu.Build()
     helpLineLabels_ = {}
     helpTitleLabel_ = UI.Label {
         text = Text.helpTitle,
-        fontSize = 24,
-                                fontWeight = "bold",
-            fontColor = BROWN_DARK,
+        fontSize = 28,
+        fontWeight = "bold",
+        fontColor = BROWN_DARK,
         textAlign = "center",
     }
     local helpChildren = { helpTitleLabel_ }
     for _, line in ipairs(HELP_LINES) do
         local lbl = UI.Label {
             text = line,
-            fontSize = 13,
+            fontSize = 16,
             fontColor = BROWN_TEXT,
             textAlign = "left",
             whiteSpace = "normal",
+            lineHeight = 1.45,
             maxWidth = "100%",
         }
         helpLineLabels_[#helpLineLabels_ + 1] = lbl
@@ -2446,9 +2421,9 @@ function Menu.Build()
     helpChildren[#helpChildren + 1] = helpOkButton_
     helpCard_ = UI.Panel(CardPanel {
         width = "94%",
-        maxWidth = 620,
-        padding = 20,
-        gap = 8,
+        maxWidth = 780,
+        padding = 24,
+        gap = 10,
         alignItems = "stretch",
         children = helpChildren,
     })
@@ -2482,6 +2457,7 @@ function Menu.Build()
             fontColor = BROWN_TEXT,
             textAlign = "left",
             whiteSpace = "normal",
+            lineHeight = 1.45,
             maxWidth = "100%",
             visible = modeLines[i] ~= nil,
         }
@@ -2532,6 +2508,7 @@ function Menu.Build()
         fontColor = BROWN_TEXT,
         textAlign = "center",
         whiteSpace = "normal",
+        lineHeight = 1.45,
         maxWidth = "100%",
     }
     mmPanel_ = UI.Panel {
@@ -2643,6 +2620,7 @@ function Menu.Build()
         fontColor = BROWN_DARK,
         textAlign = "center",
         whiteSpace = "normal",
+        lineHeight = 1.45,
         maxWidth = "100%",
     }
     shopTitleLabel_ = UI.Label {
@@ -2766,20 +2744,13 @@ function Menu.Build()
                 end,
             }))
             skinButtons_[skin.id] = btn
-            local card = UI.Panel {
+            local card = UI.Panel(CardPanel {
                 id = "shopCard_" .. skin.id,
-                padding = 12,
+                padding = 14,
                 gap = 8,
                 alignItems = "center",
-                borderRadius = 0,
-                borderWidth = 2,
-                borderColor = { 120, 190, 255, 220 },
-                backgroundColor = { 236, 246, 255, 250 },
-                boxShadow = {
-                    { x = 4, y = 4, blur = 0, spread = 0, color = { 16, 62, 168, 130 } },
-                },
                 children = { nameLabel, roleLabel, tierLabel, box, btn },
-            }
+            })
             local entry = {
                 skinId = skin.id, charId = charId, skin = skin,
                 card = card, nameLabel = nameLabel, roleLabel = roleLabel,
@@ -2898,6 +2869,7 @@ function Menu.Build()
         fontColor = BROWN_TEXT,
         textAlign = "center",
         whiteSpace = "normal",
+        lineHeight = 1.45,
         maxWidth = "100%",
     }
     wheelResultLabel_ = UI.Label {
@@ -2907,6 +2879,7 @@ function Menu.Build()
         fontColor = BROWN_DARK,
         textAlign = "center",
         whiteSpace = "normal",
+        lineHeight = 1.45,
         maxWidth = "100%",
         height = 32,
     }
@@ -3056,6 +3029,7 @@ function Menu.Build()
         fontColor = BROWN_DARK,
         textAlign = "center",
         whiteSpace = "normal",
+        lineHeight = 1.45,
         maxWidth = "100%",
     }
     offlinePanel_ = UI.Panel {
@@ -3082,6 +3056,7 @@ function Menu.Build()
                         fontColor = BROWN_TEXT,
                         textAlign = "center",
                         whiteSpace = "normal",
+                        lineHeight = 1.45,
                         maxWidth = "100%",
                     },
                     UI.Button(SmoothButton("red", {
@@ -3109,6 +3084,7 @@ function Menu.Build()
         fontColor = BROWN_TEXT,
         textAlign = "center",
         whiteSpace = "normal",
+        lineHeight = 1.45,
         maxWidth = "100%",
     }
     b.exchangeInfo = UI.Label {
@@ -3117,6 +3093,7 @@ function Menu.Build()
         fontColor = BROWN_TEXT,
         textAlign = "center",
         whiteSpace = "normal",
+        lineHeight = 1.45,
         maxWidth = "100%",
     }
     b.exchangeMsg = UI.Label {
@@ -3125,6 +3102,7 @@ function Menu.Build()
         fontColor = BROWN_TEXT,
         textAlign = "center",
         whiteSpace = "normal",
+        lineHeight = 1.45,
         maxWidth = "100%",
     }
     local boardRows = {}
@@ -3176,6 +3154,7 @@ function Menu.Build()
                         text = Text.exchangeButton,
                         variant = "secondary",
                         fontSize = 14,
+                        alignSelf = "center",
                         onClick = function()
                             Menu.DoExchange()
                         end,
@@ -3185,6 +3164,7 @@ function Menu.Build()
                         text = Text.leaderboardClose,
                         variant = "primary",
                         fontSize = 16,
+                        alignSelf = "center",
                         onClick = function()
                             Menu.HideLeaderboard()
                         end,
@@ -3272,6 +3252,14 @@ local function SetLabelFont(lbl, fontSize, lineHeight)
     if lbl == nil or lbl.SetFontSize == nil then return end
     local lh = lineHeight or 1.4
     lbl:SetFontSize(fontSize)
+    -- 多行（whiteSpace=normal / 含 \n）标签必须保持内容驱动高度，否则换行文字会被单行高度裁掉
+    local props = lbl.props or {}
+    local text = props.text or ""
+    local multiline = props.whiteSpace == "normal" or string.find(text, "\n", 1, true) ~= nil
+    if multiline then
+        if lbl.SetHeightAuto ~= nil then lbl:SetHeightAuto() end
+        return
+    end
     if lbl.SetHeight ~= nil then
         -- 与 Label 构造时一致：fontSize(pt) × 96/72(pt→px) × 行高倍率 向上取整
         lbl:SetHeight(math.ceil(fontSize * (96 / 72) * lh))
@@ -3340,7 +3328,7 @@ local function ShopDensityConfig(compact, isMobile, vw, vh, availW, availH)
     local pillPad = compact and 8 or 12
     local pillGap = compact and 4 or 6
     local titleFont = compact and 19 or 26
-    local closeH = compact and 44 or 46
+    local closeH = compact and 38 or 46
     local closeW = compact and 78 or 120
     local closeFont = compact and 14 or 18
     local closePad = compact and 6 or 12
@@ -3663,16 +3651,16 @@ ApplyDensity = function()
     compactApplied_ = compact
 
     -- 主界面：顶部玩家信息 / 中央半透明主卡 / 底部悬浮快捷坞
-    homeCard_:SetProp("paddingVertical", compact and 10 or 20)
+    homeCard_:SetProp("paddingVertical", compact and 6 or 20)
     homeCard_:SetProp("paddingHorizontal", compact and 16 or 24)
-    homeCard_:SetProp("gap", compact and 7 or 12)
+    homeCard_:SetProp("gap", compact and 4 or 12)
     homeCard_:SetProp("borderRadius", 0)
     if homeLogo_ then
         homeLogo_:SetProp("width", compact and 200 or 300)
-        homeLogo_:SetProp("height", compact and 82 or 124)
+        homeLogo_:SetProp("height", compact and 72 or 124)
     end
     if startButton_ then
-        startButton_:SetProp("height", compact and 50 or 72)
+        startButton_:SetProp("height", compact and 46 or 72)
         startButton_:SetProp("fontSize", HomeStartFontSize())
     end
 
@@ -3749,14 +3737,9 @@ ApplyDensity = function()
         -- 10 角色后说明行更长：紧凑屏进一步收紧内边距/行间距并缩小说明字号，保证 905x509 基准视口不纵向溢出
         helpCard_:SetProp("padding", compact and 8 or 20)
         helpCard_:SetProp("gap", compact and 2 or 8)
-        if helpTitleLabel_ then SetLabelFont(helpTitleLabel_, compact and 20 or 24) end
+        if helpTitleLabel_ then SetLabelFont(helpTitleLabel_, compact and 20 or 28) end
         for _, lbl in ipairs(helpLineLabels_ or {}) do
-            -- 说明行是 whiteSpace="normal" 的自动换行文本：SetLabelFont 会把高度钉成「单行」，
-            -- 折行后的第 2 行就会压在下一行上（实测 1920x1080 教程面板三段全部重叠）。
-            -- 这里只改字号，让 Label 自己按折行结果撑高。
-            if lbl ~= nil and lbl.SetFontSize ~= nil then
-                lbl:SetFontSize(compact and 12 or 13)
-            end
+            SetLabelFont(lbl, compact and 12 or 16)
         end
         if helpOkButton_ then
             helpOkButton_:SetProp("height", compact and 44 or 48)
