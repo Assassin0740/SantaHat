@@ -16,6 +16,7 @@ local Entities = require("game.Entities")
 local World = require("core.World")
 local Menu = require("ui.Menu")
 local Hud = require("ui.Hud")
+local Bot = require("game.Bot")
 
 Standalone.Start()
 
@@ -183,6 +184,9 @@ Standalone.onTick = function(dt)
             Check("tutorial_hint_active", Hud.tutorial == true and type(Hud.tutorialText) == "string"
                 and #Hud.tutorialText > 0,
                 string.format("tutorial=%s text=%s", tostring(Hud.tutorial), tostring(Hud.tutorialText)))
+            -- 首局教学局固定用「简单」AI（不改玩家难度选择）
+            Check("tutorial_ai_easy", Bot.GetDifficulty().name == "简单",
+                "bot=" .. tostring(Bot.GetDifficulty().name))
             assetTimer = 0
         end
         -- 像素贴图是异步加载的：进入对局后最多等 8 秒再判定，避免和加载时序抢跑

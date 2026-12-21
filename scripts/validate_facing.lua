@@ -78,7 +78,12 @@ Standalone.onTick = function(dt)
 
     if phase == "menu" then
         if t > 0.6 then
-            -- 先清空 AI 单独验证玩家朝向/投掷点，稍后恢复 AI 采样
+            Profile.SetTutorialSeen(true)
+            Menu.HideHelp()
+            Standalone.StartMatch("lazi")
+            -- StartMatch 会重建席位（旧玩家对象全部销毁）：必须刷新本地玩家引用，
+            -- 再存下新一批 AI 并暂时停掉，先清空 AI 单独验证玩家朝向/投掷点，稍后恢复 AI 采样
+            me = Standalone.GetLocalPlayer()
             savedBots = sim.bots
             sim.bots = {}
             -- 其余玩家决策清掉后身体仍站在原地挡住本地玩家（玩家之间互相碰撞），
@@ -88,9 +93,6 @@ Standalone.onTick = function(dt)
                     pcall(function() p.body:SetEnabled(false) end)
                 end
             end
-            Profile.SetTutorialSeen(true)
-            Menu.HideHelp()
-            Standalone.StartMatch("lazi")
             phase = "countdown"
             timer = 0
         end

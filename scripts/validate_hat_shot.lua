@@ -104,8 +104,8 @@ Standalone.onTick = function(dt)
             local visHalf = ((ws and ws[2]) or (38 / Settings.BasePpu)) * 0.5 * (H.DrawScale or 1.0)
             P("CONFIG DrawScale=%.3f ColliderHalf=%.3f visualHalf=%.4f groundTop=%.4f",
                 H.DrawScale or 1.0, H.ColliderHalf or 0, visHalf, groundTop)
-            P("CONFIG Carry HeadBaseY=%.3f SideOffsetX=%.3f StackOffsetY=%.3f",
-                C.HeadBaseY or 0, C.SideOffsetX or 0, C.StackOffsetY or 0)
+            P("CONFIG Carry HeadTopY=%.3f HatBrimOverlapY=%.3f StackOffsetY=%.3f",
+                C.HeadTopY or 0, C.HatBrimOverlapY or 0, C.StackOffsetY or 0)
             local n, floating, resting = 0, 0, 0
             for id, hat in pairs(Entities.Hats) do
                 n = n + 1

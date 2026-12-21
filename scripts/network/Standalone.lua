@@ -287,6 +287,9 @@ function Standalone.StartMatch(charId, picks, tutorial)
     -- 按当前模式重建席位：duel=1v1（蓝本地 1 人 + 红 AI 1 人），其余=3v3
     sim_.mode = (mode_ == "duel") and "duel" or "team"
     sim_.matchCfg = (sim_.mode == "duel") and Settings.Duel or Settings.Match
+    -- 首局新手体验局这一局统一用「简单」AI：新手还在看分步提示，不该被普通/困难 AI 快速打空血量；
+    -- 不改进玩家选择的难度（difficulty_/HUD 不变），下一局开局或返回选角时恢复
+    Bot.SetDifficulty((tutorial == true) and Settings.Difficulty.Easy or difficulty_)
     RebuildRoster()
     RestoreLocalSeat()
 
@@ -300,7 +303,10 @@ function Standalone.StartMatch(charId, picks, tutorial)
             if type(pick) == "string" then
                 assignments[p.id] = pick
             else
-                assignments[p.id] = Util.Pick(Settings.CharacterOrder)
+                -- 没传选角（如首局教学直接开局）：角色沿用 RebuildRoster 的默认席位（各不相同），
+                -- 不再用随机结果覆盖，避免随机序列碰巧连出同一个角色、整张结算榜全像同一个人；
+                -- 仍消耗一次随机数以保持后续对局随机序列不变（难度/平衡验证依赖同一序列）
+                Util.Pick(Settings.CharacterOrder)
             end
         end
     end
@@ -344,6 +350,8 @@ function Standalone.Restart()
     bgPaused_ = false
     ApplyScenePaused(false)
     View.StopIntro()
+    -- 离开对局时恢复玩家所选难度（教学局以简单 AI 结束后背景演示/下一局回到原难度）
+    Bot.SetDifficulty(difficulty_)
     sim_:ResetMatch()
     RestoreLocalSeat()
     Telemetry.Log("restart", { mode = "solo", difficulty = difficulty_ })
@@ -364,6 +372,7 @@ function Standalone.BackToSelect()
     bgPaused_ = false
     ApplyScenePaused(false)
     View.StopIntro()
+    Bot.SetDifficulty(difficulty_)
     sim_:ResetMatch()
     RestoreLocalSeat()
     Telemetry.Log("back_to_select", { mode = "solo" })

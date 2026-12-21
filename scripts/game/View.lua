@@ -2138,8 +2138,15 @@ function View.DrawPlayers(ents)
         end
 
         -- 不再画脚下圆环：本地玩家自己用金色像素描边（_Yellow 图集）区分，其余按阵营蓝/红描边
+        -- 背起来的帽子戴在头顶：标记/头像框/蓄力条随帽堆顶一起抬高，避免被帽子挡住
+        local hats = GetNum(n, Settings.VARS.Hats, 0)
+        local hatLift = 0
+        if hats > 0 then
+            local _, _, hatTopY = Settings.CarriedHatStack(charId, hats)
+            hatLift = math.max(0, hatTopY - sheet.WorldSize * 0.5) * View.ppu
+        end
         -- 头顶标记：自己标「你」，AI 标小字，其他真人标箭头
-        local headY = sy - sheet.WorldSize * 0.5 * View.ppu - 10
+        local headY = sy - sheet.WorldSize * 0.5 * View.ppu - 10 - hatLift
         if isMe then
             nvgFontSize(ctx, 15)
             nvgFontFace(ctx, "sans")
@@ -2213,10 +2220,9 @@ function View.DrawPlayers(ents)
         end
 
         -- 本地玩家背着帽子：头顶显示数量，让「抢到了几顶 / 该回基地了」一目了然
-        local hats = GetNum(n, Settings.VARS.Hats, 0)
         if isMe and hats > 0 then
             local by = charging and (headY - 60) or (headY - 44)
-            local text = "背帽 " .. tostring(hats)
+            local text = string.format("背帽 %d", math.floor(hats + 0.5))
             nvgFontSize(ctx, 14)
             nvgFontFace(ctx, "sans")
             nvgTextAlign(ctx, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE)

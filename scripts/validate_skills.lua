@@ -139,6 +139,10 @@ local function HitKnock(ownerChar, targetChar)
     victim.isStunned = false
     victim.stunTimer = 0
     victim.invulnTimer = 0
+    -- 连续三次命中（雷电/普通/布丁）会把血打空触发倒地而不走击退分支，先补满血
+    victim.hp = Settings.Health.MaxHP
+    victim.isDown = false
+    victim.respawnTimer = 0
     victim.body.linearVelocity = Vector2(0, 0)
     victim.body.awake = true
 
@@ -486,6 +490,10 @@ Standalone.onTick = function(dt)
     if not started and bootT > 0.5 then
         started = true
         Standalone.StartMatch("lazi")
+        -- StartMatch 会重建席位（旧玩家对象销毁、AI 重建）：刷新本地玩家引用并重新关掉 AI
+        me = Standalone.GetLocalPlayer()
+        sim.bots = {}
+        sim.attractBots = {}
         P("StartMatch lazi state=%d", sim.state)
     end
     baseTick(dt)

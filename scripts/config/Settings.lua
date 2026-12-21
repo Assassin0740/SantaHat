@@ -27,9 +27,9 @@ Settings.Carry = {
     SpeedReducePerHat = 0.6,    -- 每顶 -0.6 → -12%
     MinMoveSpeed = 2.0,         -- 40% 上限
     CarrySoftLimit = 5,         -- 单趟软上限
-    StackOffsetY = 0.22,        -- 背在身侧的帽子逐顶堆叠间距（配合 DrawScale 0.62 的帽子高度 0.52，间距略小于帽高才像一摞）
-    HeadBaseY = -0.34,          -- 第一顶帽子中心相对玩家节点的高度（身侧偏下，贴近角色身体）
-    SideOffsetX = 0.62,         -- 背在身后一侧（-facing 方向）的水平偏移：按 DrawScale 0.62 后的帽宽（半宽 0.26）收紧，原 0.78 是按原始大小算的，帽子会离身体悬空
+    StackOffsetY = 0.22,        -- 戴在头顶的帽子逐顶堆叠间距（配合 DrawScale 0.62 的帽子高度 0.52，间距略小于帽高才像叠起来的一摞）
+    HatBrimOverlapY = 0.089,    -- 帽檐压住角色头顶线的深度（世界单位）：首顶帽子底边落在头顶线下方这么多，帽子才像「戴着」而不是浮在头顶
+    HeadTopY = 0.58,            -- 角色头顶线兜底值（相对玩家节点中心，世界 Y 向上；各角色按贴图实测见 Characters.headTopY）
     PickUpRadius = 1.5,         -- 范围拾取半径
     PickUpInterval = 0.1,       -- 拾取检测间隔
 }
@@ -194,61 +194,83 @@ Settings.Difficulties = {
 --   buding 布丁 ：knockbackTakenMultiplier/hitBounceUp 受击几乎不后退并向上软弹
 --   denglong 灯笼：throwSpeedMultiplier   雪球投掷初速 ×1.18（蓄力出手更快更难躲）
 --   xueren 雪人 ：jumpSpeedMultiplier     跳跃初速 ×1.16（跳得更高）
+--   headTopY     ：角色贴图头顶线相对节点中心的高度（世界单位，Y 向上；32x32 帧按 2/45 缩放，节点在帧中心）。
+--                  背起来的帽子就戴在这条线上（Entities.LockHats 读取），按各角色像素贴图实测头顶行填写。
 -- ----------------------------------------------------------------------------
 Settings.Characters = {
     { id = "lazi",   displayName = "垃圾桶", role = "均衡",
       trait = "均衡·捞帽更远",
       moveMultiplier = 1.00, chargeMultiplier = 1.00, stunTakenMultiplier = 1.00,
       carryResist = 0.0, extraJumps = 0, dropOnlyTopOnHit = false,
-      pickupRadiusMultiplier = 1.40 },
+      pickupRadiusMultiplier = 1.40, headTopY = 0.44 },
     { id = "leizi",  displayName = "雷电", role = "重炮",
       trait = "蓄力快·强击退",
       moveMultiplier = 0.92, chargeMultiplier = 1.25, stunTakenMultiplier = 1.00,
       carryResist = 0.0, extraJumps = 0, dropOnlyTopOnHit = false,
-      knockbackMultiplier = 1.40 },
+      knockbackMultiplier = 1.40, headTopY = 0.44 },
     { id = "qiezi",  displayName = "茄子", role = "游击",
       trait = "最快·二段冲刺",
       moveMultiplier = 1.12, chargeMultiplier = 1.15, stunTakenMultiplier = 0.85,
       carryResist = 0.0, extraJumps = 1, dropOnlyTopOnHit = false,
-      airJumpBoost = 1.35 },
+      airJumpBoost = 1.35, headTopY = 0.49 },
     { id = "taozi",  displayName = "桃子", role = "搬运",
       trait = "掉顶·蓄力全速",
       moveMultiplier = 1.00, chargeMultiplier = 0.85, stunTakenMultiplier = 1.00,
       carryResist = 0.5, extraJumps = 0, dropOnlyTopOnHit = true,
-      noChargeMovePenalty = true },
+      noChargeMovePenalty = true, headTopY = 0.62 },
     { id = "baitong", displayName = "白桶", role = "铁壁",
       trait = "抗晕·掉帽减半",
       moveMultiplier = 0.95, chargeMultiplier = 0.95, stunTakenMultiplier = 0.80,
       carryResist = 0.0, extraJumps = 0, dropOnlyTopOnHit = false,
-      dropHalfOnHit = true },
+      dropHalfOnHit = true, headTopY = 0.53 },
     { id = "fantuan", displayName = "饭团", role = "轻装",
       trait = "疾跑·越跑越快",
       moveMultiplier = 1.08, chargeMultiplier = 0.90, stunTakenMultiplier = 1.00,
       carryResist = 0.0, extraJumps = 0, dropOnlyTopOnHit = false,
-      sprintBonus = 0.14, sprintRampTime = 0.9 },
+      sprintBonus = 0.14, sprintRampTime = 0.9, headTopY = 0.53 },
     { id = "mogu",   displayName = "蘑菇", role = "弹跳",
       trait = "三段跳·可滑翔",
       moveMultiplier = 0.95, chargeMultiplier = 0.90, stunTakenMultiplier = 1.00,
       carryResist = 0.0, extraJumps = 2, dropOnlyTopOnHit = false,
-      glideFallSpeed = 2.0 },
+      glideFallSpeed = 2.0, headTopY = 0.58 },
     { id = "buding", displayName = "布丁", role = "软弹",
       trait = "抗晕·受击软弹",
       moveMultiplier = 1.00, chargeMultiplier = 0.85, stunTakenMultiplier = 0.70,
       carryResist = 0.0, extraJumps = 0, dropOnlyTopOnHit = false,
-      knockbackTakenMultiplier = 0.30, hitBounceUp = 6.0 },
+      knockbackTakenMultiplier = 0.30, hitBounceUp = 6.0, headTopY = 0.58 },
     { id = "denglong", displayName = "灯笼", role = "投手",
       trait = "灯火·出手更快",
       moveMultiplier = 1.00, chargeMultiplier = 0.92, stunTakenMultiplier = 1.00,
       carryResist = 0.0, extraJumps = 0, dropOnlyTopOnHit = false,
-      throwSpeedMultiplier = 1.18 },
+      throwSpeedMultiplier = 1.18, headTopY = 0.58 },
     { id = "xueren", displayName = "雪人", role = "高跳",
       trait = "雪人·跳得更高",
       moveMultiplier = 1.00, chargeMultiplier = 0.90, stunTakenMultiplier = 1.00,
       carryResist = 0.0, extraJumps = 0, dropOnlyTopOnHit = false,
-      jumpSpeedMultiplier = 1.16 },
+      jumpSpeedMultiplier = 1.16, headTopY = 0.58 },
 }
 
 Settings.CharacterOrder = { "lazi", "leizi", "qiezi", "taozi", "baitong", "fantuan", "mogu", "buding", "denglong", "xueren" }
+
+--- 背在头上的帽子几何（Entities.LockHats 与 View.DrawPlayers 头顶标记共用，保证「帽子戴在哪」与「标记抬多高」同一套数值）
+---@param charId string|nil
+---@param count integer 背帽数
+---@return number baseY 首顶帽子中心相对玩家节点的 Y（世界，Y 向上）
+---@return number hatH 背在头上时一顶帽子的绘制高度（世界单位）
+---@return number topY 最上面一顶帽子上沿相对玩家节点的 Y（无帽时返回头顶线）
+function Settings.CarriedHatStack(charId, count)
+    local C = Settings.Carry
+    local H = Settings.HatBody
+    local n = math.max(count or 0, 0)
+    local hatH = (H.Size or (38 / Settings.BasePpu)) * (H.DrawScale or 1.0)
+    local c = nil
+    if charId ~= nil then c = Settings.GetCharacter(charId) end
+    local headTop = (c and c.headTopY) or C.HeadTopY or 0.58
+    if n <= 0 then return headTop + hatH * 0.5, hatH, headTop end
+    local baseY = headTop + hatH * 0.5 - (C.HatBrimOverlapY or 0.089)
+    local topY = baseY + C.StackOffsetY * (n - 1) + hatH * 0.5
+    return baseY, hatH, topY
+end
 
 ---@param id string
 ---@return table

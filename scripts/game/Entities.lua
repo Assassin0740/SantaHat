@@ -400,19 +400,18 @@ function Entities.PickUpHat(sim, p, hat)
     end
 end
 
---- 把捡到的帽子背到身侧（对应 LockAllHatsTransform）
---- 贴图原生面朝左：帽子堆放在朝向的反侧（身后一侧），高度压在角色身体旁（见 Settings.Carry），
---- 逐顶小间距向上叠，不再顶在头顶叠成高塔挡住角色像素
+--- 把捡到的帽子戴在头顶（对应 LockAllHatsTransform）
+--- 帽子水平居中在角色正上方：首顶帽檐压在头顶线（Characters.headTopY）下方一点，看起来就是「戴在头上」；
+--- 多顶逐顶向上叠成一摞（间距 StackOffsetY 略小于帽高，像一叠摞起来的帽子），任何朝向都不偏移。
+--- 几何统一走 Settings.CarriedHatStack（View 的头顶标记也用同一套数值，避免帽子盖住「你」/蓄力条）。
 ---@param p table
 function Entities.LockHats(p)
     local pos = p.node.position2D
     local C = Settings.Carry
-    local baseY = C.HeadBaseY
-    local sideX = C.SideOffsetX or 0.46
-    local dir = -((p.facing or 1) >= 0 and 1 or -1)
+    local baseY = Settings.CarriedHatStack(p.charId, #p.wornHats)
     for i, hat in ipairs(p.wornHats) do
         local y = pos.y + baseY + C.StackOffsetY * (i - 1)
-        hat.node:SetPosition2D(pos.x + dir * sideX, y)
+        hat.node:SetPosition2D(pos.x, y)
     end
 end
 

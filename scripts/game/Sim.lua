@@ -745,8 +745,8 @@ function Sim:UpdatePlayer(p, dt)
     if controllable and #p.wornHats > 0 then
         local pos = p.node.position2D
         if World.BaseCampAt(pos.x, pos.y) == p.camp then
-            -- 入库前先把身侧挂着的帽子收拢到玩家所在位置（朝基地内侧偏 0.35）再松开：
-            -- 背帽挂在身后 +0.78 处（LockHats），若刚踏进基地判定区就原地松手，帽子会落在
+            -- 入库前先把头顶戴着的帽子收拢到玩家所在位置（朝基地内侧偏 0.35）再松开：
+            -- 帽子戴在头顶（LockHats），若刚踏进基地判定区就原地松手，半空中的帽子可能落在
             -- 判定区外变回中立帽，导致入库不计分、基地门口堆散帽拖成长僵局（加时金帽同理）
             local base = World.GetBase(p.camp)
             local inward = (base ~= nil and pos.x > (base.minX + base.maxX) * 0.5) and -1 or 1

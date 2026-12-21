@@ -9,6 +9,14 @@
 
 ## 2. 现场状态（2026-12-21 更新）
 
+- **2026-12-21（试玩反馈优化：背帽戴头顶 + 结算面板视觉优先 + 教学局简单 AI + 默认选角修复）**：
+  - 背帽戴头顶：`Settings.Carry` 删 `SideOffsetX/HeadBaseY`，新增 `HatBrimOverlapY=0.089` 与 `HeadTopY=0.58`；`Settings.Characters[].headTopY`（按角色帧头顶首行像素）+ `Settings.CarriedHatStack(charId, count)` 返回 (底层帽中心 Y, 帽高, 帽堆顶 Y)；`Entities.LockHats` 水平居中叠在头顶；`View.DrawPlayers` 头顶标记整体抬高 `hatLift`（用 `CarriedHatStack` 第 3 返回值），背帽计数改 `string.format("背帽 %d", floor(hats+0.5))`。
+  - 结算面板（用户反馈文字太多）：`Hud.DrawGameOver` 重写为图片优先——按 `k=clamp(uh/1080,0.5,1)` 缩放并垂直居中；标题 + 短原因标签（`Text.reason*Short`）+ 比分框；88px 皮肤立绘大头像 + 已装备头像框 + 胜负短句 + 4 个图标统计格（帽/冰屋/雪球第 3 帧/红心）；榜单表头用图标、每行 28px 头像 + `MVP/你` chip + 名字 + 4 列数字（入库橙色高亮，MVP 金行，自己金框）；`CoinImage/DiamondImage` 图标奖励行 + `(总数)`；生涯/排位/升级压缩一行（`careerShortFormat` 等，连胜/最佳/破纪录非 0 才追加）；广告翻倍按钮状态机与 `Hud.ads.rect` 不变；删旧 `Hud.DrawLeaderboard`。新增辅助 `ResultImage/DrawImageRect/DrawSnowballIcon/DrawStatIcon/DrawResultAvatar/PortraitPathFor/DrawTagChip`。
+  - 选角修复：`Standalone.StartMatch` 未传 `picks` 时保留 `RebuildRoster` 默认席位角色（各不相同），仍调用一次 `Util.Pick` 保持随机序列不变（修复结算榜 5 个 AI 全是垃圾桶）；`tutorial == true` 的那局固定 `Bot.SetDifficulty(Easy)`，`Restart/BackToSelect` 恢复玩家所选难度。
+  - 验证脚本：`validate_charge_hats` 断言改为戴头顶（13/0）；`validate_hat_shot` 打印 HeadTopY/HatBrimOverlapY/StackOffsetY；`validate_facing`/`validate_skills` 开局后刷新 `me` 并重置 `sim.bots`，`validate_skills` 的 `HitKnock` 先补满血（分别 14/0、34/0）；`validate_intro` 加 `tutorial_ai_easy`（13/0）。
+  - 回归（`.tmp/val3/`，均 `COMPLETED / report PASS`、0 errors）：result 3/0、rshot 4/0、charge_hats 13/0、hat_shot PASS、frames 19/0、health 17/0、intro 13/0、difficulty 8/0（需 `--validate-frames 1800`）、skills 34/0、facing 14/0、solo PASS、menu PASS、bp 28/0、ui_modes 32/0、economy 41/0、progression 28/0、balance PASS、sudden PASS、duel 14/0。
+  - 截图：`.tmp_view/hat_05_pickup.png`（头上戴帽实机）、`.tmp_view/res_05_result.png`（实机新版结算）、`.tmp/val3/rshot/<run>/screenshot.png`（蓝方胜 6 个不同角色头像）。
+  - 待办（策划评估建议，未做）：选角页 10 张卡特性 10 号字 / 定位 12 号字偏小可再放大或图标化；内容深度建议（新地图机制、角色主动技、每日任务/成就、局内连击加成）。
 - **2026-12-21（像素 UI 重画：Frosty Pixel 9-slice 套件；已变基到远端 `d00cdc7`，与 12-19~12-20 的 HUD 重做/广告/4 档定价/匹配策略合并）**：
   - 同步说明：本地先在 `39a0486` 上完成重画，推送时发现 `github/main` 已被另一会话推进 4 个提交（`57270cc` 帽子/地面/背景重做 + HUD 像素重做与红心 + 匹配策略、`d361e36` 说明面板修复 + 两张换帽皮立绘 + 回归对齐、`4455196` 广告 + 皮肤 4 档定价、`d00cdc7` maker 配置）。现以 `d00cdc7` 为基线合入本地提交（备份分支 `backup/local-ui-da69bf5`）：远端功能与新版验证脚本全部保留，像素 UI 统一为 Frosty Pixel 一套。
   - 参考：`My project (2)/searched-images/` 7 张像素按钮/面板参考图；规范（1px 网格、0 抗锯齿/0 渐变/0 圆角 2~4px 阶梯切角、外 2px 深墨→1px rim→1px 顶部高光→平涂→底部 2px 阴影带+1px 深阴影线、按钮四态同尺寸硬切、9-slice 四角 1:1、限定调色板）整理在 `assets/generators/gen_pixel_ui.py` 头部与 `scripts/config/UiSkin.lua` 头部。

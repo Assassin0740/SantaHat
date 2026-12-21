@@ -1,5 +1,37 @@
 # 变更记录（CHANGELOG）
 
+## 2026-12-21（试玩反馈优化：帽子戴在头顶 + 结算面板视觉优先 + 教学局简单 AI + 默认选角修复）
+
+### 1. 背帽「戴在头上」（用户反馈：帽子为什么不是待在头上）
+- `Settings.Carry`：删 `SideOffsetX=0.62 / HeadBaseY=-0.34`，新增 `HatBrimOverlapY=0.089`（帽檐压住头顶线的深度）与兜底 `HeadTopY=0.58`，保留 `StackOffsetY=0.22`。
+- `Settings.Characters` 每项新增 `headTopY`（按 32x32 角色帧实测头顶首行像素：lazi/leizi 0.44、qiezi 0.49、taozi 0.62、baitong/fantuan 0.53、mogu/buding/denglong/xueren 0.58）；新增 `Settings.CarriedHatStack(charId, count)` 返回 (底层帽中心 Y, 帽高, 帽堆顶部 Y)，n=0 时等价于头顶。
+- `Entities.LockHats`：背帽水平居中（`x = pos.x`，不再偏在身侧），`y = pos.y + CarriedHatStack + StackOffsetY*(i-1)`，第 1 顶帽檐压在头顶线上，多顶向上叠。
+- `View.DrawPlayers`：头顶标记（「你」/AI 名/头像框/背帽胶囊/蓄力条/眩晕星）整体按帽堆顶部抬高 `hatLift = max(0, topY - WorldSize*0.5) * ppu`，不再被帽子盖住；背帽计数改 `string.format("背帽 %d", floor(hats+0.5))`（原先 `tostring` 会显示浮点）。
+- 验证脚本：`validate_charge_hats.lua` 断言改为 `hats_on_head_center / hats_on_head_top / hats_stack_spacing / hats_centered_with_facing / hats_track_player`；`validate_hat_shot.lua` CONFIG 行打印 HeadTopY/HatBrimOverlapY/StackOffsetY。实机截图 `.tmp_view/hat_05_pickup.png`、`z_hat05.png` 核对垃圾桶头上戴帽。
+
+### 2. 结算面板改为「图片优先 + 文字只留关键词」（用户反馈：文字太多，宁愿展示图片）
+- `Text.lua` 新增短文案：`reasonScoreShort="90 秒结束"`、`reasonCleanShort="清空对手"`、`reasonSuddenShort="加时金帽"`、`resultMvpTag="MVP"`、`resultYouTag="你"`、`resultAiTag="(AI)"`、`careerShortFormat="生涯 %d 胜 %d 负"`、`careerStreakFormat/careerBestStreakFormat/careerBestDepositFormat`；旧整句文案保留不删。
+- `Hud.lua` 重写 `Hud.DrawGameOver`（并移除旧 `Hud.DrawLeaderboard`）：整卡按 `k = clamp(uh/1080, 0.5, 1)` 缩放后垂直居中（1080p 约 700x600）；新增 `ResultImage/DrawImageRect/DrawSnowballIcon/DrawStatIcon/DrawResultAvatar/PortraitPathFor/DrawTagChip`。
+  - 标题行：胜负大标题 + 短原因标签（PixelPanel 小胶囊）+ 176x46 比分框。
+  - 自己：88px 大头像（已装备皮肤立绘 + 已装备头像框）+ 胜负短句 + 4 个图标统计格（圣诞帽=抢帽 / 己方冰屋=入库 / 雪球第 3 帧=命中 / 红心 `heart_full`=被砸；数值 22px + 标签 12px）。
+  - 战绩榜：表头用 4 个统计图标代替列名文字；每行 40px 带头像（自己的行带已装备头像框）、MVP/你 标签 chip、角色名、4 列数字（入库列橙色高亮 18px）；MVP 金行，自己非 MVP 行加金框。
+  - 奖励行：`Settings.UI.CoinImage` / `DiamondImage` 图标 + `+N` + `(总数)`；生涯/排位/升级压缩为一行小字（连胜/最佳连胜/最高入库/破纪录仅在非 0 时追加，保留原排位/升级/闪烁逻辑）；结算广告翻倍按钮保持原状态机与 `Hud.ads.rect`。
+- 实机/验证截图：`.tmp_view/res_05_result.png`（实机对局结束）、`.tmp/val3/rshot/<run>/screenshot.png`（蓝方胜 + 6 个不同角色头像）。
+
+### 3. 首局教学与 AI 选角修复
+- `Standalone.StartMatch`：未传 `picks`（首局教学直接开局）时不再用随机结果覆盖 AI 角色，沿用 `RebuildRoster` 默认席位（蓝 茄子/桃子，红 雷电/垃圾桶/茄子，各不相同），同时仍消耗一次 `Util.Pick` 保持后续随机序列不变（难度/平衡验证依赖同一序列）；修复此前结算榜 5 个 AI 全是「垃圾桶」。
+- `Standalone.StartMatch`：`tutorial == true` 的这一局固定 `Bot.SetDifficulty(Easy)`（不改 `difficulty_`/HUD 显示），`Restart/BackToSelect` 恢复 `difficulty_`；避免新手在读分步提示时被普通 AI 快速打空 3 心。
+
+### 4. 验证脚本修复（非游戏逻辑）
+- `validate_facing.lua` / `validate_skills.lua`：`StartMatch` 会重建席位，旧 `me` 对象已销毁导致 `position2D` 报错 → 开局后刷新 `me = Standalone.GetLocalPlayer()` 并重设 `sim.bots`（facing 另在开局后保存并暂停新 AI）。
+- `validate_skills.lua` `HitKnock` 每次先补满 `victim.hp = Settings.Health.MaxHP`（连续 3 次命中会把 3 心血打空触发倒地，不再走击退分支）。
+- `validate_intro.lua` 新增 `tutorial_ai_easy` 断言。
+
+### 5. 回归结果（最终工作区，`.tmp/val3/`，均 `COMPLETED / report PASS`、0 lua/resource/engine errors）
+- 新版结算与戴帽：`validate_result` 3/0、`validate_result_shot` 4/0、`validate_charge_hats` 13/0、`validate_hat_shot` PASS（`hats=12 floatingAtRest=2 restingOnGround=7 picked=3 worn=3`）、`validate_frames` 19/0、`validate_health` 17/0。
+- 教学/选角/难度：`validate_intro` 13/0（含 `tutorial_ai_easy`）、`validate_difficulty` 8/0（`--validate-frames 1800` 才能跑完 easy 阶段）、`validate_skills` 34/0、`validate_facing` 14/0。
+- 其它回归：`validate_solo` PASS、`validate_menu` PASS、`validate_bp` 28/0、`validate_ui_modes` 32/0、`validate_economy` 41/0、`validate_progression` 28/0、`validate_balance` PASS、`validate_sudden` PASS、`validate_duel` 14/0。
+
 ## 2026-12-21（像素 UI 重画并入远端基线：Frosty Pixel 9-slice 套件 + 菜单/HUD 接入 + 与 12-19~12-20 远端改动合并）
 
 > 本地在 `39a0486` 上重画像素 UI 后推送被拒：`github/main` 已被另一个会话推进 4 个提交（`57270cc` 帽子/地面/背景重做 + HUD 像素重做与血量红心 + 匹配策略、`d361e36` 说明面板修复 + 补两张立绘 + 回归对齐、`4455196` 广告系统 + 皮肤 4 档定价、`d00cdc7` maker 配置）。本提交把本地改动变基到 `d00cdc7` 之上（原提交 `da69bf5` 保留在备份分支 `backup/local-ui-da69bf5`），保留远端全部新功能与新版验证脚本，冲突处按「统一 Frosty Pixel 一套视觉、保留远端功能」解决。

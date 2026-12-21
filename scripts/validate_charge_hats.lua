@@ -1,9 +1,9 @@
 -- ============================================================================
--- validate_charge_hats.lua — 蓄力踏步像素动画 / 脚边雪屑 / 背帽贴身旁与压低 验证
+-- validate_charge_hats.lua — 蓄力踏步像素动画 / 脚边雪屑 / 背帽戴在头顶 验证
 -- 流程：开局 → 按住蓄力 0.3s：角色进入 Set 动作（12fps 三帧踏步循环）、
 --       脚边左右交替溅起雪屑（kind="charge"）→ 松手正常投掷 →
---       传送到中场落地，拾取 3 顶敌方帽子：核对帽堆在身侧（-facing 方向 SideOffsetX）、
---       高度压低（首顶 HeadBaseY、顶帽不高于头顶）、逐顶间距 StackOffsetY、转向镜像 →
+--       传送到中场落地，拾取 3 顶敌方帽子：核对帽堆戴在头顶（水平居中在角色正上方、
+--       首顶帽檐压在头顶线 headTopY 下方一点、逐顶间距 StackOffsetY、转向后不左右偏移）→
 --       背 3 顶帽继续蓄力保持姿态供截图核对。
 -- ============================================================================
 
@@ -170,14 +170,16 @@ Standalone.onTick = function(dt)
             local C = Settings.Carry
             local pos = me.node.position2D
             local facing = me.facing
-            local dir = -facing
-            local okSide, okLow, okStack = #picked == 3, #picked == 3, #picked == 3
+            local headTop = Settings.GetCharacter(me.charId).headTopY or C.HeadTopY
+            local baseY = Settings.CarriedHatStack(me.charId, #picked)
+            local okCenter, okOnHead, okStack = #picked == 3, #picked == 3, #picked == 3
             local firstDy, topDy = 0, 0
             for i, hat in ipairs(picked) do
                 local hp = hat.node.position2D
                 local dx, dy = hp.x - pos.x, hp.y - pos.y
                 snapFirst[i] = { dx = dx, dy = dy }
-                if not Near(dx, dir * C.SideOffsetX, 0.05) or math.abs(dx) < 0.4 then okSide = false end
+                local wantDy = baseY + C.StackOffsetY * (i - 1)
+                if not Near(dx, 0, 0.03) or not Near(dy, wantDy, 0.03) then okCenter = false end
                 if i == 1 then firstDy = dy end
                 if i == 3 then topDy = dy end
                 if i > 1 then
@@ -185,30 +187,37 @@ Standalone.onTick = function(dt)
                     if not Near(dy - prev.dy, C.StackOffsetY, 0.03) then okStack = false end
                 end
             end
-            if not (firstDy < -0.2 and topDy < 0.35) then okLow = false end
-            Check("hats_beside_body", okSide,
-                string.format("facing=%d dx1=%.2f expect=%.2f", facing, snapFirst[1] and snapFirst[1].dx or 0, dir * C.SideOffsetX))
-            Check("hats_stack_low", okLow,
-                string.format("firstDy=%.2f topDy=%.2f headTop=0.71", firstDy, topDy))
+            -- 戴在头上：首顶帽子中心高于头顶线、帽檐（中心 − 半个帽高）压回头顶线以下，顶帽也明显高于头顶
+            local hatH = select(2, Settings.CarriedHatStack(me.charId, #picked))
+            if not (firstDy > headTop and (firstDy - hatH * 0.5) < headTop and topDy > headTop) then okOnHead = false end
+            Check("hats_on_head_center", okCenter,
+                string.format("char=%s dx1=%.2f dy1=%.2f dy2=%.2f dy3=%.2f expectDy1=%.2f",
+                    tostring(me.charId), snapFirst[1] and snapFirst[1].dx or 0, firstDy,
+                    snapFirst[2] and snapFirst[2].dy or 0, snapFirst[3] and snapFirst[3].dy or 0, baseY))
+            Check("hats_on_head_top", okOnHead,
+                string.format("firstDy=%.2f brim=%.2f headTop=%.2f topDy=%.2f hatH=%.3f",
+                    firstDy, firstDy - hatH * 0.5, headTop, topDy, hatH))
             Check("hats_stack_spacing", okStack,
                 string.format("dy1=%.2f dy2=%.2f dy3=%.2f step=%.2f",
                     snapFirst[1] and snapFirst[1].dy or 0, snapFirst[2] and snapFirst[2].dy or 0,
                     snapFirst[3] and snapFirst[3].dy or 0, C.StackOffsetY))
 
-            -- 转向镜像：面朝左时帽子换到另一侧
+            -- 转向不影响帽子位置：面朝左 / 朝右都居中戴在头顶
             local keepFacing = me.facing
             me.facing = -1
             Entities.LockHats(me)
             local hp1 = picked[1].node.position2D
             local dxFlip = hp1.x - me.node.position2D.x
+            local dyFlip = hp1.y - me.node.position2D.y
             me.facing = keepFacing
             Entities.LockHats(me)
             local hp2 = picked[1].node.position2D
             local dxBack = hp2.x - me.node.position2D.x
-            Check("hats_flip_with_facing", Near(dxFlip, C.SideOffsetX, 0.05) and Near(dxBack, dir * C.SideOffsetX, 0.05),
-                string.format("facing-1 dx=%.2f facing%d dx=%.2f", dxFlip, keepFacing, dxBack))
+            Check("hats_centered_with_facing", Near(dxFlip, 0, 0.03) and Near(dxBack, 0, 0.03)
+                and Near(dyFlip, baseY, 0.03),
+                string.format("facing-1 dx=%.2f dy=%.2f facing%d dx=%.2f", dxFlip, dyFlip, keepFacing, dxBack))
 
-            -- 背 3 顶帽继续蓄力（满蓄力姿态供截图：身侧帽堆 + 手中雪球 + 踏步 + 瞄准虚线）
+            -- 背 3 顶帽继续蓄力（满蓄力姿态供截图：头顶帽堆 + 手中雪球 + 踏步 + 瞄准虚线）
             Input.override = { chargeHeld = true, aimX = 1, aimY = 0.30 }
             phase, phaseTimer = "pose_charge", 0
         end
@@ -220,10 +229,14 @@ Standalone.onTick = function(dt)
             Check("charging_with_hats", #me.wornHats == 3 and me.anim == "Set" and me.isCharging == true,
                 string.format("worn=%d anim=%s", #me.wornHats, tostring(me.anim)))
             local pos = me.node.position2D
+            local baseY = Settings.CarriedHatStack(me.charId, #picked)
             local okStill = true
             for i, hat in ipairs(picked) do
                 local hp = hat.node.position2D
-                if not Near(hp.x - pos.x, -me.facing * Settings.Carry.SideOffsetX, 0.05) then okStill = false end
+                if not Near(hp.x - pos.x, 0, 0.03)
+                    or not Near(hp.y - pos.y, baseY + Settings.Carry.StackOffsetY * (i - 1), 0.03) then
+                    okStill = false
+                end
             end
             Check("hats_track_player", okStill, string.format("facing=%d", me.facing))
             PrintResult()

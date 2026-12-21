@@ -983,6 +983,123 @@ local function DrawCoinIcon(ctx, cx, cy, d)
     nvgFill(ctx)
 end
 
+-- ----------------------------------------------------------------------------
+-- 结算面板：视觉优先（皮肤头像 / 图标统计 / 图标奖励），文字只留关键词
+-- ----------------------------------------------------------------------------
+
+-- 结算面板贴图句柄（懒加载；路径相对 assets/，最近邻采样保持像素硬边）
+local resultImages_ = {}
+
+---@param ctx NVGContextWrapper
+---@param path string|nil
+---@return integer 贴图句柄；失败为 -1
+local function ResultImage(ctx, path)
+    if path == nil then return -1 end
+    local id = resultImages_[path]
+    if id ~= nil then return id end
+    local ok, img = pcall(function()
+        return nvgCreateImage(ctx, path, NVG_IMAGE_NEAREST or 32)
+    end)
+    id = (ok and type(img) == "number" and img >= 0) and img or -1
+    resultImages_[path] = id
+    return id
+end
+
+--- 在矩形内画一张贴图；贴图不可用返回 false
+local function DrawImageRect(ctx, path, x, y, w, h, alpha)
+    local img = ResultImage(ctx, path)
+    if img < 0 or w <= 0 or h <= 0 then return false end
+    nvgBeginPath(ctx)
+    nvgRect(ctx, x, y, w, h)
+    nvgFillPaint(ctx, nvgImagePattern(ctx, x, y, w, h, 0, img, alpha or 1.0))
+    nvgFill(ctx)
+    return true
+end
+
+--- 雪球图标：SnowBall.png 为 192x64 三帧序列（小/中/大），裁出第 3 帧（最大最圆）画进方框
+local function DrawSnowballIcon(ctx, cx, cy, size)
+    local img = ResultImage(ctx, Settings.Textures.SnowBall)
+    if img < 0 or size <= 0 then return false end
+    local x, y = cx - size * 0.5, cy - size * 0.5
+    nvgBeginPath(ctx)
+    nvgRect(ctx, x, y, size, size)
+    -- 图像按 3 帧宽铺开，pattern 原点左移两帧宽 → 第 3 帧正好落在裁剪矩形里
+    nvgFillPaint(ctx, nvgImagePattern(ctx, x - 2 * size, y, size * 3, size, 0, img, 1.0))
+    nvgFill(ctx)
+    return true
+end
+
+--- 结算统计列图标：1 抢帽（圣诞帽）2 入库（己方冰屋）3 命中（雪球）4 被砸（红心）
+local function DrawStatIcon(ctx, col, cx, cy, size)
+    if col == 1 then
+        DrawImageRect(ctx, Settings.Textures.Hat, cx - size * 0.5, cy - size * 0.5, size, size)
+    elseif col == 2 then
+        local w, h = size * 1.22, size * 1.22 * (62 / 120)
+        DrawImageRect(ctx, Settings.Textures.BlueBase, cx - w * 0.5, cy - h * 0.5, w, h)
+    elseif col == 3 then
+        DrawSnowballIcon(ctx, cx, cy, size * 1.25)
+    else
+        local img = ResultImage(ctx, Skin.images and (Skin.images.heart or Skin.images.heartEmpty))
+        if img >= 0 then
+            local s = size * 0.92
+            nvgBeginPath(ctx)
+            nvgRect(ctx, cx - s * 0.5, cy - s * 0.5, s, s)
+            nvgFillPaint(ctx, nvgImagePattern(ctx, cx - s * 0.5, cy - s * 0.5, s, s, 0, img, 1.0))
+            nvgFill(ctx)
+        end
+    end
+end
+
+--- 角色头像 + 头像框：立绘 64x64，头像框 72x72（内孔 64x64）→ 立绘按 4/72 内缩，外圈正好包住
+local function DrawResultAvatar(ctx, cx, cy, size, portraitPath, frameId)
+    local x, y = cx - size * 0.5, cy - size * 0.5
+    nvgBeginPath(ctx)
+    nvgRect(ctx, x, y, size, size)
+    nvgFillColor(ctx, nvgRGBA(Skin.color.panelDark[1], Skin.color.panelDark[2], Skin.color.panelDark[3], 255))
+    nvgFill(ctx)
+    local pad = math.max(1, math.floor(size * (4 / 72) + 0.5))
+    if portraitPath ~= nil then
+        DrawImageRect(ctx, portraitPath, x + pad, y + pad, size - pad * 2, size - pad * 2)
+    end
+    if frameId ~= nil and frameId ~= "" then
+        DrawImageRect(ctx, Settings.FramePortraitPath(frameId), x, y, size, size)
+    end
+end
+
+--- 玩家头像立绘路径：本地玩家用已装备皮肤；AI / 远端用该角色默认皮肤
+local function PortraitPathFor(charId, isLocal)
+    local skin = nil
+    if isLocal and Profile ~= nil and type(Profile.GetEquippedSkinId) == "function" then
+        local ok, sid = pcall(Profile.GetEquippedSkinId, charId)
+        if ok then skin = Settings.GetSkin(charId, sid) end
+    end
+    if skin == nil then skin = Settings.DefaultSkinFor(charId) end
+    if skin == nil then return nil end
+    return Settings.SkinPortraitPath(skin.id)
+end
+
+--- 小标签（像素实心块 + 短文字）：MVP / 你
+local function DrawTagChip(ctx, x, cy, text, fs, bg, fg, rim)
+    nvgFontSize(ctx, fs)
+    local tw = nvgTextBounds(ctx, 0, 0, text, nil) or (#text * fs)
+    local padX = math.floor(fs * 0.45)
+    local w = tw + padX * 2
+    local h = math.floor(fs * 1.55)
+    nvgBeginPath(ctx)
+    nvgRect(ctx, x, cy - h * 0.5, w, h)
+    nvgFillColor(ctx, nvgRGBA(bg[1], bg[2], bg[3], 255))
+    nvgFill(ctx)
+    if rim ~= nil then
+        nvgStrokeWidth(ctx, 2)
+        nvgStrokeColor(ctx, nvgRGBA(rim[1], rim[2], rim[3], 255))
+        nvgStroke(ctx)
+    end
+    nvgTextAlign(ctx, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE)
+    nvgFillColor(ctx, nvgRGBA(fg[1], fg[2], fg[3], 255))
+    nvgText(ctx, x + padX, cy, text, nil)
+    return w
+end
+
 function Hud.DrawGameOver(ctx, w, h, st)
     -- 深色遮罩（像素风纯色，保留一点战场背景）
     nvgBeginPath(ctx)
@@ -998,100 +1115,300 @@ function Hud.DrawGameOver(ctx, w, h, st)
     local ux = ins.left + (w - ins.left - ins.right) * 0.5
     local uy = ins.top
     local uh = h - ins.top - ins.bottom
-    local tableTop = uy + uh * 0.445
-    local rowH = 30
 
-    -- 深紫蓝结算卡片（包住标题/比分/榜单/战绩）：2px 描边 + 4px 硬投影
-    local cardW = math.min(700, w - ins.left - ins.right - 32)
-    local cardTop = uy + uh * 0.112
-    local cardBottom = tableTop + 50 + 6 * rowH + 92
-    local cardH = cardBottom - cardTop
+    -- 整卡按视口高度等比缩放：1080p 基准 1.0，矮屏 / 手机基准视口自动收紧，避免溢出
+    local k = math.max(0.5, math.min(1, uh / 1080))
+    local function S(v) return v * k end
+
+    local rows = st.rows or {}
+    SortRows(rows)
+    local n = #rows
+
+    local myCamp = Hud.localPlayer and Hud.localPlayer.camp or Hud.viewerCamp
+    local myId = Hud.localPlayer and Hud.localPlayer.id or Hud.viewerId
+    local mine = nil
+    for _, r in ipairs(rows) do
+        if r.id == myId then mine = r; break end
+    end
+    local rec = Hud.record
+    if rec ~= nil then RefreshAdsResult(rec) end
+    local adsVisible = Hud.ads.visible
+
+    -- ---------------- 先竖排量高度（全部相对卡片顶部），再垂直居中画卡 ----------------
+    local pad = S(22)
+    local headerH = S(46)
+    local heroH = S(88)
+    local lbHeadH = (n > 0) and S(26) or 0
+    local rowH, rowGap = S(40), S(5)
+    local lbH = (n > 0) and (lbHeadH + n * rowH + (n - 1) * rowGap) or 0
+    local rewardH = (rec ~= nil) and S(34) or 0
+    local careerH = (rec ~= nil) and S(20) or 0
+    local adsH = adsVisible and S(36) or 0
+
+    local yCursor = pad
+    local headerTop = yCursor; yCursor = yCursor + headerH + S(8)
+    local heroTop = yCursor; yCursor = yCursor + heroH + S(14)
+    local lbTop = yCursor; yCursor = yCursor + lbH + ((lbH > 0) and S(14) or 0)
+    local rewardTop = yCursor; if rec ~= nil then yCursor = yCursor + rewardH end
+    local careerTop = yCursor; if rec ~= nil then yCursor = yCursor + careerH end
+    if rec ~= nil then yCursor = yCursor + S(2) end
+    local adsTop = yCursor; if adsVisible then yCursor = yCursor + adsH end
+    yCursor = yCursor + pad
+    local cardH = yCursor
+
+    local cardW = math.min(S(700), w - ins.left - ins.right - S(16))
     local cardX = ux - cardW * 0.5
+    local cardTop = uy + math.max(S(8), (uh - cardH) * 0.5)
+    if cardTop + cardH > uy + uh - S(4) then cardTop = uy + math.max(S(4), uh - cardH) end
+    local innerX = cardX + S(24)
+    local innerW = cardW - S(48)
+    local rightEdge = cardX + cardW - S(24)
+
+    -- 深紫蓝结算卡片：2px 描边 + 4px 硬投影
     PixelPanel(ctx, cardX, cardTop, cardW, cardH, "surface",
         Skin.color.surface, Skin.color.border, Skin.shadowCard, 1)
 
-    -- 胜负大标题：金色/冰白粗体 + 深蓝描边
+    -- ---------------- 标题行：胜负大标题 + 短原因标签 + 比分 ----------------
     local titleTxt = st.winnerText or ""
     local titleColor = { 255, 206, 54 }
     if st.winner == nil or st.winner == 0 then titleColor = { 255, 255, 255 } end
-    nvgFontSize(ctx, Skin.fontSize.title)
-    OutlineText(ctx, ux, uy + uh * 0.196, titleTxt, titleColor, { 16, 38, 104 }, 4.5)
+    local headerCy = cardTop + headerTop + headerH * 0.5
+    nvgFontSize(ctx, S(Skin.fontSize.title * 0.88))
+    nvgTextAlign(ctx, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE)
+    OutlineText(ctx, innerX, headerCy, titleTxt, titleColor, { 16, 38, 104 }, math.max(2, S(4)))
 
-    -- 比分单元格（深色底 + 2px 描边 + 3px 硬投影）
-    local scW, scH = 240, 48
-    local scX, scY = ux - scW * 0.5, uy + uh * 0.29 - scH * 0.5
+    local scW, scH = S(176), S(46)
+    local scX, scY = rightEdge - scW, headerCy - scH * 0.5
     PixelPanel(ctx, scX, scY, scW, scH, "surface",
         Skin.color.surfaceHover, Skin.color.border, Skin.shadowBtn, 1)
     local blueSc = math.floor(st.blue + 0.5)
     local redSc = math.floor(st.red + 0.5)
-    nvgFontSize(ctx, Skin.fontSize.scoreBig)
-    local bc = Settings.CampColor[1]
-    local rc = Settings.CampColor[2]
+    local bc, rc = Settings.CampColor[1], Settings.CampColor[2]
+    nvgFontSize(ctx, S(Skin.fontSize.scoreBig))
     nvgTextAlign(ctx, NVG_ALIGN_RIGHT | NVG_ALIGN_MIDDLE)
     nvgFillColor(ctx, nvgRGBA(math.floor(bc[1] * 255), math.floor(bc[2] * 255), math.floor(bc[3] * 255), 255))
-    nvgText(ctx, ux - 26, scY + scH * 0.5, tostring(blueSc), nil)
+    nvgText(ctx, scX + scW * 0.5 - S(14), scY + scH * 0.5, tostring(blueSc), nil)
     nvgTextAlign(ctx, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE)
     nvgFillColor(ctx, nvgRGBA(Skin.color.textSecondary[1], Skin.color.textSecondary[2], Skin.color.textSecondary[3], 255))
-    nvgText(ctx, ux, scY + scH * 0.5, ":", nil)
+    nvgText(ctx, scX + scW * 0.5, scY + scH * 0.5, ":", nil)
     nvgTextAlign(ctx, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE)
     nvgFillColor(ctx, nvgRGBA(math.floor(rc[1] * 255), math.floor(rc[2] * 255), math.floor(rc[3] * 255), 255))
-    nvgText(ctx, ux + 26, scY + scH * 0.5, tostring(redSc), nil)
-    nvgTextAlign(ctx, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE)
+    nvgText(ctx, scX + scW * 0.5 + S(14), scY + scH * 0.5, tostring(redSc), nil)
 
-    -- 告诉玩家自己所在队伍的胜负（单机取本地玩家，联机取 viewer）
-    local myCamp = Hud.localPlayer and Hud.localPlayer.camp or Hud.viewerCamp
-    local myId = Hud.localPlayer and Hud.localPlayer.id or Hud.viewerId
-    local reasonText = nil
-    if st.reason == 2 then
-        reasonText = Text.reasonClean
-    elseif st.reason == 3 then
-        reasonText = Text.reasonSudden
-    elseif st.reason == 1 then
-        reasonText = Text.reasonScore
+    -- 短原因标签：贴在比分框左侧（不再单独占一行整句）
+    local reasonShort = nil
+    if st.reason == 2 then reasonShort = Text.reasonCleanShort
+    elseif st.reason == 3 then reasonShort = Text.reasonSuddenShort
+    elseif st.reason == 1 then reasonShort = Text.reasonScoreShort end
+    if reasonShort ~= nil then
+        local fs = S(13)
+        nvgFontSize(ctx, fs)
+        local tw = nvgTextBounds(ctx, 0, 0, reasonShort, nil) or (#reasonShort * fs)
+        local pw, ph = tw + S(20), S(26)
+        local px, py = scX - S(10) - pw, headerCy - ph * 0.5
+        PixelPanel(ctx, px, py, pw, ph, "dark", Skin.color.panelDark, Skin.color.border, nil, 1)
+        nvgTextAlign(ctx, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE)
+        nvgFillColor(ctx, nvgRGBA(Skin.color.textSecondary[1], Skin.color.textSecondary[2], Skin.color.textSecondary[3], 250))
+        nvgText(ctx, px + pw * 0.5, headerCy - 1, reasonShort, nil)
     end
+
+    -- ---------------- 自己：大头像（含头像框）+ 胜负短句 + 4 个图标统计格 ----------------
+    local heroY = cardTop + heroTop
+    local myChar = (mine and mine.charId) or (Hud.localPlayer and Hud.localPlayer.charId)
+        or Hud.selectedChar or "lazi"
+    local myFrame = nil
+    if Profile ~= nil and type(Profile.GetEquippedFrame) == "function" then
+        local okF, fid = pcall(Profile.GetEquippedFrame)
+        if okF then myFrame = fid end
+    end
+    local avSize = S(88)
+    DrawResultAvatar(ctx, innerX + avSize * 0.5, heroY + avSize * 0.5, avSize,
+        PortraitPathFor(myChar, true), myFrame)
+
+    local infoX = innerX + avSize + S(14)
+    local infoW = rightEdge - infoX
     if myCamp and myCamp > 0 then
         local won = st.winner == myCamp
-        nvgFontSize(ctx, Skin.fontSize.winLose)
-        OutlineText(ctx, ux, uy + uh * 0.338,
+        nvgFontSize(ctx, S(Skin.fontSize.winLose))
+        nvgTextAlign(ctx, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE)
+        OutlineText(ctx, infoX, heroY + S(16),
             won and Text.winText or Text.loseText,
             won and { 255, 188, 40 } or { 236, 244, 255 },
-            { 28, 56, 118 }, 1.8)
+            { 28, 56, 118 }, math.max(1.2, S(1.8)))
     end
 
-    if reasonText then
-        nvgFontSize(ctx, Skin.fontSize.reason)
-        nvgFillColor(ctx, nvgRGBA(Skin.color.textSecondary[1], Skin.color.textSecondary[2], Skin.color.textSecondary[3], 245))
-        nvgText(ctx, ux, uy + uh * 0.372, reasonText, nil)
+    local tileGap = S(8)
+    local tileH = S(52)
+    local tileW = math.min(S(124), (infoW - tileGap * 3) / 4)
+    local tileY = heroY + S(34)
+    local statLabels = { Text.lbStolen, Text.lbDeposited, Text.lbHits, Text.lbHitTaken }
+    local statVals = {
+        mine and (mine.stolen or 0) or 0,
+        mine and (mine.deposited or 0) or 0,
+        mine and (mine.hits or 0) or 0,
+        mine and (mine.hitTaken or 0) or 0,
+    }
+    for i = 1, 4 do
+        local tx = infoX + (i - 1) * (tileW + tileGap)
+        PixelPanel(ctx, tx, tileY, tileW, tileH, "dark", Skin.color.panelDark, Skin.color.border, nil, 1)
+        DrawStatIcon(ctx, i, tx + S(25), tileY + tileH * 0.5 - S(3), S(28))
+        local numX = tx + S(46)
+        nvgTextAlign(ctx, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE)
+        nvgFontSize(ctx, S(22))
+        nvgFillColor(ctx, nvgRGBA(255, 236, 170, 255))
+        nvgText(ctx, numX, tileY + S(19), tostring(statVals[i]), nil)
+        nvgFontSize(ctx, S(12))
+        nvgFillColor(ctx, nvgRGBA(170, 190, 232, 245))
+        nvgText(ctx, numX, tileY + S(38), statLabels[i], nil)
     end
+    nvgTextAlign(ctx, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE)
 
-    -- 本地玩家个人战绩（结算面板一眼看到自己的贡献）
-    if myId and myId > 0 then
-        local rows = st.rows or {}
-        local mine = nil
-        for _, r in ipairs(rows) do
-            if r.id == myId then mine = r; break end
+    -- ---------------- 6 人战绩榜：头像 + 名字 + 4 列图标数字（入库列高亮；自己的行金边 +「你」） ----------------
+    if n > 0 then
+        local lbY = cardTop + lbTop
+        local statColW = S(55)
+        local statsX0 = rightEdge - S(6) - statColW * 4
+        local function ColX(i) return statsX0 + statColW * (i - 0.5) end
+
+        -- 表头：4 个统计图标代替列名文字
+        for i = 1, 4 do
+            DrawStatIcon(ctx, i, ColX(i), lbY + S(12), S(20))
         end
-        if mine then
-            nvgFontSize(ctx, Skin.fontSize.myStats)
-            nvgFillColor(ctx, nvgRGBA(Skin.color.text[1], Skin.color.text[2], Skin.color.text[3], 245))
-            nvgText(ctx, ux, uy + uh * 0.408, string.format(Text.myStatsFormat,
-                mine.stolen or 0, mine.deposited or 0, mine.hits or 0, mine.hitTaken or 0), nil)
+
+        local ry = lbY + lbHeadH
+        for i, r in ipairs(rows) do
+            local isMvp = (i == 1)
+            local isMine = (myId ~= nil and r.id == myId)
+            local rx, rw, rh = innerX, innerW, rowH
+            local rowCy = ry + rh * 0.5
+            local c = Settings.CampColor[r.camp] or Settings.CampColor[3]
+            local cr, cg, cb = math.floor(c[1] * 255), math.floor(c[2] * 255), math.floor(c[3] * 255)
+            if isMvp then
+                PixelPanel(ctx, rx, ry, rw, rh, "gold",
+                    { 255, 228, 150, 255 }, { 214, 132, 0, 255 }, nil, 1)
+            else
+                PixelPanel(ctx, rx, ry, rw, rh, "surface",
+                    Skin.color.surface, { cr, cg, cb, 150 }, nil, 1)
+            end
+            if isMine and not isMvp then
+                nvgBeginPath(ctx)
+                nvgRect(ctx, rx + 1, ry + 1, rw - 2, rh - 2)
+                nvgStrokeWidth(ctx, 2)
+                nvgStrokeColor(ctx, nvgRGBA(255, 220, 110, 235))
+                nvgStroke(ctx)
+            end
+
+            -- 头像：每行都有（自己的行带已装备头像框）
+            local rowAv = S(28)
+            DrawResultAvatar(ctx, rx + S(10) + rowAv * 0.5, rowCy, rowAv,
+                PortraitPathFor(r.charId, isMine), (isMine and myFrame) or nil)
+
+            -- 名字区：MVP 标签 + 「你」标签 + 角色名（AI 追加 (AI)）
+            local nx = rx + S(10) + rowAv + S(8)
+            if isMvp then
+                nx = nx + DrawTagChip(ctx, nx, rowCy, Text.resultMvpTag, S(11),
+                    { 120, 66, 8 }, { 255, 226, 130 }, nil) + S(5)
+            end
+            if isMine then
+                nx = nx + DrawTagChip(ctx, nx, rowCy, Text.resultYouTag, S(11),
+                    { 255, 180, 32 }, { 104, 44, 0 }, { 176, 92, 0 }) + S(5)
+            end
+            local name = Settings.GetCharacter(r.charId).displayName
+            if r.isBot then name = name .. Text.resultAiTag end
+            nvgFontSize(ctx, S(Skin.fontSize.leaderName))
+            nvgTextAlign(ctx, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE)
+            if isMvp then
+                nvgFillColor(ctx, nvgRGBA(120, 66, 0, 255))
+            else
+                nvgFillColor(ctx, nvgRGBA(Skin.color.text[1], Skin.color.text[2], Skin.color.text[3], 245))
+            end
+            nvgText(ctx, nx, rowCy, name, nil)
+
+            -- 4 列数字：入库列高亮放大
+            local vals = { r.stolen or 0, r.deposited or 0, r.hits or 0, r.hitTaken or 0 }
+            nvgTextAlign(ctx, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE)
+            for col = 1, 4 do
+                local highlight = (col == 2 and vals[col] > 0)
+                nvgFontSize(ctx, S(highlight and 18 or 15))
+                if isMvp then
+                    nvgFillColor(ctx, nvgRGBA(120, 66, 0, 255))
+                elseif highlight then
+                    nvgFillColor(ctx, nvgRGBA(255, 176, 72, 255))
+                else
+                    nvgFillColor(ctx, nvgRGBA(Skin.color.text[1], Skin.color.text[2], Skin.color.text[3], 240))
+                end
+                nvgText(ctx, ColX(col), rowCy, tostring(vals[col]), nil)
+            end
+            ry = ry + rh + rowGap
         end
     end
 
-    Hud.DrawLeaderboard(ctx, w, h, st.rows or {}, tableTop)
+    -- ---------------- 奖励行 + 生涯 / 排位 / 升级 + 结算广告翻倍位 ----------------
+    if rec ~= nil then
+        local rewardCy = cardTop + rewardTop + rewardH * 0.5
+        local parts = {}
+        if rec.coinsEarned ~= nil then
+            parts[#parts + 1] = {
+                icon = Settings.UI.CoinImage, iconSize = S(30),
+                text = string.format("+%d", rec.coinsEarned or 0), font = S(22),
+                total = string.format("(%d)", rec.coins or 0),
+                color = { 255, 196, 40 },
+            }
+        end
+        if rec.diamondsEarned ~= nil then
+            parts[#parts + 1] = {
+                icon = Settings.UI.DiamondImage, iconSize = S(24),
+                text = string.format("+%d", rec.diamondsEarned or 0), font = S(20),
+                total = string.format("(%d)", rec.diamonds or 0),
+                color = { 120, 210, 255 },
+            }
+        end
+        local itemGap = S(26)
+        local totalW = 0
+        for i, p in ipairs(parts) do
+            nvgFontSize(ctx, p.font)
+            p.wT = nvgTextBounds(ctx, 0, 0, p.text, nil) or (#p.text * p.font)
+            nvgFontSize(ctx, S(12))
+            p.wS = nvgTextBounds(ctx, 0, 0, p.total, nil) or (#p.total * S(12))
+            p.w = p.iconSize + S(4) + p.wT + S(4) + p.wS
+            totalW = totalW + p.w + ((i > 1) and itemGap or 0)
+        end
+        local cxR = ux - totalW * 0.5
+        for i, p in ipairs(parts) do
+            DrawImageRect(ctx, p.icon, cxR, rewardCy - p.iconSize * 0.5, p.iconSize, p.iconSize)
+            cxR = cxR + p.iconSize + S(4)
+            nvgFontSize(ctx, p.font)
+            nvgTextAlign(ctx, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE)
+            nvgFillColor(ctx, nvgRGBA(p.color[1], p.color[2], p.color[3], 255))
+            nvgText(ctx, cxR, rewardCy, p.text, nil)
+            cxR = cxR + p.wT + S(4)
+            nvgFontSize(ctx, S(12))
+            nvgFillColor(ctx, nvgRGBA(Skin.color.textSecondary[1], Skin.color.textSecondary[2], Skin.color.textSecondary[3], 230))
+            nvgText(ctx, cxR, rewardCy + S(2), p.total, nil)
+            cxR = cxR + p.wS + itemGap
+        end
+        nvgTextAlign(ctx, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE)
 
-    -- 轻量生涯留存 + 本局金币奖励
-    if Hud.record then
-        local rec = Hud.record
-        local txt = string.format(Text.careerFormat,
-            rec.wins or 0, rec.losses or 0, rec.streak or 0, rec.bestStreak or 0, rec.bestDeposited or 0)
-        local badge = ""
-        if rec.newBestStreak then badge = Text.newBestStreak elseif rec.newBestDeposited then badge = Text.newBestDeposit end
-        local lineY = tableTop + 50 + 6 * 30 + 6
+        -- 生涯 / 排位 / 升级：一行小字（生涯只写胜负，连胜与纪录非 0 才追加）
+        local lineY = cardTop + careerTop + careerH * 0.5
         local R = Settings.Result
+        local segments = {}
+        local function pushSeg(text, color)
+            if text == nil or text == "" then return end
+            segments[#segments + 1] = { text = text, color = color }
+        end
+        if rec.wins ~= nil or rec.losses ~= nil then
+            local txt = string.format(Text.careerShortFormat, rec.wins or 0, rec.losses or 0)
+            local extra = {}
+            if (rec.streak or 0) > 0 then extra[#extra + 1] = string.format(Text.careerStreakFormat, rec.streak) end
+            if (rec.bestStreak or 0) > 0 then extra[#extra + 1] = string.format(Text.careerBestStreakFormat, rec.bestStreak) end
+            if (rec.bestDeposited or 0) > 0 then extra[#extra + 1] = string.format(Text.careerBestDepositFormat, rec.bestDeposited) end
+            if #extra > 0 then txt = txt .. " · " .. table.concat(extra, " · ") end
+            if rec.newBestStreak then txt = txt .. Text.newBestStreak end
+            if rec.newBestDeposited then txt = txt .. Text.newBestDeposit end
+            pushSeg(txt, { 156, 176, 220 })
+        end
 
-        -- 排位结果段：升段金 / 掉段红高亮并随时间呼吸闪烁，段位不变用中性深蓝
         local rankText = ""
         local rankColor = R.TierSameColor
         local blink = false
@@ -1118,111 +1435,50 @@ function Hud.DrawGameOver(ctx, w, h, st)
                 rankColor = R.TierDownColor; blink = true
             end
         end
-
-        -- 升级徽章：Lv.x ↑
-        local levelText = ""
-        if rec.leveledUp == true then
-            levelText = string.format(Text.levelUpFormat, rec.level or 1)
-        end
-
-        -- 行内分段排版：生涯段 · 排位段 · 升级徽章，整体居中依次排列
-        local segments = {}
-        local function pushSeg(text, color)
-            if text == nil or text == "" then return end
-            segments[#segments + 1] = { text = text, color = color }
-        end
-        pushSeg(txt .. badge, R.TierSameColor)
         pushSeg(rankText, rankColor)
-        pushSeg(levelText, R.LevelUpColor)
-
-        local fs = Skin.fontSize.career
-        local sep = "  ·  "
-        UseFont(ctx)
-        nvgFontSize(ctx, fs)
-        nvgTextAlign(ctx, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE)
-        local sepW = nvgTextBounds(ctx, 0, 0, sep, nil) or (#sep * fs)
-        local totalW = 0
-        for i, seg in ipairs(segments) do
-            seg.w = nvgTextBounds(ctx, 0, 0, seg.text, nil) or (#seg.text * fs)
-            totalW = totalW + seg.w
-            if i > 1 then totalW = totalW + sepW end
+        if rec.leveledUp == true then
+            pushSeg(string.format(Text.levelUpFormat, rec.level or 1), R.LevelUpColor)
         end
 
-        -- 升/掉段：行后光晕 + 文字颜色随时间呼吸闪烁
-        local alpha = 255
-        if blink then
-            local pulse = 0.5 + 0.5 * math.sin(Hud.time * R.BlinkSpeed)
-            alpha = math.floor(R.BlinkMinAlpha + (R.BlinkMaxAlpha - R.BlinkMinAlpha) * pulse)
-            HudGlow(ctx, ux, lineY, R.GlowRadius, rankColor[1], rankColor[2], rankColor[3], math.floor(70 * pulse))
-        end
-
-        local cursor = ux - totalW * 0.5
-        for i, seg in ipairs(segments) do
-            if i > 1 then
-                nvgFillColor(ctx, nvgRGBA(R.TierSameColor[1], R.TierSameColor[2], R.TierSameColor[3], 200))
-                nvgText(ctx, cursor, lineY, sep, nil)
-                cursor = cursor + sepW
+        if #segments > 0 then
+            local fs = S(Skin.fontSize.career)
+            local sep = "  ·  "
+            UseFont(ctx)
+            nvgFontSize(ctx, fs)
+            nvgTextAlign(ctx, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE)
+            local sepW = nvgTextBounds(ctx, 0, 0, sep, nil) or (#sep * fs)
+            local width = 0
+            for i, seg in ipairs(segments) do
+                seg.w = nvgTextBounds(ctx, 0, 0, seg.text, nil) or (#seg.text * fs)
+                width = width + seg.w + ((i > 1) and sepW or 0)
             end
-            local segAlpha = (seg.color == rankColor) and alpha or 240
-            nvgFillColor(ctx, nvgRGBA(seg.color[1], seg.color[2], seg.color[3], segAlpha))
-            nvgText(ctx, cursor, lineY, seg.text, nil)
-            cursor = cursor + seg.w
-        end
-        nvgTextAlign(ctx, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE)
-        if rec.coinsEarned ~= nil then
-            local coinText = string.format(Text.rewardFormat, rec.coinsEarned or 0, rec.coins or 0)
-            nvgFontSize(ctx, Skin.fontSize.coin)
-            nvgFillColor(ctx, nvgRGBA(255, 196, 40, 255))
-            local adv = nvgTextBounds(ctx, 0, 0, coinText, nil) or (#coinText * Skin.fontSize.coin)
-            local iconSize = 20
-            local gap = 7
-            local totalW = iconSize + gap + adv
-            local startX = ux - totalW * 0.5
-            local textY = lineY + 24
-            DrawCoinIcon(ctx, startX + iconSize * 0.5, textY, iconSize)
-            nvgTextAlign(ctx, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE)
-            nvgFillColor(ctx, nvgRGBA(255, 196, 40, 255))
-            nvgText(ctx, startX + iconSize + gap, textY, coinText, nil)
-            nvgTextAlign(ctx, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE)
-        end
-        if rec.diamondsEarned ~= nil then
-            local diaText = string.format(Text.rewardDiamondFormat, rec.diamondsEarned or 0, rec.diamonds or 0)
-            nvgFontSize(ctx, Skin.fontSize.diamond)
-            local adv = nvgTextBounds(ctx, 0, 0, diaText, nil) or (#diaText * Skin.fontSize.diamond)
-            local iconSize, gap = 16, 7
-            local totalW = iconSize + gap + adv
-            local startX = ux - totalW * 0.5
-            local textY = lineY + 47
-            local dx, dy = startX + iconSize * 0.5, textY
-            -- 像素风菱形钻石小图标（矢量硬边，与商店钻石同色系）
-            nvgBeginPath(ctx)
-            nvgMoveTo(ctx, dx, dy - 8)
-            nvgLineTo(ctx, dx + 7, dy - 2)
-            nvgLineTo(ctx, dx, dy + 8)
-            nvgLineTo(ctx, dx - 7, dy - 2)
-            nvgClosePath(ctx)
-            nvgFillColor(ctx, nvgRGBA(80, 190, 255, 255))
-            nvgFill(ctx)
-            nvgBeginPath(ctx)
-            nvgMoveTo(ctx, dx, dy - 8)
-            nvgLineTo(ctx, dx + 7, dy - 2)
-            nvgLineTo(ctx, dx, dy - 1)
-            nvgClosePath(ctx)
-            nvgFillColor(ctx, nvgRGBA(196, 246, 255, 255))
-            nvgFill(ctx)
-            nvgTextAlign(ctx, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE)
-            nvgFillColor(ctx, nvgRGBA(120, 210, 255, 255))
-            nvgText(ctx, startX + iconSize + gap, textY, diaText, nil)
+            local alpha = 255
+            if blink then
+                local pulse = 0.5 + 0.5 * math.sin(Hud.time * R.BlinkSpeed)
+                alpha = math.floor(R.BlinkMinAlpha + (R.BlinkMaxAlpha - R.BlinkMinAlpha) * pulse)
+                HudGlow(ctx, ux, lineY, S(R.GlowRadius), rankColor[1], rankColor[2], rankColor[3], math.floor(70 * pulse))
+            end
+            local cursor = ux - math.min(width, innerW) * 0.5
+            for i, seg in ipairs(segments) do
+                if i > 1 then
+                    nvgFillColor(ctx, nvgRGBA(136, 156, 204, 190))
+                    nvgText(ctx, cursor, lineY, sep, nil)
+                    cursor = cursor + sepW
+                end
+                local segAlpha = (seg.color == rankColor) and alpha or 240
+                nvgFillColor(ctx, nvgRGBA(seg.color[1], seg.color[2], seg.color[3], segAlpha))
+                nvgText(ctx, cursor, lineY, seg.text, nil)
+                cursor = cursor + seg.w
+            end
             nvgTextAlign(ctx, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE)
         end
 
         -- 结算广告翻倍位（仅本地/单机结算；联机与服务端权威结算不显示）
-        RefreshAdsResult(rec)
-        if Hud.ads.visible then
-            local btnW = math.min(300, cardW - 40)
-            local btnH = 30
+        if adsVisible then
+            local btnW = math.min(S(300), innerW - S(20))
+            local btnH = adsH
             local btnX = ux - btnW * 0.5
-            local btnY = lineY + 55
+            local btnY = cardTop + adsTop
             Hud.ads.rect = { x = btnX, y = btnY, w = btnW, h = btnH }
 
             local panelImg = "surface"
@@ -1253,7 +1509,7 @@ function Hud.DrawGameOver(ctx, w, h, st)
             end
 
             PixelPanel(ctx, btnX, btnY, btnW, btnH, panelImg, fill, rim, Skin.shadowBtn, 1)
-            nvgFontSize(ctx, Skin.fontSize.coin)
+            nvgFontSize(ctx, S(Skin.fontSize.coin))
             nvgTextAlign(ctx, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE)
             nvgFillColor(ctx, nvgRGBA(textColor[1], textColor[2], textColor[3], textColor[4] or 255))
             nvgText(ctx, ux, btnY + btnH * 0.5 - 1, label, nil)
@@ -1261,100 +1517,7 @@ function Hud.DrawGameOver(ctx, w, h, st)
     end
 end
 
---- 结算战绩榜：按入库数排序，第一名标 MVP
----@param ctx NVGContextWrapper
----@param w integer
----@param h integer
----@param rows table[]
----@param top? number 表头 y 坐标（默认 h*0.37）
-function Hud.DrawLeaderboard(ctx, w, h, rows, top)
-    if #rows == 0 then return end
-    SortRows(rows)
 
-    local ins = Hud.insets or { left = 0, top = 0, right = 0, bottom = 0 }
-    local tableW = math.min(560, w - ins.left - ins.right - 40)
-    local x0 = ins.left + (w - ins.left - ins.right) * 0.5 - tableW * 0.5
-    top = top or (ins.top + (h - ins.top - ins.bottom) * 0.37)
-    local rowH = 30
 
-    -- 列位置：名字 / 抢帽 / 入库 / 命中 / 被砸
-    local colName = x0 + 40
-    local cols = {}
-    for i = 0, 3 do
-        cols[i + 1] = x0 + tableW * (0.50 + 0.125 * i)
-    end
-
-    UseFont(ctx)
-
-    -- 表头
-    nvgFontSize(ctx, Skin.fontSize.leaderHead)
-    nvgTextAlign(ctx, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE)
-    nvgFillColor(ctx, nvgRGBA(Skin.color.textSecondary[1], Skin.color.textSecondary[2], Skin.color.textSecondary[3], 240))
-    nvgText(ctx, colName, top, Text.lbChar, nil)
-    nvgTextAlign(ctx, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE)
-    local heads = { Text.lbStolen, Text.lbDeposited, Text.lbHits, Text.lbHitTaken }
-    for i = 1, 4 do
-        nvgText(ctx, cols[i], top, heads[i], nil)
-    end
-
-    for i, r in ipairs(rows) do
-        local y = top + rowH * i
-        local c = Settings.CampColor[r.camp] or Settings.CampColor[3]
-        local cr = math.floor(c[1] * 255)
-        local cg = math.floor(c[2] * 255)
-        local cb = math.floor(c[3] * 255)
-        local rx, ry, rw, rh = x0, y - rowH * 0.43, tableW, rowH * 0.86
-
-        -- 行底：MVP 金色像素格，其余深紫蓝像素格（2px 描边，直角硬边）
-        if i == 1 then
-            PixelPanel(ctx, rx, ry, rw, rh, "gold",
-                { 255, 228, 150, 255 }, { 214, 132, 0, 255 }, nil, 1)
-        else
-            PixelPanel(ctx, rx, ry, rw, rh, "surface",
-                Skin.color.surface, { cr, cg, cb, 135 }, nil, 1)
-        end
-
-        -- 名次方徽章（第 1 名金色、其余蓝色；直角 2px 描边）
-        local rankX = rx + 20
-        local badge = 22
-        local bx, by = rankX - badge * 0.5, y - badge * 0.5
-        nvgBeginPath(ctx)
-        nvgRect(ctx, bx, by, badge, badge)
-        if i == 1 then
-            nvgFillColor(ctx, nvgRGBA(255, 178, 32, 255))
-        else
-            nvgFillColor(ctx, nvgRGBA(52, 132, 246, 255))
-        end
-        nvgFill(ctx)
-        nvgStrokeWidth(ctx, Skin.borderWidth)
-        nvgStrokeColor(ctx, i == 1 and nvgRGBA(160, 82, 0, 255) or nvgRGBA(18, 72, 168, 255))
-        nvgStroke(ctx)
-        nvgFontSize(ctx, Skin.fontSize.rankBadge)
-        nvgTextAlign(ctx, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE)
-        nvgFillColor(ctx, nvgRGBA(255, 255, 255, 255))
-        nvgText(ctx, rankX, y, tostring(i), nil)
-
-        -- 名字
-        local name = Settings.GetCharacter(r.charId).displayName
-        if r.isBot then name = name .. " (AI)" end
-        if i == 1 then name = "MVP  " .. name end
-        nvgFontSize(ctx, Skin.fontSize.leaderName)
-        nvgTextAlign(ctx, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE)
-        nvgFillColor(ctx, i == 1 and nvgRGBA(120, 66, 0, 255) or nvgRGBA(Skin.color.text[1], Skin.color.text[2], Skin.color.text[3], 245))
-        nvgText(ctx, colName, y, name, nil)
-
-        -- 数值
-        nvgTextAlign(ctx, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE)
-        local vals = { r.stolen, r.deposited, r.hits, r.hitTaken }
-        for k = 1, 4 do
-            if k == 2 and r.deposited > 0 then
-                nvgFillColor(ctx, nvgRGBA(255, 159, 67, 255))
-            else
-                nvgFillColor(ctx, i == 1 and nvgRGBA(120, 66, 0, 245) or nvgRGBA(Skin.color.textSecondary[1], Skin.color.textSecondary[2], Skin.color.textSecondary[3], 240))
-            end
-            nvgText(ctx, cols[k], y, tostring(vals[k]), nil)
-        end
-    end
-end
 
 return Hud
