@@ -1964,25 +1964,6 @@ local function UpdatePlayerFx(playerId, pos, grounded, stunned, dt, charging)
     end
 end
 
---- 蓄力光环（画在角色贴图之前）：脚底像素环随进度扩张，满蓄力转金色
----@param ctx NVGContextWrapper
----@param sx number
----@param footY number
----@param ratio number
-local function DrawChargeAura(ctx, sx, footY, ratio)
-    local t = View.time
-    local ppu = View.ppu
-    local pulse = 0.5 + 0.5 * math.sin(t * (7.0 + 5.0 * ratio))
-    local full = ratio >= 0.999
-    local col = full and { 255, 224, 122 } or { 176, 220, 255 }
-
-    local ringR = (0.50 + 0.34 * ratio + 0.035 * pulse) * ppu
-    DrawFxRing(sx, footY, ringR * 2, col, math.floor(70 + 120 * ratio + 35 * pulse))
-    if full then
-        DrawFxRing(sx, footY, ringR * 2.36, { 255, 232, 160 }, math.floor(90 + 90 * pulse))
-    end
-end
-
 --- 蓄力雪球 + 环绕粒子（画在角色贴图之后）：按下瞬间就画球，蓄满转金
 ---@param ctx NVGContextWrapper
 ---@param ox number
@@ -2244,11 +2225,7 @@ function View.DrawPlayers(ents)
             (grounded and 0.66 or 0.46) * View.ppu, 0.13 * View.ppu,
             10, 26, 58, grounded and 110 or 55)
 
-        -- 蓄力光环（脚底）：手里雪球越滚越大，光环越亮
-        if charging then
-            DrawChargeAura(ctx, sx, footY, chargeRatio)
-        end
-
+        -- 蓄力表现集中在手里雪球（球体能量环 / 环绕雪晶 / 吸入雪雾 / 头顶蓄力条），脚底不再画光环
         if not blinkSkip then
             SpriteCache.DrawCharacterFrame(charId, frameIndex, sx, sy, View.ppu, {
                 flipX = facing > 0,  -- 贴图原生面朝左，facing>0 时镜像成面朝右
@@ -2717,14 +2694,16 @@ function View.DrawGuides(ents)
     nvgFontSize(ctx, 16)
     nvgTextAlign(ctx, left and (NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE)
         or (NVG_ALIGN_RIGHT | NVG_ALIGN_MIDDLE))
+    -- 文字与箭头牌留 8px 间距，避免末字压到牌边
     nvgFillColor(ctx, nvgRGBA(0, 0, 0, 170))
-    nvgText(ctx, ex - dir * 19, ey + 2, label, nil)
+    nvgText(ctx, ex - dir * 29, ey + 2, label, nil)
     nvgFillColor(ctx, nvgRGBA(255, 255, 255, 245))
-    nvgText(ctx, ex - dir * 20, ey + 1, label, nil)
+    nvgText(ctx, ex - dir * 30, ey + 1, label, nil)
 end
 
 --- 蓄力时的抛物线预览（与投掷完全同一套公式）
---- 高对比：每个点带深蓝描边 + 橙金主色 + 白色高光，沿路径流动；满蓄力转亮金
+--- 像素风：沿弹道按美术像素格（PixelFx.px）排布硬边方块点（2 格亮 2 格暗形成流动虚线，
+--- 深蓝 1px 描边 + 橙金主体 + 顶部亮边，满蓄力转亮金）；落点为硬边像素菱形准星（整格呼吸跳变）
 ---@param n Node
 function View.DrawTrajectory(n)
     local ctx = View.ctx
@@ -2744,10 +2723,11 @@ function View.DrawTrajectory(n)
     local vx, vy = ax * speed, ay * speed
 
     local full = ratio >= 0.999
-    local cr, cg, cb = 255, 168, 26
-    if full then cr, cg, cb = 255, 214, 36 end
+    local cr, cg, cb = 255, 176, 34
+    if full then cr, cg, cb = 255, 218, 52 end
+    local or_, og, ob = 8, 22, 58
 
-    -- 采样抛物线（0.032s 一个点，虚线更密、更好瞄准）
+    -- 采样抛物线（0.032s 一个点：先算世界轨迹点，再转屏幕折线）
     local step = 0.032
     local pts = {}
     local tt = 0
@@ -2767,92 +2747,115 @@ function View.DrawTrajectory(n)
         pts[#pts + 1] = { x = wx, y = wy, t = tt }
     end
 
-    -- 虚线胶囊：沿弹道切线方向的圆角胶囊，深蓝描边打底 → 橙色渐变主色 → 白色高光芯；
-    -- 亮度与长度沿路径向落点方向流动，满蓄力转亮金；胶囊沿弧线首尾相接更像一条弹道
-    nvgLineCap(ctx, NVG_ROUND)
+    -- 美术像素格边长（屏幕像素）：1920x1080 下 6px，与角色 / 雪球 / 特效像素同密度
+    local pix = math.max(2, math.floor(Settings.PixelFx.px * View.ppu + 0.5))
+
+    -- 屏幕折线：沿弧长每 pix 取 1 格，2 格亮 2 格暗（整格对齐，硬边无抗锯齿）
+    local sp = {}
     for i = 1, #pts do
         local p = pts[i]
         if not p.hit then
-            local q = pts[i + 1] or pts[i - 1] or p
-            local sxDot, syDot = View.ToScreenX(p.x), View.ToScreenY(p.y)
-            local qx, qy = View.ToScreenX(q.x), View.ToScreenY(q.y)
-            local dx, dy = qx - sxDot, qy - syDot
-            local len = math.sqrt(dx * dx + dy * dy)
-            if len < 0.001 then dx, dy, len = 1, 0, 1 end
-            local tx, ty = dx / len, dy / len
-
-            local fade = Util.Clamp01(1.16 - p.t / 1.9)
-            local wave = 0.5 + 0.5 * math.sin(i * 0.95 - t * 13.0)
-            local w = 4.4 + 4.0 * fade * (0.72 + 0.38 * wave)
-            local half = w * 1.10
-            local a = math.floor(240 * (0.48 + 0.52 * fade))
-            local x0, y0 = sxDot - tx * half, syDot - ty * half
-            local x1, y1 = sxDot + tx * half, syDot + ty * half
-
-            -- 深蓝描边胶囊（亮雪地与深色墙前都压得住）
-            nvgBeginPath(ctx)
-            nvgMoveTo(ctx, x0, y0)
-            nvgLineTo(ctx, x1, y1)
-            nvgStrokeWidth(ctx, w + 5.0)
-            nvgStrokeColor(ctx, nvgRGBA(8, 22, 58, math.floor(a * 0.86)))
-            nvgStroke(ctx)
-            -- 主体：上浅下深的糖果渐变
-            nvgBeginPath(ctx)
-            nvgMoveTo(ctx, x0, y0)
-            nvgLineTo(ctx, x1, y1)
-            nvgStrokePaint(ctx, nvgLinearGradient(ctx, sxDot, syDot - w, sxDot, syDot + w,
-                nvgRGBA(math.min(255, cr + 30), math.min(255, cg + 46), math.min(255, cb + 90), a),
-                nvgRGBA(cr, math.max(0, cg - 46), math.max(0, cb - 10), a)))
-            nvgStroke(ctx)
-            -- 白色高光芯
-            nvgBeginPath(ctx)
-            nvgMoveTo(ctx, x0, y0)
-            nvgLineTo(ctx, x1, y1)
-            nvgStrokeWidth(ctx, math.max(1.3, w * 0.30))
-            nvgStrokeColor(ctx, nvgRGBA(255, 255, 255, math.floor(a * 0.78)))
-            nvgStroke(ctx)
+            sp[#sp + 1] = { x = View.ToScreenX(p.x), y = View.ToScreenY(p.y) }
         end
     end
-    nvgLineCap(ctx, NVG_BUTT or 0)
+    local cells = {}
+    if #sp >= 2 then
+        local k = 0
+        local dist, nextAt = 0, 0
+        for i = 1, #sp - 1 do
+            local a, b = sp[i], sp[i + 1]
+            local dx, dy = b.x - a.x, b.y - a.y
+            local seg = math.sqrt(dx * dx + dy * dy)
+            while nextAt <= dist + seg do
+                local f = seg > 1e-6 and (nextAt - dist) / seg or 0
+                local px = a.x + dx * f
+                local py = a.y + dy * f
+                if k % 4 < 2 then
+                    local gx = math.floor(px / pix) * pix
+                    local gy = math.floor(py / pix) * pix
+                    local last = cells[#cells]
+                    if last == nil or last.x ~= gx or last.y ~= gy then
+                        cells[#cells + 1] = { x = gx, y = gy, k = k }
+                    end
+                end
+                k = k + 1
+                nextAt = nextAt + pix
+            end
+            dist = dist + seg
+        end
+    end
 
-    -- 落点标记：深色底盘 + 亮色双环 + 四向刻度 + 白芯，呼吸扩散
+    -- 深蓝 1px 描边打底（批量一次填充，弧线暗部不露缝）
+    nvgBeginPath(ctx)
+    for _, c in ipairs(cells) do
+        nvgRect(ctx, c.x - 1, c.y - 1, pix + 2, pix + 2)
+    end
+    nvgFillColor(ctx, nvgRGBA(or_, og, ob, 165))
+    nvgFill(ctx)
+
+    -- 橙金主体（明暗沿弧线流动）+ 顶部 2px 亮边，保持糖果感但全部落在像素格上
+    local hiH = math.max(2, math.floor(pix * 0.34 + 0.5))
+    for _, c in ipairs(cells) do
+        local wave = 0.5 + 0.5 * math.sin(c.k * 0.55 - t * 9.5)
+        local r = math.min(255, math.floor(cr * (0.80 + 0.20 * wave)))
+        local gg = math.min(255, math.floor(cg * (0.72 + 0.28 * wave)))
+        local bb = math.min(255, math.floor(cb * (0.55 + 0.45 * wave)))
+        nvgBeginPath(ctx)
+        nvgRect(ctx, c.x, c.y, pix, pix)
+        nvgFillColor(ctx, nvgRGBA(r, gg, bb, 255))
+        nvgFill(ctx)
+        nvgBeginPath(ctx)
+        nvgRect(ctx, c.x, c.y, pix, hiH)
+        nvgFillColor(ctx, nvgRGBA(255,
+            math.min(255, math.floor(cg + 52 + 12 * wave)),
+            math.min(255, math.floor(cb + 112 + 8 * wave)), 255))
+        nvgFill(ctx)
+    end
+
+    -- 落点准星：硬边像素菱形环（整格对齐；呼吸只在 5 / 6 格间跳变）+ 深蓝 1px 描边
+    -- + 四向刻度 + 白色中心点；不用圆环 / 渐变 / 柔光，与像素角色同一密度
     if hitX then
         local ix, iy = View.ToScreenX(hitX), View.ToScreenY(hitY)
-        local pulse = 0.5 + 0.5 * math.sin(t * 8.5)
-        local outer = 13 + pulse * 5
-        -- 深色投影底，压住亮雪地
+        local gx0 = math.floor(ix / pix) * pix
+        local gy0 = math.floor(iy / pix) * pix
+        local R = 5 + (math.floor(t * 3.0) % 2)
+
+        -- 外描边（R+1 格菱形环，向外 1px 硬边底）
         nvgBeginPath(ctx)
-        nvgCircle(ctx, ix, iy, outer + 3.5)
-        nvgFillColor(ctx, nvgRGBA(10, 26, 62, 120))
-        nvgFill(ctx)
-        Glow(ctx, ix, iy, 30 + pulse * 8, cr, cg, cb, 150)
-        -- 外环（亮色）
-        nvgBeginPath(ctx)
-        nvgCircle(ctx, ix, iy, outer)
-        nvgStrokeWidth(ctx, 4.2)
-        nvgStrokeColor(ctx, nvgRGBA(cr, cg, cb, 255))
-        nvgStroke(ctx)
-        -- 内环（白芯）
-        nvgBeginPath(ctx)
-        nvgCircle(ctx, ix, iy, outer * 0.52)
-        nvgStrokeWidth(ctx, 2.4)
-        nvgStrokeColor(ctx, nvgRGBA(255, 252, 235, 245))
-        nvgStroke(ctx)
-        -- 四向刻度
-        for k = 0, 3 do
-            local a = k * (math.pi * 0.5) + math.pi * 0.25
-            local r0, r1 = outer + 3, outer + 9 + pulse * 3
-            nvgBeginPath(ctx)
-            nvgMoveTo(ctx, ix + math.cos(a) * r0, iy + math.sin(a) * r0)
-            nvgLineTo(ctx, ix + math.cos(a) * r1, iy + math.sin(a) * r1)
-            nvgStrokeWidth(ctx, 3.2)
-            nvgStrokeColor(ctx, nvgRGBA(255, 250, 224, 235))
-            nvgStroke(ctx)
+        for dx = -(R + 1), (R + 1) do
+            local dy = (R + 1) - math.abs(dx)
+            local x1, y1 = gx0 + dx * pix, gy0 + dy * pix
+            nvgRect(ctx, x1 - 1, y1 - 1, pix + 2, pix + 2)
+            if dy ~= 0 then
+                nvgRect(ctx, x1 - 1, gy0 - dy * pix - 1, pix + 2, pix + 2)
+            end
         end
-        -- 中心圆点
+        nvgFillColor(ctx, nvgRGBA(or_, og, ob, 165))
+        nvgFill(ctx)
+
+        -- 亮色菱形环主体
         nvgBeginPath(ctx)
-        nvgCircle(ctx, ix, iy, 4.4 + pulse * 1.2)
-        nvgFillColor(ctx, nvgRGBA(255, 252, 235, 255))
+        for dx = -R, R do
+            local dy = R - math.abs(dx)
+            local x1, y1 = gx0 + dx * pix, gy0 + dy * pix
+            nvgRect(ctx, x1, y1, pix, pix)
+            if dy ~= 0 then
+                nvgRect(ctx, x1, gy0 - dy * pix, pix, pix)
+            end
+        end
+        nvgFillColor(ctx, nvgRGBA(cr, cg, cb, 255))
+        nvgFill(ctx)
+
+        -- 四向刻度 + 中心白点
+        nvgBeginPath(ctx)
+        for _, off in ipairs({ { -2, 0 }, { 2, 0 }, { 0, -2 }, { 0, 2 } }) do
+            nvgRect(ctx, gx0 + off[1] * pix, gy0 + off[2] * pix, pix, pix)
+        end
+        nvgFillColor(ctx, nvgRGBA(255, 250, 226, 240))
+        nvgFill(ctx)
+        nvgBeginPath(ctx)
+        nvgRect(ctx, gx0, gy0, pix, pix)
+        nvgFillColor(ctx, nvgRGBA(255, 252, 236, 255))
         nvgFill(ctx)
     end
 end

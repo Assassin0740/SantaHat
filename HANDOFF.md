@@ -9,6 +9,12 @@
 
 ## 2. 现场状态（2026-12-21 更新）
 
+- **2026-12-21（美术视角试玩：删蓄力脚底光环 + 像素弹道/菱形准星 + 边缘指引留距）**：
+  - `View.lua`：删除 `DrawChargeAura` 及 `DrawPlayers` 内调用（脚底不再画蓄力光环，只剩软阴影与搓雪小雪屑；蓄力反馈看手里雪球 + 头顶蓄力条/星芒）。
+  - `View.DrawTrajectory`：原矢量圆头胶囊 + 渐变 + 平滑圆环/柔光 → 硬边像素风——按 `PixelFx.px × ppu` 取整美术像素格（1080p 6px），沿屏幕折线每格取 1 格、2 格亮 2 格暗虚线（1px 深蓝描边 + 橙金主体 `(255,176,34)` / 满蓄力 `(255,218,52)` + 顶部 2px 亮边 + 流动明暗波）；落点改像素菱形环（R=5/6 格整格呼吸 `floor(t*3)%2`）+ 1px 描边 + 四向刻度 + 中心白点；采样公式/判定不变。
+  - `View.DrawGuides`：右下/左下「抢帽子 / 回基地」文字距箭头牌 8px（`ex - dir*30`），修掉末字压牌边。
+  - `validate_input.lua`：开局后刷新 `me`、清 bots、禁用他体（旧 `me` 导致 `position2D` 报错），补 `Profile.SetTutorialSeen/Menu.HideHelp`，14/0。
+  - 回归（`.tmp/val3/`，均 `COMPLETED / report PASS`、0 errors）：snowball_fx 29/0、charge_hats 13/0、frames 19/0、hurt_fx 20/0、health 17/0、impact 24/0、input 14/0、touch 33/0、intro 13/0、duel 14/0、balance PASS、menu PASS。截图 `.tmp_view/art_traj_small.png`、`art_traj_arc_zoom.png`、`art_traj_reticle_zoom.png`、`art_traj_guide_zoom.png`、`art_final_charge_zoom.png`、`art_final_charge_small.png`。
 - **2026-12-21（受击屏幕反馈：本地玩家红边受击光晕 + 残血心跳红边 + 白闪/震屏分级）**：
   - `Settings.Hurt` 新增受击屏幕反馈参数（红边峰值/时长公式、倒地峰值 1.0/0.95s、残血阈值 LowHp=1 与心跳频率 2.6Hz、受害/出手/远处三档震屏与白闪系数）。
   - `View.lua`：新增状态 `hurtPeak/hurtTime/hurtDur/localHp/localDowned/inPlay`（Init 重置）；`View.AddHurt(peak, dur)`（弱命中不覆盖衰减中的强红边）；`View.Update` 衰减 `hurtTime`；`View.OnEvent` HitPlayer 按本地相关性分级（自己被打：震屏 `(1.0+0.5p)*1.15` + 白闪 `0.26+0.16p` + 红边 `0.62+0.38p / 0.50+0.18p`；自己命中别人：震屏 `*0.65` + 轻白闪 `0.10+0.08p`；远处 AI 互殴：震屏 `*0.35` 且不整屏白闪），PlayerDown 本地红边拉满 1.0/0.95s + 重震屏，PlayerRespawn 本地清红边；`View.DrawPlayers` 每帧读本地节点 Hp/Down 写入 `localHp/localDowned`，`View.Draw` 写 `inPlay=(MatchState.State==2)`；新增 `View.DrawHurtOverlay()`（贴合视口椭圆渐变：深红底光 `(214,22,36)` alpha `210*a` + 受击亮红细环 `(255,80,64)` alpha `175*hitK²`，中心 r*0.44 透明，画在飘雪之上/白闪之下/HUD 之下），在 `View.Draw` 中 `DrawSnowfall` 之后调用。

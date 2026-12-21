@@ -363,7 +363,7 @@ Standalone.onTick = function(dt)
                 string.format("particles=%d cap=%d", #View.particles, View.MAX_PARTICLES))
 
             PrintResult()
-            -- 保持蓄力姿态直到验证结束：截图帧应能看到手里雪球 + 环绕雪晶 + 蓄力光环
+            -- 保持蓄力姿态直到验证结束：截图帧应能看到手里雪球 + 环绕雪晶（脚底不画光环）
             Input.override = { chargeHeld = true, aimX = 1, aimY = 0.35 }
             phase = "pose"
             phaseTimer = 0

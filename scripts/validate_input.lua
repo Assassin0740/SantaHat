@@ -11,6 +11,8 @@ local Settings = require("config.Settings")
 local Entities = require("game.Entities")
 local Input = require("core.Input")
 local View = require("game.View")
+local Profile = require("core.Profile")
+local Menu = require("ui.Menu")
 
 Standalone.Start()
 
@@ -86,7 +88,18 @@ Standalone.onTick = function(dt)
                     return n
                 end)())
             Input.override = nil
+            Profile.SetTutorialSeen(true)
+            Menu.HideHelp()
             Standalone.StartMatch("lazi")
+            -- StartMatch 会重建席位（旧玩家对象全部销毁）：必须刷新本地玩家引用，
+            -- 再清掉 AI 并禁用其余玩家物理体（只验证本地输入，避免互相碰撞干扰）
+            me = Standalone.GetLocalPlayer()
+            sim.bots = {}
+            for id, p in pairs(Entities.Players) do
+                if id ~= me.id and p.body ~= nil then
+                    pcall(function() p.body:SetEnabled(false) end)
+                end
+            end
             P("StartMatch -> state=%d", sim.state)
             phase = "countdown"
             phaseTimer = 0

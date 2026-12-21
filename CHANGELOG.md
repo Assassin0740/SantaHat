@@ -1,5 +1,25 @@
 # 变更记录（CHANGELOG）
 
+## 2026-12-21（美术视角试玩：删掉蓄力脚底光环 + 像素弹道/菱形准星 + 边缘指引留距）
+
+### 1. 删除蓄力脚底光圈（`View.DrawChargeAura`）
+- 试玩反馈：蓄力时角色脚底出现的光圈不需要。移除 `DrawChargeAura` 及 `View.DrawPlayers` 中对它的调用，角色脚下只保留软阴影与原有搓雪球小雪屑；蓄力反馈集中在手里雪球（球体能量环 / 环绕雪晶 / 吸入雪雾）+ 头顶像素蓄力条与满蓄力星芒。
+
+### 2. 美术风格统一：抛物线预览与落点准星改为像素风（`View.DrawTrajectory`）
+- 问题：原实现用 `nvgLineCap(NVG_ROUND)` 圆头胶囊 + 线性渐变 + 白色高光芯画弹道、平滑圆环 + 径向柔光画落点，是游戏内唯一残留的「矢量渐变」元素，与最近邻像素角色 / 像素雪地 / 像素特效（6px 美术像素格）风格割裂。
+- 改为：按 `Settings.PixelFx.px × View.ppu` 取整美术像素格（1080p 6px / 720p 4px / 540p 3px），沿抛物线屏幕折线每格取 1 格、2 格亮 2 格暗形成流动虚线；每格 1px 深蓝描边 `(8,22,58,165)` + 橙金主体 `(255,176,34)`（满蓄力转 `(255,218,52)`，明暗波沿弧流动）+ 顶部 2px 亮边。
+- 落点准星改为硬边像素菱形环（半径 5/6 格整格跳变呼吸 `floor(t*3)%2`）+ 1px 深蓝描边 + 四向刻度 + 中心白点，去掉圆环 / 渐变 / 柔光。判定与 `0.032s` 采样抛物线公式完全不变，纯绘制改动。
+
+### 3. 右下边缘指引「抢帽子 / 回基地」文字与箭头牌留间距（`View.DrawGuides`）
+- 原文字边缘与 44x44 箭头牌仅 0~2px，末字被牌边压住；改为距牌 8px（`ex - dir*30`），三字完整可读。
+
+### 4. 顺手修复 `validate_input.lua` 旧引用
+- `StartMatch` 重建席位后脚本仍用旧 `me`（`invalid 'self' ... position2D`）：开局后刷新 `me`、清 AI、禁用其他玩家物理体，补 `Profile.SetTutorialSeen(true)` / `Menu.HideHelp()`；`validate_input` 14/0。
+
+### 5. 回归结果（最终工作区，`.tmp/val3/`，均 `COMPLETED / report PASS`、0 lua/resource/engine errors）
+- `validate_snowball_fx` 29/0、`validate_charge_hats` 13/0、`validate_frames` 19/0、`validate_hurt_fx` 20/0、`validate_health` 17/0、`validate_impact` 24/0、`validate_input` 14/0、`validate_touch` 33/0、`validate_intro` 13/0、`validate_duel` 14/0、`validate_balance` PASS、`validate_menu` PASS。
+- 截图：`.tmp_view/art_traj_small.png`（整屏像素弹道 + 菱形准星）、`art_traj_arc_zoom.png`（弹道 2x）、`art_traj_reticle_zoom.png`（准星 6x）、`art_traj_guide_zoom.png`（右下指引 5x）、`art_final_charge_zoom.png` / `art_final_charge_small.png`（删光环后的满蓄力姿态）。
+
 ## 2026-12-21（受击屏幕反馈：本地玩家红边受击光晕 + 残血心跳红边 + 白闪/震屏按本地相关性分级）
 
 ### 1. 背景：原来缺失的「技术美术级」受击屏幕反馈
