@@ -5,6 +5,7 @@
 
 local Settings = require("config.Settings")
 local Telemetry = require("core.Telemetry")
+require("core.PixelFilter")   -- 像素贴图最近邻过滤补丁（必须在首次创建图片前安装）
 
 local SpriteCache = {}
 

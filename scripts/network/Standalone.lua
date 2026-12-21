@@ -39,8 +39,10 @@ local attractPending_ = false
 local attractDelay_ = 0
 local ATTRACT_START_DELAY = 0.2
 
--- 按当前模式重建席位：team=3v3（蓝 1 本地 + 5 AI），duel=1v1（蓝 1 本地 + 红 1 AI）
-local function RebuildRoster()
+-- 按当前模式重建席位：team=3v3（蓝 1 本地 + 5 AI），duel=1v1（蓝 1 本地 + 红 1 AI），
+-- tutorial=新手教程关卡（只有本地玩家，没有 AI 干扰教学）
+---@param tutorial? boolean
+local function RebuildRoster(tutorial)
     for _, p in pairs(Entities.Players) do
         if p.node ~= nil then p.node:Dispose() end
     end
@@ -50,7 +52,11 @@ local function RebuildRoster()
     sim_.attractBots = {}
     sim_.nextPlayerId = 1
     local roster
-    if mode_ == "duel" then
+    if tutorial == true then
+        roster = {
+            { Settings.Camp.Blue, "lazi", false, 1 },
+        }
+    elseif sim_.mode == "duel" then
         roster = {
             { Settings.Camp.Blue, "lazi",  false, 1 },
             { Settings.Camp.Red,  "leizi", true,  1, "Attacker" },
@@ -119,7 +125,8 @@ function Standalone.Start()
     mode_ = "solo"
     Menu.Init(function(charId, immediate, tutorial)
         -- 单机入口选“联机匹配”时不能真的联网：弹出模式说明，告知从平台联机入口进入
-        if mode_ == "online" then
+        -- 新手教程不受联机模式阻断：教程直接以单机 3v3 开局
+        if mode_ == "online" and tutorial ~= true then
             Menu.ShowModeHelp()
             return
         end
@@ -283,14 +290,19 @@ function Standalone.StartMatch(charId, picks, tutorial)
     else
         recordMode_ = mode_
     end
+    -- 新手教程（即使当前切在联机/排位模式）：按单机 3v3 人机局记战绩，不写联机/排位分
+    if tutorial == true and (recordMode_ == "online" or recordMode_ == "ranked") then
+        recordMode_ = "solo"
+    end
 
-    -- 按当前模式重建席位：duel=1v1（蓝本地 1 人 + 红 AI 1 人），其余=3v3
+    -- 按当前模式重建席位：duel=1v1（蓝本地 1 人 + 红 AI 1 人），其余=3v3；
+    -- 教程局沿用当前模式（联机模式回落 3v3），AI 待机不干扰教学
     sim_.mode = (mode_ == "duel") and "duel" or "team"
     sim_.matchCfg = (sim_.mode == "duel") and Settings.Duel or Settings.Match
     -- 首局新手体验局这一局统一用「简单」AI：新手还在看分步提示，不该被普通/困难 AI 快速打空血量；
     -- 不改进玩家选择的难度（difficulty_/HUD 不变），下一局开局或返回选角时恢复
     Bot.SetDifficulty((tutorial == true) and Settings.Difficulty.Easy or difficulty_)
-    RebuildRoster()
+    RebuildRoster(tutorial == true)
     RestoreLocalSeat()
 
     local assignments = {}
@@ -310,7 +322,7 @@ function Standalone.StartMatch(charId, picks, tutorial)
             end
         end
     end
-    sim_:StartMatch(assignments)
+    sim_:StartMatch(assignments, { tutorial = tutorial == true })
 
     -- 开局入场演出：按「蓝 1/2/3 → 红 1/2/3」排序（1..6 号），镜头依次紧跟入场角色
     local entries = {}

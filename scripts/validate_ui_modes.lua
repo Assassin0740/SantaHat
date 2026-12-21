@@ -59,7 +59,29 @@ Standalone.onTick = function(dt)
         Check("mode_hint_hidden_solo", Menu.IsModeHintVisible() == false)
         Check("coins_zero_ui", Menu.GetCoinsShown() == 0, "coins=" .. tostring(Menu.GetCoinsShown()))
 
-        -- 2) 切到联机匹配：单机入口不联网，点开始只给模式说明
+        -- 2) 模式三档循环：solo → duel（单挑 1v1 一步可达）→ online → solo
+        Menu.ToggleMode()
+        local hs = Menu.GetHomeState()
+        Check("toggle_duel", Menu.GetMode() == "duel" and Standalone.GetMode() == "duel"
+            and Menu.IsDifficultyVisible() == true and Menu.IsModeHintVisible() == false
+            and hs.startText == "开始单挑" and string.find(tostring(hs.modeTag), "单挑 1v1", 1, true) ~= nil,
+            string.format("menu=%s game=%s diff=%s start=%s tag=%s", tostring(Menu.GetMode()),
+                tostring(Standalone.GetMode()), tostring(Menu.IsDifficultyVisible()),
+                tostring(hs.startText), tostring(hs.modeTag)))
+        -- 单挑选角页只显示双方 1 号位（蓝 1 你 / 红 1 对手）
+        Menu.EnterBP()
+        local bp = Menu.GetBPState()
+        Check("duel_bp_two_slots", bp.screen == "bp" and bp.visibleSlotCount == 2
+            and bp.slots[1] ~= nil and bp.slots[1].visible == true
+            and bp.slots[4] ~= nil and bp.slots[4].visible == true
+            and bp.slots[2] ~= nil and bp.slots[2].visible == false
+            and bp.slots[5] ~= nil and bp.slots[5].visible == false,
+            string.format("vis=%s s1=%s s2=%s s4=%s", tostring(bp.visibleSlotCount),
+                tostring(bp.slots[1] and bp.slots[1].visible), tostring(bp.slots[2] and bp.slots[2].visible),
+                tostring(bp.slots[4] and bp.slots[4].visible)))
+        Menu.BackToHome()
+
+        -- 切到联机匹配：单机入口不联网，点开始只给模式说明
         Menu.ToggleMode()
         Check("toggle_online", Menu.GetMode() == "online" and Standalone.GetMode() == "online",
             string.format("menu=%s game=%s", tostring(Menu.GetMode()), tostring(Standalone.GetMode())))
@@ -71,10 +93,6 @@ Standalone.onTick = function(dt)
             string.format("sim=%d modeHelp=%s", sim.state, tostring(Menu.IsModeHelpVisible())))
         Menu.HideModeHelp()
         Check("mode_help_hidden", Menu.IsModeHelpVisible() == false)
-        -- 模式是三档循环：solo → online → duel → solo
-        Menu.ToggleMode()
-        Check("toggle_duel", Menu.GetMode() == "duel",
-            string.format("menu=%s", tostring(Menu.GetMode())))
         Menu.ToggleMode()
         Check("toggle_back_solo", Menu.GetMode() == "solo" and Standalone.GetMode() == "solo"
             and Menu.IsDifficultyVisible() == true and Menu.IsModeHintVisible() == false,

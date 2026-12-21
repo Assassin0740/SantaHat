@@ -9,10 +9,13 @@ local Util = require("core.Util")
 local SafeArea = require("core.SafeArea")
 local Viewport = require("core.Viewport")
 local Entities = require("game.Entities")
+local View = require("game.View")
+local Tutorial = require("game.Tutorial")
 local Sfx = require("core.Sfx")
 local Skin = require("config.HudSkin")
 local AdsConfig = require("config.Ads")
 local Profile = require("core.Profile")
+require("core.PixelFilter")   -- 像素贴图最近邻过滤补丁（UI 贴图/立绘清晰）
 
 local Hud = {}
 
@@ -32,9 +35,11 @@ Hud.notice = nil       -- 持续提示（如联机断开等待重连）
 Hud.viewerId = 0       -- 联机客户端自己的 playerId / 阵营（单机用 Hud.localPlayer，不填这里）
 Hud.viewerCamp = 0
 Hud.insets = { left = 0, top = 0, right = 0, bottom = 0 }  -- 当前帧安全区（基准像素）
-Hud.tutorial = false   -- 首次新手体验局：对局内分步实战提示
+Hud.tutorial = false   -- 新手教程关卡：分步引导（走路 → 丢雪球 → 带一顶圣诞帽回己方基地）
 Hud.tutorialTime = 0
 Hud.tutorialText = nil
+Hud.tutorialStep = 0
+Hud.tutorialStepTime = 0
 
 -- 结算广告翻倍位状态（ads.Ads 模块可能尚未落地；require 一律 pcall，缺失即隐藏按钮）
 Hud.ads = {
@@ -263,6 +268,9 @@ function Hud.Init(sim, localPlayer, onStart, onRestart)
     Hud.tutorial = false
     Hud.tutorialTime = 0
     Hud.tutorialText = nil
+    Hud.tutorialStep = 0
+    Hud.tutorialStepTime = 0
+    Tutorial.Reset()
     ResetAdsState()
 end
 
@@ -315,12 +323,17 @@ function Hud.SetMatchNode(node)
     Hud.matchNode = node
 end
 
----@param tutorial? boolean 是否首次新手体验局（对局内显示分步实战提示）
+---@param tutorial? boolean 是否进入新手教程关卡（分步引导：走路 → 丢雪球 → 带一顶圣诞帽回己方基地）
 function Hud.OnMatchStart(tutorial)
     Hud.ShowBanner(Text.bannerReady, 1.0, { 255, 255, 255 })
-    Hud.tutorial = tutorial == true
+    local on = (tutorial == true)
+    Tutorial.Start(on, Hud.sim, Hud.localPlayer)
+    local ts = Tutorial.GetState()
+    Hud.tutorial = on and ts.active == true
     Hud.tutorialTime = 0
-    Hud.tutorialText = nil
+    Hud.tutorialStep = ts.active and ts.step or 0
+    Hud.tutorialStepTime = 0
+    Hud.tutorialText = Hud.tutorial and ts.text or nil
     ResetAdsState()
 end
 
@@ -329,6 +342,9 @@ function Hud.OnMatchReset()
     Hud.tutorial = false
     Hud.tutorialTime = 0
     Hud.tutorialText = nil
+    Hud.tutorialStep = 0
+    Hud.tutorialStepTime = 0
+    Tutorial.Reset()
     ResetAdsState()
 end
 
@@ -341,6 +357,7 @@ end
 
 ---@param ev table
 function Hud.OnEvent(ev)
+    Tutorial.OnEvent(ev)
     if ev.event == "Go" then
         Hud.ShowBanner(Text.bannerGo, 0.9, { 255, 217, 77 })
     elseif ev.event == "SuddenDeath" then
@@ -348,25 +365,6 @@ function Hud.OnEvent(ev)
     elseif ev.event == "Score" then
         Hud.pulse = 0.35
     end
-end
-
---- 首次体验局的实战引导文案：按玩家当前进度给下一步提示（边玩边学）
----@return string|nil
-local function TutorialStepText()
-    local p = Hud.localPlayer
-    if p == nil then return nil end
-    local st = p.stats or {}
-    local deposited = st.deposited or 0
-    local hits = st.hits or 0
-    local worn = (p.wornHats ~= nil) and #p.wornHats or 0
-    if deposited >= 1 then
-        if hits >= 1 then return Text.tutDefend end
-        return Text.tutThrow
-    end
-    if worn > 0 or (st.stolen or 0) >= 1 then
-        return Text.tutCarry
-    end
-    return Text.tutSteal
 end
 
 ---@param dt number
@@ -377,14 +375,24 @@ function Hud.Update(dt)
         Hud.banner.t = Hud.banner.t + dt
         if Hud.banner.t >= Hud.banner.life then Hud.banner = nil end
     end
+    -- 新手教程关卡：走路 → 丢雪球 → 带一顶圣诞帽回己方基地，完成一步自动切下一步
     if Hud.tutorial then
-        Hud.tutorialTime = Hud.tutorialTime + dt
-        local state = Hud.sim and Hud.sim.state or 2
-        if Hud.tutorialTime > 26 or state == 3 then
-            Hud.tutorial = false
-            Hud.tutorialText = nil
+        local changed = Tutorial.Update(dt, Hud.sim, Hud.localPlayer)
+        local ts = Tutorial.GetState()
+        if changed == 4 then
+            Hud.ShowBanner(Text.tutCompleteBanner, Settings.Tutorial.CompleteBannerTime or 1.8,
+                { 120, 255, 150 })
+        end
+        if ts.active then
+            Hud.tutorialTime = Hud.tutorialTime + dt
+            Hud.tutorialStep = ts.step
+            Hud.tutorialStepTime = ts.stepTime
+            Hud.tutorialText = ts.text
         else
-            Hud.tutorialText = TutorialStepText()
+            Hud.tutorial = false
+            Hud.tutorialStep = 0
+            Hud.tutorialStepTime = 0
+            Hud.tutorialText = nil
         end
     else
         Hud.tutorialText = nil
@@ -708,9 +716,12 @@ function Hud.Draw(ctx, w, h)
         Hud.DrawIntroHint(ctx, w, h, st.elapsed)
     end
 
-    -- 新手体验局：分步实战提示（边玩边学，完成一步自动切下一步）
-    if st.state == 2 and Hud.tutorial and Hud.tutorialText then
-        Hud.DrawTutorialHint(ctx, w, h, Hud.tutorialText, Hud.tutorialTime)
+    -- 新手教程关卡：世界目标指示（金色标记 / 靶心 / 敌方帽 / 己方基地）+ 顶部步骤提示
+    if st.state == 2 and Hud.tutorial then
+        Hud.DrawTutorialMarker(ctx, w, h)
+        if Hud.tutorialText then
+            Hud.DrawTutorialHint(ctx, w, h, Hud.tutorialText, Hud.tutorialTime, Hud.tutorialStepTime)
+        end
     end
 
     if Hud.banner then
@@ -749,16 +760,17 @@ function Hud.DrawIntroHint(ctx, w, h, elapsed)
     nvgText(ctx, cx, cy - 1, text, nil)
 end
 
---- 新手体验局分步提示：深紫蓝像素面板 + 金色描边 + 轻微呼吸（放在目标提示下方）
+--- 新手教程步骤提示：深紫蓝像素面板 + 金色描边 + 每步淡入（放在目标提示下方）
 ---@param ctx NVGContextWrapper
 ---@param w integer
 ---@param h integer
 ---@param text string
----@param t number 进入对局后的时间
-function Hud.DrawTutorialHint(ctx, w, h, text, t)
+---@param t number 进入对局后的时间（呼吸用）
+---@param stepTime? number 当前步骤已持续时间（淡入用）
+function Hud.DrawTutorialHint(ctx, w, h, text, t, stepTime)
     local alpha = 1
-    if t < 0.5 then alpha = t / 0.5 end
-    if t > 24 then alpha = math.max(0, 1 - (t - 24) / 2) end
+    local k = stepTime or t or 1
+    if k < 0.35 then alpha = k / 0.35 end
     if alpha <= 0.01 or text == nil or text == "" then return end
     local fs = Skin.fontSize.tutorial
     UseFont(ctx)
@@ -773,6 +785,109 @@ function Hud.DrawTutorialHint(ctx, w, h, text, t)
         Skin.color.surface, Skin.color.warning, Skin.shadowBtn, alpha)
     nvgFillColor(ctx, nvgRGBA(255, 240, 200, math.floor(252 * alpha)))
     nvgText(ctx, cx, cy - 1, text, nil)
+end
+
+--- 教程世界目标指示：屏幕内画像素标记（金色走路点 / 红白靶心 / 敌方帽位 / 己方基地），
+--- 屏幕外则在左右边缘画金色箭头指向目标（基准像素坐标）
+---@param ctx NVGContextWrapper
+---@param w integer
+---@param h integer
+function Hud.DrawTutorialMarker(ctx, w, h)
+    local ts = Tutorial.GetState()
+    local m = ts and ts.marker
+    if m == nil then return end
+    local sx = View.ToScreenX(m.x)
+    local sy = View.ToScreenY(m.y)
+    local t = Hud.tutorialTime or 0
+    local pulse = 0.5 + 0.5 * math.sin(t * 5.0)
+    local gold = { 255, 208, 64 }
+    local dark = { 60, 32, 8 }
+    local margin = (Settings.Tutorial and Settings.Tutorial.MarkerMargin) or 72
+    local topLimit, botLimit = 190, h - 130
+    local onScreen = sx >= margin and sx <= w - margin and sy >= 180 and sy <= h - 120
+    if onScreen then
+        if m.kind == "walk" or m.kind == "hat" or m.kind == "base" then
+            -- 落点标记：暗描边金环 + 中心菱形 + 上方悬浮向下箭头
+            local r = 18 + pulse * 4
+            nvgBeginPath(ctx)
+            nvgCircle(ctx, sx, sy, r + 3)
+            nvgStrokeColor(ctx, nvgRGBA(dark[1], dark[2], dark[3], 220))
+            nvgStrokeWidth(ctx, 6)
+            nvgStroke(ctx)
+            nvgBeginPath(ctx)
+            nvgCircle(ctx, sx, sy, r)
+            nvgStrokeColor(ctx, nvgRGBA(gold[1], gold[2], gold[3], 250))
+            nvgStrokeWidth(ctx, 3)
+            nvgStroke(ctx)
+            local d = 6
+            nvgBeginPath(ctx)
+            nvgMoveTo(ctx, sx, sy - d)
+            nvgLineTo(ctx, sx + d, sy)
+            nvgLineTo(ctx, sx, sy + d)
+            nvgLineTo(ctx, sx - d, sy)
+            nvgClosePath(ctx)
+            nvgFillColor(ctx, nvgRGBA(gold[1], gold[2], gold[3], 250))
+            nvgFill(ctx)
+            local ay = sy - 46 - pulse * 8
+            nvgBeginPath(ctx)
+            nvgMoveTo(ctx, sx - 12, ay - 12)
+            nvgLineTo(ctx, sx + 12, ay - 12)
+            nvgLineTo(ctx, sx, ay + 4)
+            nvgClosePath(ctx)
+            nvgFillColor(ctx, nvgRGBA(gold[1], gold[2], gold[3], 250))
+            nvgFill(ctx)
+            nvgStrokeColor(ctx, nvgRGBA(dark[1], dark[2], dark[3], 220))
+            nvgStrokeWidth(ctx, 3)
+            nvgStroke(ctx)
+        elseif m.kind == "throw" then
+            -- 靶心：白边红环 / 白中环 / 金心 + 十字准星
+            local r = 26 + pulse * 3
+            nvgBeginPath(ctx)
+            nvgCircle(ctx, sx, sy, r + 3)
+            nvgFillColor(ctx, nvgRGBA(255, 255, 255, 235))
+            nvgFill(ctx)
+            nvgBeginPath(ctx)
+            nvgCircle(ctx, sx, sy, r)
+            nvgFillColor(ctx, nvgRGBA(232, 62, 74, 250))
+            nvgFill(ctx)
+            nvgBeginPath(ctx)
+            nvgCircle(ctx, sx, sy, r * 0.64)
+            nvgFillColor(ctx, nvgRGBA(255, 255, 255, 245))
+            nvgFill(ctx)
+            nvgBeginPath(ctx)
+            nvgCircle(ctx, sx, sy, r * 0.30)
+            nvgFillColor(ctx, nvgRGBA(gold[1], gold[2], gold[3], 255))
+            nvgFill(ctx)
+            nvgBeginPath(ctx)
+            nvgMoveTo(ctx, sx - r - 15, sy)
+            nvgLineTo(ctx, sx - r + 2, sy)
+            nvgMoveTo(ctx, sx + r - 2, sy)
+            nvgLineTo(ctx, sx + r + 15, sy)
+            nvgMoveTo(ctx, sx, sy - r - 15)
+            nvgLineTo(ctx, sx, sy - r + 2)
+            nvgMoveTo(ctx, sx, sy + r - 2)
+            nvgLineTo(ctx, sx, sy + r + 15)
+            nvgStrokeColor(ctx, nvgRGBA(255, 255, 255, 235))
+            nvgStrokeWidth(ctx, 3)
+            nvgStroke(ctx)
+        end
+    else
+        -- 屏幕外：左右边缘金色箭头（带暗描边 + 轻微左右浮动）
+        local edgeX = (sx < margin) and margin or (w - margin)
+        local edgeY = math.max(topLimit, math.min(botLimit, sy))
+        local dir = (sx < margin) and -1 or 1
+        local ax = edgeX + dir * (8 + pulse * 5)
+        nvgBeginPath(ctx)
+        nvgMoveTo(ctx, ax + dir * 16, edgeY)
+        nvgLineTo(ctx, edgeX - dir * 6, edgeY - 17)
+        nvgLineTo(ctx, edgeX - dir * 6, edgeY + 17)
+        nvgClosePath(ctx)
+        nvgFillColor(ctx, nvgRGBA(gold[1], gold[2], gold[3], 250))
+        nvgFill(ctx)
+        nvgStrokeColor(ctx, nvgRGBA(dark[1], dark[2], dark[3], 220))
+        nvgStrokeWidth(ctx, 3)
+        nvgStroke(ctx)
+    end
 end
 
 --- 持续提示（联机断线等待重连等）：暗红像素面板 + 2px 红描边 + 浅红字
@@ -1403,7 +1518,7 @@ function Hud.DrawGameOver(ctx, w, h, st)
             if (rec.streak or 0) > 0 then extra[#extra + 1] = string.format(Text.careerStreakFormat, rec.streak) end
             if (rec.bestStreak or 0) > 0 then extra[#extra + 1] = string.format(Text.careerBestStreakFormat, rec.bestStreak) end
             if (rec.bestDeposited or 0) > 0 then extra[#extra + 1] = string.format(Text.careerBestDepositFormat, rec.bestDeposited) end
-            if #extra > 0 then txt = txt .. " · " .. table.concat(extra, " · ") end
+            if #extra > 0 then txt = txt .. "，" .. table.concat(extra, "，") end
             if rec.newBestStreak then txt = txt .. Text.newBestStreak end
             if rec.newBestDeposited then txt = txt .. Text.newBestDeposit end
             pushSeg(txt, { 156, 176, 220 })
@@ -1425,7 +1540,7 @@ function Hud.DrawGameOver(ctx, w, h, st)
                         local sk = Settings.FindSkin and Settings.FindSkin(it.id)
                         itemNames[#itemNames + 1] = sk and sk.name or it.id
                     end
-                    local suffix = (#itemNames > 0) and (" · 皮肤 " .. table.concat(itemNames, "、")) or ""
+                    local suffix = (#itemNames > 0) and ("，皮肤 " .. table.concat(itemNames, "、")) or ""
                     rankText = rankText .. "  " .. string.format(Text.rankedPromoFormat, rr.promoCoins or 0, rr.promoDiamonds or 0, suffix)
                 end
             end
@@ -1442,7 +1557,7 @@ function Hud.DrawGameOver(ctx, w, h, st)
 
         if #segments > 0 then
             local fs = S(Skin.fontSize.career)
-            local sep = "  ·  "
+            local sep = "  |  "
             UseFont(ctx)
             nvgFontSize(ctx, fs)
             nvgTextAlign(ctx, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE)

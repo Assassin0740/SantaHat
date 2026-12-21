@@ -12,6 +12,7 @@ local Profile = require("core.Profile")
 local Sfx = require("core.Sfx")
 local SafeArea = require("core.SafeArea")
 local Viewport = require("core.Viewport")
+require("core.PixelFilter")   -- 像素贴图最近邻过滤补丁（立绘/键帽/摇杆等 UI 贴图清晰）
 
 local UI = require("urhox-libs/UI")
 
@@ -175,6 +176,22 @@ Menu._ui = {
     splashLogoOpacity = 0,
     splashLogoScale = 1,
     splashLogoTranslateY = 0,
+    helpDesktopRow = nil,    -- 3 秒上手：桌面键鼠操作插画行
+    helpMobileRow = nil,     -- 3 秒上手：移动端摇杆/按钮操作插画行
+    helpControlsBox = nil,   -- 操作插画外框
+    helpDesktopItems = nil,  -- { { img, cap, art }, ... }
+    helpMobileItems = nil,
+    helpHeadingLabel = nil,  -- 「操作」小标题
+    helpCaptionLabels = nil, -- 所有操作插画下方的说明 Label（紧凑屏缩字号）
+    helpGoalLabel = nil,     -- 帮助面板当前页正文（分页：目标/抢帽/入库）
+    helpPageTitleLabel = nil, -- 帮助面板当前页标题
+    helpPageIndicatorLabel = nil, -- 帮助面板页码（1 / 3）
+    helpPrevButton = nil,    -- 帮助面板「上一页」按钮（第 1 页隐藏）
+    helpNextButton = nil,    -- 帮助面板「下一页」按钮（最后一页变成「新手教程」）
+    helpPageIndex = 1,       -- 帮助面板当前页码（1..pageCount）
+    helpPages = nil,         -- 帮助面板分页内容 { { title, text }, ... }
+    homeControlsLabel = nil, -- 主界面短操作提示（按平台切换键鼠/摇杆文案）
+    homeSubtitleLabel = nil, -- 主界面副标题（1v1 模式显示单挑规则）
 }
 local shopCards_ = {}           -- 每个皮肤一张大卡：{ skinId, charId, skin, card, nameLabel, roleLabel, tierLabel, box, inner, btn }
 local shopMsg_ = ""
@@ -434,6 +451,22 @@ function Menu.Shutdown()
     Menu._ui.splashLogo = nil
     Menu._ui.splashVisible = false
     Menu._ui.splashT = 0
+    Menu._ui.helpDesktopRow = nil
+    Menu._ui.helpMobileRow = nil
+    Menu._ui.helpControlsBox = nil
+    Menu._ui.helpDesktopItems = nil
+    Menu._ui.helpMobileItems = nil
+    Menu._ui.helpHeadingLabel = nil
+    Menu._ui.helpCaptionLabels = nil
+    Menu._ui.helpGoalLabel = nil
+    Menu._ui.helpPageTitleLabel = nil
+    Menu._ui.helpPageIndicatorLabel = nil
+    Menu._ui.helpPrevButton = nil
+    Menu._ui.helpNextButton = nil
+    Menu._ui.helpPages = nil
+    Menu._ui.helpPageIndex = 1
+    Menu._ui.homeControlsLabel = nil
+    Menu._ui.homeSubtitleLabel = nil
     shopLayout_ = nil
     lastDensity_ = nil
     shopTab_ = "skins"
@@ -499,7 +532,7 @@ end
 function Menu.ModeText()
     if mode_ == "online" then return Text.modeButtonOnline end
     if mode_ == "ranked" then return Text.modeButtonRanked end
-    if mode_ == "duel" then return "模式：单挑 1v1" end
+    if mode_ == "duel" then return Text.modeButtonDuel end
     return Text.modeButtonSolo
 end
 
@@ -507,7 +540,7 @@ end
 function Menu.StartText()
     if mode_ == "online" then return Text.startMatchButton end
     if mode_ == "ranked" then return Text.startRankedButton end
-    if mode_ == "duel" then return "开始单挑" end
+    if mode_ == "duel" then return Text.startDuelButton end
     return Text.startButton
 end
 
@@ -544,7 +577,7 @@ end
 function Menu.SkinTierText(skin)
     if skin == nil then return "" end
     if (skin.price or 0) <= 0 then
-        return Text.tierClassic .. " · " .. Text.skinFreeTag
+        return Text.tierClassic .. "（" .. Text.skinFreeTag .. "）"
     end
     local tier = Settings.SkinTier(skin.tier)
     return tier.name or ""
@@ -1520,11 +1553,14 @@ local function RefreshHomeInfo()
             local r = Profile.GetRanked()
             homeModeTag_:SetText(string.format(Text.homeModeRankedFormat, r.tierName, r.points))
         elseif mode_ == "duel" then
-            homeModeTag_:SetText("单挑 1v1 · 60 秒 · 每方 4 帽")
+            homeModeTag_:SetText(Text.homeModeDuel)
         else
             local d = Settings.Difficulties[difficulty_] or Settings.Difficulties[Settings.Difficulty.Normal]
             homeModeTag_:SetText(string.format(Text.homeModeSoloFormat, d.name))
         end
+    end
+    if Menu._ui.homeSubtitleLabel ~= nil then
+        Menu._ui.homeSubtitleLabel:SetText(mode_ == "duel" and Text.homeSubtitleDuel or Text.subtitle)
     end
 end
 
@@ -1677,6 +1713,17 @@ function Menu.GetSplashState()
     }
 end
 
+--- 单挑 1v1 只显示双方 1 号位（蓝 1 你 / 红 1 对手），3v3 显示全部 6 席
+local function RefreshBPSlotVisibility()
+    local duel = (mode_ == "duel")
+    for i = 1, 6 do
+        local slot = bpSlots_[i]
+        if slot ~= nil and slot.card ~= nil and slot.card.SetVisible ~= nil then
+            slot.card:SetVisible((not duel) or i == 1 or i == 4)
+        end
+    end
+end
+
 --- 切换 state==0 的子界面（"home" 主界面 / "bp" BP 选角）
 ---@param name string
 local function ApplyScreen(name)
@@ -1684,6 +1731,7 @@ local function ApplyScreen(name)
     if homePanel_ then homePanel_:SetVisible(screen_ == "home") end
     if bpPanel_ then bpPanel_:SetVisible(screen_ == "bp") end
     if screen_ == "bp" then
+        RefreshBPSlotVisibility()
         RefreshBP()
     end
 end
@@ -2163,6 +2211,7 @@ function Menu.Build()
         textAlign = "center",
         whiteSpace = "nowrap",
     }
+    Menu._ui.homeSubtitleLabel = homeSubtitle_
     local homeControls_ = UI.Label {
         id = "homeControls",
         text = Text.controlsShort,
@@ -2172,6 +2221,7 @@ function Menu.Build()
         textAlign = "center",
         whiteSpace = "nowrap",
     }
+    Menu._ui.homeControlsLabel = homeControls_
     homeCard_ = UI.Panel(CardPanel {
         id = "homeCard",
         width = "86%",
@@ -2612,7 +2662,7 @@ function Menu.Build()
         },
     }
 
-    -- 玩法说明 / 首次引导
+    -- 玩法说明 / 首次引导：目标 + 平台专属操作插画（桌面=像素键帽/鼠标，移动端=虚拟摇杆/按钮）+ 技巧
     helpLineLabels_ = {}
     helpTitleLabel_ = UI.Label {
         text = Text.helpTitle,
@@ -2621,36 +2671,240 @@ function Menu.Build()
         fontColor = BROWN_DARK,
         textAlign = "center",
     }
-    local helpChildren = { helpTitleLabel_ }
-    for _, line in ipairs(HELP_LINES) do
-        local lbl = UI.Label {
-            text = line,
-            fontSize = 16,
-            fontColor = BROWN_TEXT,
-            textAlign = "left",
-            whiteSpace = "normal",
-            lineHeight = 1.45,
-            maxWidth = "100%",
+    -- 单个操作插画项：上方像素插画（居中在等高 artBox 内保持各列说明对齐）+ 下方说明文字
+    -- 说明文字必须给显式列宽（capW）：只写 maxWidth 时多行 Label 会自行撑宽/压窄父列，
+    -- 结果把一句话折成每行几个字；固定列宽后按列宽自然换行（鼠标说明固定两行）。
+    local function HelpControlItem(img, w, h, caption, boxH, capW)
+        capW = capW or 168
+        local art = UI.Panel {
+            width = w,
+            height = h,
+            backgroundImage = img,
+            backgroundFit = "contain",
+            pointerEvents = "none",
+            flexShrink = 0,
         }
-        helpLineLabels_[#helpLineLabels_ + 1] = lbl
-        helpChildren[#helpChildren + 1] = lbl
+        local artBox = UI.Panel {
+            width = w,
+            height = boxH,
+            alignItems = "center",
+            justifyContent = "center",
+            pointerEvents = "none",
+            flexShrink = 0,
+            children = { art },
+        }
+        local cap = UI.Label {
+            text = caption,
+            fontSize = 14,
+            fontWeight = "bold",
+            fontColor = BROWN_TEXT,
+            textAlign = "center",
+            whiteSpace = "normal",
+            lineHeight = 1.3,
+            width = capW,
+            maxWidth = capW,
+        }
+        local col = UI.Panel {
+            width = capW,
+            flexDirection = "column",
+            alignItems = "center",
+            gap = 4,
+            flexShrink = 0,
+            pointerEvents = "none",
+            children = { artBox, cap },
+        }
+        return col, cap, art
     end
-    helpOkButton_ = UI.Button(SmoothButton("green", {
-        id = "helpOkButton",
-        text = Text.gotIt,
-        variant = "primary",
-        fontSize = 18,
-        marginTop = 4,
+    local helpArtBoxH = 84
+    local helpCapW = 200
+    local helpCapWMobile = 176
+    local helpDesktopSpec = {
+        { img = "image/ui/controls/keys_wasd.png", w = 129, h = 84, cap = Text.helpDesktopMove },
+        { img = "image/ui/controls/key_space.png", w = 129, h = 39, cap = Text.helpDesktopJump },
+        { img = "image/ui/controls/mouse.png", w = 66, h = 84, cap = Text.helpDesktopAttack },
+    }
+    local helpMobileSpec = {
+        { img = "image/ui/controls/stick_move.png", w = 84, h = 84, cap = Text.helpMobileMove },
+        { img = "image/ui/controls/stick_aim.png", w = 84, h = 84, cap = Text.helpMobileAim },
+        { img = "image/ui/controls/btn_jump.png", w = 54, h = 54, cap = Text.helpMobileJump },
+        { img = "image/ui/controls/btn_throw.png", w = 54, h = 54, cap = Text.helpMobileAttack },
+    }
+    local helpDesktopCols, helpMobileCols = {}, {}
+    local helpDesktopItems, helpMobileItems, helpCaptionLabels = {}, {}, {}
+    for _, it in ipairs(helpDesktopSpec) do
+        local col, cap, art = HelpControlItem(it.img, it.w, it.h, it.cap, helpArtBoxH, helpCapW)
+        helpDesktopCols[#helpDesktopCols + 1] = col
+        helpDesktopItems[#helpDesktopItems + 1] = { img = it.img, cap = it.cap, art = art, label = cap }
+        helpCaptionLabels[#helpCaptionLabels + 1] = cap
+    end
+    for _, it in ipairs(helpMobileSpec) do
+        local col, cap, art = HelpControlItem(it.img, it.w, it.h, it.cap, helpArtBoxH, helpCapWMobile)
+        helpMobileCols[#helpMobileCols + 1] = col
+        helpMobileItems[#helpMobileItems + 1] = { img = it.img, cap = it.cap, art = art, label = cap }
+        helpCaptionLabels[#helpCaptionLabels + 1] = cap
+    end
+    local helpDesktopRow = UI.Panel {
+        id = "helpControlsDesktop",
+        flexDirection = "row",
+        justifyContent = "space-evenly",
+        alignItems = "flex-start",
+        gap = 8,
+        width = "100%",
+        children = helpDesktopCols,
+    }
+    local helpMobileRow = UI.Panel {
+        id = "helpControlsMobile",
+        visible = false,
+        flexDirection = "row",
+        justifyContent = "space-evenly",
+        alignItems = "flex-start",
+        gap = 4,
+        width = "100%",
+        children = helpMobileCols,
+    }
+    local helpHeadingLabel = UI.Label {
+        text = Text.helpControlsHeading,
+        fontSize = 14,
+        fontWeight = "bold",
+        fontColor = BROWN_SOFT,
+        textAlign = "left",
+        width = "100%",
+    }
+    local helpControlsBox = UI.Panel {
+        id = "helpControlsBox",
+        width = "100%",
+        flexDirection = "column",
+        gap = 6,
+        paddingVertical = 8,
+        paddingHorizontal = 6,
+        backgroundColor = { 214, 232, 255, 255 },
+        borderColor = { 96, 132, 200, 255 },
+        borderWidth = 2,
+        borderRadius = 0,
+        children = { helpDesktopRow, helpMobileRow },
+    }
+    Menu._ui.helpDesktopRow = helpDesktopRow
+    Menu._ui.helpMobileRow = helpMobileRow
+    Menu._ui.helpControlsBox = helpControlsBox
+    Menu._ui.helpDesktopItems = helpDesktopItems
+    Menu._ui.helpMobileItems = helpMobileItems
+    Menu._ui.helpHeadingLabel = helpHeadingLabel
+    Menu._ui.helpCaptionLabels = helpCaptionLabels
+    local helpGoalLabel = UI.Label {
+        id = "helpGoalLabel",
+        text = Text.helpPageGoal,
+        fontSize = 16,
+        fontColor = BROWN_TEXT,
+        textAlign = "left",
+        whiteSpace = "normal",
+        lineHeight = 1.45,
+        width = "100%",
+    }
+    helpLineLabels_[#helpLineLabels_ + 1] = helpGoalLabel
+    -- 上方目标/抢帽/入库拆成分页（翻页看，不再一次性堆满文字）
+    local helpPageTitleLabel = UI.Label {
+        id = "helpPageTitleLabel",
+        text = Text.helpPageTitleGoal,
+        fontSize = 14,
+        fontWeight = "bold",
+        fontColor = BROWN_SOFT,
+        textAlign = "left",
+    }
+    local helpPageIndicatorLabel = UI.Label {
+        id = "helpPageIndicatorLabel",
+        text = string.format(Text.helpPageFormat, 1, 3),
+        fontSize = 13,
+        fontWeight = "bold",
+        fontColor = BROWN_SOFT,
+        textAlign = "right",
+    }
+    local helpPageHeaderRow = UI.Panel {
+        id = "helpPageHeaderRow",
+        flexDirection = "row",
+        justifyContent = "space-between",
+        alignItems = "center",
+        width = "100%",
+        gap = 8,
+        children = { helpPageTitleLabel, helpPageIndicatorLabel },
+    }
+    local helpPageBox = UI.Panel {
+        id = "helpPageBox",
+        width = "100%",
+        flexDirection = "column",
+        gap = 4,
+        paddingVertical = 10,
+        paddingHorizontal = 14,
+        backgroundColor = { 255, 249, 226, 255 },
+        borderColor = { 206, 174, 100, 255 },
+        borderWidth = 2,
+        borderRadius = 0,
+        children = { helpPageHeaderRow, helpGoalLabel },
+    }
+    Menu._ui.helpGoalLabel = helpGoalLabel
+    Menu._ui.helpPageTitleLabel = helpPageTitleLabel
+    Menu._ui.helpPageIndicatorLabel = helpPageIndicatorLabel
+    Menu._ui.helpPages = {
+        { title = Text.helpPageTitleGoal, text = Text.helpPageGoal },
+        { title = Text.helpPageTitleSteal, text = Text.helpPageSteal },
+        { title = Text.helpPageTitleHome, text = Text.helpPageHome },
+    }
+    -- 翻页按钮：上一页（第 1 页隐藏）/ 下一页（最后一页变成绿色「新手教程」直接进新手关卡）
+    Menu._ui.helpPrevButton = UI.Button(SmoothButton("blue", {
+        id = "helpPrevButton",
+        text = Text.helpPrev,
+        variant = "secondary",
+        fontSize = 15,
+        height = 42,
+        flex = 1,
         onClick = function()
-            local wasTutorial = (helpWasTutorial_ == true)
-            Menu.HideHelp()
-            -- 新手首局：点「开始体验一局」直接开局（跳过 BP 选角，其余席位随机），边玩边学
-            if wasTutorial and onStart_ then
-                onStart_(selected_, true, true)
-            end
+            Menu.HelpPrevPage()
         end,
     }))
-    helpChildren[#helpChildren + 1] = helpOkButton_
+    Menu._ui.helpNextButton = UI.Button(SmoothButton("green", {
+        id = "helpNextButton",
+        text = Text.helpNext,
+        variant = "primary",
+        fontSize = 15,
+        height = 42,
+        flex = 1,
+        onClick = function()
+            Menu.HelpNextPage()
+        end,
+    }))
+    local helpPageNavRow = UI.Panel {
+        id = "helpPageNavRow",
+        flexDirection = "row",
+        gap = 10,
+        alignItems = "center",
+        justifyContent = "center",
+        width = "100%",
+        children = { Menu._ui.helpPrevButton, Menu._ui.helpNextButton },
+    }
+    local helpChildren = { helpTitleLabel_, helpPageBox, helpPageNavRow, helpHeadingLabel, helpControlsBox }
+    -- 主按钮：知道了（关闭面板，照常选角开局）
+    helpOkButton_ = UI.Button(SmoothButton("blue", {
+        id = "helpOkButton",
+        text = Text.gotIt,
+        variant = "secondary",
+        fontSize = 16,
+        height = 48,
+        flex = 1,
+        marginTop = 4,
+        onClick = function()
+            Menu.HideHelp()
+        end,
+    }))
+    local helpButtonRow = UI.Panel {
+        id = "helpButtonRow",
+        flexDirection = "row",
+        gap = 10,
+        alignItems = "center",
+        justifyContent = "center",
+        width = "100%",
+        marginTop = 2,
+        children = { helpOkButton_ },
+    }
+    helpChildren[#helpChildren + 1] = helpButtonRow
     helpCard_ = UI.Panel(CardPanel {
         width = "94%",
         maxWidth = 780,
@@ -2949,7 +3203,7 @@ function Menu.Build()
                 whiteSpace = "nowrap",
             }
             local roleLabel = UI.Label {
-                text = c.displayName .. " · " .. c.role,
+                text = c.displayName .. " " .. c.role,
                 fontSize = 11,
                 fontWeight = "bold",
                 fontColor = BROWN_SOFT,
@@ -3144,7 +3398,7 @@ function Menu.Build()
         legendParts[#legendParts + 1] = pz.label
     end
     wheelLegendLabel_ = UI.Label {
-        text = "奖池：" .. table.concat(legendParts, " · "),
+        text = "奖池：" .. table.concat(legendParts, "，"),
         fontSize = 13,
         fontColor = BROWN_TEXT,
         textAlign = "center",
@@ -3948,6 +4202,8 @@ ApplyDensity = function()
     -- 顶部信息区（手机/电脑按钮大小不同）与商店尺寸随视口独立计算（compact 未变时也要随宽度重算）
     ApplyTopBars(compact, isMobile)
     ApplyShopDensity(compact, isMobile, vw, vh, availW, availH)
+    -- 3 秒上手：按平台只显示对应操作（桌面=键鼠插画 / 移动端=摇杆与按钮插画），须在提前返回前调用
+    if Menu.RefreshHelpPlatform then Menu.RefreshHelpPlatform() end
 
     -- 快捷坞档位：横屏矮视口（4:3 平板 / 折叠屏外屏，宽高比 ≤ ShortLandscapeAspect）允许换行并缩小按钮；
     -- 状态挂到 Menu 表，不新增顶层 local。
@@ -4067,9 +4323,26 @@ ApplyDensity = function()
         for _, lbl in ipairs(helpLineLabels_ or {}) do
             SetLabelFont(lbl, compact and 12 or 16)
         end
+        if Menu._ui.helpHeadingLabel then SetLabelFont(Menu._ui.helpHeadingLabel, compact and 12 or 14) end
+        for _, cap in ipairs(Menu._ui.helpCaptionLabels or {}) do
+            if cap.SetFontSize then cap:SetFontSize(compact and 12 or 14) end
+        end
+        if Menu._ui.helpControlsBox then
+            Menu._ui.helpControlsBox:SetProp("paddingVertical", compact and 5 or 8)
+        end
         if helpOkButton_ then
             helpOkButton_:SetProp("height", compact and 44 or 48)
-            helpOkButton_:SetProp("fontSize", compact and 15 or 18)
+            helpOkButton_:SetProp("fontSize", compact and 13 or 16)
+        end
+        local prevBtn = Menu._ui.helpPrevButton
+        if prevBtn then
+            prevBtn:SetProp("height", compact and 38 or 42)
+            prevBtn:SetProp("fontSize", compact and 13 or 15)
+        end
+        local nextBtn = Menu._ui.helpNextButton
+        if nextBtn then
+            nextBtn:SetProp("height", compact and 38 or 42)
+            nextBtn:SetProp("fontSize", compact and 13 or 15)
         end
     end
     if modeHelpCard_ then
@@ -4213,6 +4486,7 @@ function Menu.SetMode(mode)
     if modeHintLabel_ then
         modeHintLabel_:SetVisible(mode_ == "online" and onModeChange_ ~= nil)
     end
+    RefreshBPSlotVisibility()
     RefreshHomeInfo()
 end
 
@@ -4223,7 +4497,8 @@ function Menu.ToggleMode()
         Menu.ShowModeHelp()
         return mode_
     end
-    local nextMode = ({ solo = "online", online = "duel", duel = "solo" })[mode_] or "solo"
+    -- 模式循环：人机对战 → 单挑 1v1 → 联机匹配 → 人机对战（1v1 一步可达）
+    local nextMode = ({ solo = "duel", duel = "online", online = "solo" })[mode_] or "solo"
     Menu.SetMode(nextMode)
     onModeChange_(nextMode)
     return mode_
@@ -4339,9 +4614,12 @@ end
 ---   slots = { [1..6] = { index, camp, isYou, charId, tone, name, hasArrow, arrowVisible } } }
 function Menu.GetBPState()
     local slots = {}
+    local visibleCount = 0
     for i = 1, 6 do
         local s = bpSlots_[i]
         if s ~= nil then
+            local vis = (s.card ~= nil and s.card.IsVisible ~= nil) and s.card:IsVisible() or false
+            if vis then visibleCount = visibleCount + 1 end
             slots[i] = {
                 index = i,
                 camp = s.camp,
@@ -4351,6 +4629,7 @@ function Menu.GetBPState()
                 name = s.nameLabel and s.nameLabel.props.text or nil,
                 hasArrow = (s.arrow ~= nil),
                 arrowVisible = (s.arrow ~= nil) and s.arrow:IsVisible(),
+                visible = vis,
             }
         end
     end
@@ -4360,6 +4639,7 @@ function Menu.GetBPState()
         homeVisible = homePanel_ ~= nil and homePanel_:IsVisible(),
         bpVisible = bpPanel_ ~= nil and bpPanel_:IsVisible(),
         pickCount = #pickCardList_,
+        visibleSlotCount = visibleCount,
         confirmText = confirmButton_ ~= nil and confirmButton_.props and confirmButton_.props.text or nil,
         picks = Menu.GetBPPicks(),
         slots = slots,
@@ -4825,12 +5105,168 @@ end
 -- 玩法说明 / 离线 / 音量
 -- ----------------------------------------------------------------------------
 
+--- 按当前页刷新帮助面板的分页内容/页码/翻页按钮（最后一页主按钮变为「新手教程」）
+function Menu.ApplyHelpPage()
+    local u = Menu._ui
+    local pages = u.helpPages or {}
+    local count = #pages
+    if count <= 0 then return end
+    local idx = math.max(1, math.min(count, u.helpPageIndex or 1))
+    u.helpPageIndex = idx
+    local page = pages[idx]
+    if u.helpPageTitleLabel then u.helpPageTitleLabel:SetText(page.title or "") end
+    if u.helpGoalLabel then u.helpGoalLabel:SetText(page.text or "") end
+    if u.helpPageIndicatorLabel then
+        u.helpPageIndicatorLabel:SetText(string.format(Text.helpPageFormat, idx, count))
+    end
+    if u.helpPrevButton then
+        u.helpPrevButton:SetVisible(idx > 1)
+    end
+    if u.helpNextButton then
+        u.helpNextButton:SetText(idx >= count and Text.helpTutorialButton or Text.helpNext)
+    end
+end
+
+--- 帮助面板「上一页」
+---@return boolean
+function Menu.HelpPrevPage()
+    local u = Menu._ui
+    if (u.helpPageIndex or 1) <= 1 then return false end
+    u.helpPageIndex = u.helpPageIndex - 1
+    Menu.ApplyHelpPage()
+    return true
+end
+
+--- 帮助面板「下一页」：未到最后一页翻页；最后一页（按钮=新手教程）直接进入新手教程关卡
+---@return string "page"|"tutorial"|"none"
+function Menu.HelpNextPage()
+    local u = Menu._ui
+    local count = #(u.helpPages or {})
+    local idx = u.helpPageIndex or 1
+    if idx < count then
+        u.helpPageIndex = idx + 1
+        Menu.ApplyHelpPage()
+        return "page"
+    end
+    if Menu.StartTutorialFromHelp() then return "tutorial" end
+    return "none"
+end
+
 function Menu.ShowHelp()
     helpVisible_ = true
+    Menu._ui.helpPageIndex = 1
+    Menu.RefreshHelpPlatform()
+    Menu.ApplyHelpPage()
     if helpOkButton_ then
-        helpOkButton_:SetText(helpWasTutorial_ and Text.tutorialStart or Text.gotIt)
+        helpOkButton_:SetText(Text.gotIt)
     end
     if helpPanel_ then helpPanel_:SetVisible(true) end
+end
+
+--- 帮助面板点「新手教程」：收起面板并直接进入新手教程关卡（跳过 BP 选角）
+---@return boolean started
+function Menu.StartTutorialFromHelp()
+    if not helpVisible_ then return false end
+    Menu.HideHelp()
+    if onStart_ == nil then return false end
+    onStart_(selected_, true, true)
+    return true
+end
+
+--- 3 秒上手：按平台切换操作插画（桌面只显示键鼠键帽 / 移动端只显示虚拟摇杆与按钮）
+function Menu.RefreshHelpPlatform()
+    local u = Menu._ui
+    local mobile = IsNativeMobile_ == true
+    if u.helpDesktopRow ~= nil then u.helpDesktopRow:SetVisible(not mobile) end
+    if u.helpMobileRow ~= nil then u.helpMobileRow:SetVisible(mobile) end
+    if u.homeControlsLabel ~= nil then
+        u.homeControlsLabel:SetText(mobile and Text.controlsShortMobile or Text.controlsShort)
+    end
+end
+
+--- 3 秒上手状态快照（平台判定、当前可见操作插画与说明文案，供自动化验证）
+---@return table
+function Menu.GetHelpState()
+    local u = Menu._ui
+    local function vis(w)
+        return w ~= nil and w.props ~= nil and w.props.visible == true
+    end
+    local function collect(items, key)
+        local out = {}
+        for _, it in ipairs(items or {}) do
+            out[#out + 1] = it[key]
+        end
+        return out
+    end
+    local function collectCapWidth(items)
+        local out = {}
+        for _, it in ipairs(items or {}) do
+            local lbl = it.label
+            out[#out + 1] = lbl and lbl.props and lbl.props.width or nil
+        end
+        return out
+    end
+    -- 说明 Label 多行布局后的自然高度（基准像素）：用于验证一句话没有折成多行碎句
+    local function collectCapHeights(items)
+        local out = {}
+        for _, it in ipairs(items or {}) do
+            local lbl = it.label
+            local hgt = 0
+            if lbl ~= nil then
+                hgt = lbl.autoHeightDesiredHeight_ or (lbl.props and lbl.props.height) or 0
+            end
+            out[#out + 1] = hgt
+        end
+        return out
+    end
+    local pages = u.helpPages or {}
+    local pageIdx = math.max(1, math.min(#pages, u.helpPageIndex or 1))
+    local atLast = #pages > 0 and pageIdx >= #pages
+    local function textOf(w)
+        return w and w.props and w.props.text or nil
+    end
+    local function widthOf(w)
+        return w and w.props and w.props.width or nil
+    end
+    local pageTitles, pageTexts, pageBytes = {}, {}, {}
+    for _, pg in ipairs(pages) do
+        pageTitles[#pageTitles + 1] = pg.title
+        pageTexts[#pageTexts + 1] = pg.text
+        pageBytes[#pageBytes + 1] = #(pg.text or "")
+    end
+    return {
+        visible = helpVisible_ == true,
+        mobile = IsNativeMobile_ == true,
+        desktopVisible = vis(u.helpDesktopRow),
+        mobileVisible = vis(u.helpMobileRow),
+        desktopCount = #(u.helpDesktopItems or {}),
+        mobileCount = #(u.helpMobileItems or {}),
+        desktopImages = collect(u.helpDesktopItems, "img"),
+        mobileImages = collect(u.helpMobileItems, "img"),
+        desktopCaptions = collect(u.helpDesktopItems, "cap"),
+        mobileCaptions = collect(u.helpMobileItems, "cap"),
+        desktopCapWidths = collectCapWidth(u.helpDesktopItems),
+        mobileCapWidths = collectCapWidth(u.helpMobileItems),
+        desktopCaptionHeights = collectCapHeights(u.helpDesktopItems),
+        mobileCaptionHeights = collectCapHeights(u.helpMobileItems),
+        -- 分页（目标/抢帽/入库）：当前页、总页数、页码文案、上一页/下一页按钮状态
+        page = pageIdx,
+        pageCount = #pages,
+        pageTitle = textOf(u.helpPageTitleLabel),
+        pageText = textOf(u.helpGoalLabel),
+        pageIndicatorText = textOf(u.helpPageIndicatorLabel),
+        pageTitles = pageTitles,
+        pageTexts = pageTexts,
+        pageBytes = pageBytes,
+        prevVisible = vis(u.helpPrevButton),
+        prevText = textOf(u.helpPrevButton),
+        nextText = textOf(u.helpNextButton),
+        nextIsTutorial = atLast == true and textOf(u.helpNextButton) == Text.helpTutorialButton,
+        goalText = textOf(u.helpGoalLabel),
+        goalHeight = (u.helpGoalLabel and (u.helpGoalLabel.autoHeightDesiredHeight_
+            or (u.helpGoalLabel.props and u.helpGoalLabel.props.height))) or 0,
+        okButtonText = helpOkButton_ and helpOkButton_.props and helpOkButton_.props.text or nil,
+    }
 end
 
 function Menu.HideHelp()

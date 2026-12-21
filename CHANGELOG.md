@@ -1,5 +1,34 @@
 # 变更记录（CHANGELOG）
 
+## 2026-12-21（体验整理：帮助面板分页/插画/去间隔号 + 新手教程关卡 + 1v1 单挑模式 + 背帽等身/跟随/像素格摇摆）
+
+### 1. 帮助面板「3 秒上手」：插画、精简、去「·」、分页
+- 操作插画：新增 `assets/generators/gen_help_controls.py` 生成 `assets/image/ui/controls/{keys_wasd,key_space,mouse,stick_move,stick_aim,btn_jump,btn_throw}.png`（+meta）；桌面只显示 WASD / 空格 / 鼠标，移动端只显示左摇杆 / 右摇杆 / 跳跃 / 雪球键；每列说明文字固定列宽 `helpCapW=200`、`helpCapWMobile=176`（只写 `maxWidth` 会被父级压成每行 3 字），鼠标说明稳定两行「按住蓄力，松手投掷」/「鼠标方向瞄准」。
+- 全界面去掉间隔号「·」：`Text.lua`（含 `helpLines`）改「，」/「：」/括号/竖线；`Menu.lua`（角色名与定位、奖池文案、皮肤档位、帮助说明）、`Hud.lua`（结算战绩分隔符改 `"  |  "`、皮肤后缀）、`Settings.lua` 角色特性文案同步。
+- 上方「目标 / 抢帽 / 入库」改为分页翻页：`Text.helpPageTitleGoal/helpPageGoal/helpPageTitleSteal/helpPageSteal/helpPageTitleHome/helpPageHome/helpPrev/helpNext/helpPageFormat`；`Menu._ui.helpPages/helpPageIndex/helpPageTitleLabel/helpPageIndicatorLabel/helpPrevButton/helpNextButton`；`Menu.ApplyHelpPage()` 刷新页标题/正文/页码（`1 / 3`），第 1 页隐藏「上一页」，最后一页主按钮变为「新手教程」并直接 `StartTutorialFromHelp()`；`Menu.HelpPrevPage/HelpNextPage`；`ShowHelp()` 复位第 1 页；`GetHelpState()` 暴露 `page/pageCount/pageTitle/pageText/pageIndicatorText/pageTitles/pageTexts/pageBytes/prevVisible/prevText/nextText/nextIsTutorial/goalHeight/okButtonText`（移除旧的 `tipText/tipHeight/tutorialButtonText`）。
+- 像素过滤：新增 `scripts/core/PixelFilter.lua`（+meta），运行时包装 `nvgCreateImage` 补 `NVG_IMAGE_NEAREST`（`menu_bg/splash_logo/coin/BackdropWinter` 4 项平滑图保持线性），`SpriteCache/Hud/Menu` 顶部 require；防止商店立绘、控件插画等被运行时缓存以线性过滤放大成糊图。
+
+### 2. 新手教程关卡（走路 → 丢雪球 → 带一顶圣诞帽回己方基地）
+- 新增 `scripts/game/Tutorial.lua`（+meta）与 `Settings.Tutorial`（`Steps=3, WalkDistance=4.0, DoneShowTime=3.0, CompleteBannerTime=1.8, MarkerMargin=72` 等）：`Start/Update/OnEvent/GetState/GetText/Reset`；`Sim:StartMatch(assignments, { tutorial = true })` 设 `sim.tutorial`（AI 全部待机），`Standalone.StartMatch(charId, picks, tutorial)` 仅生成蓝方本地玩家、按 `mode_` 兼容 team/duel；步骤推进：走 4m → 蓄力松手投出雪球 → 去对面基地碰帽背上（提示切「带着圣诞帽跑回己方基地入库」+ 回家标记）→ 回己方基地入库 → 展示「教程完成！」3 秒后收起引导、对局继续。
+- `Hud.lua` 增加教程引导：`DrawTutorialMarker`（走路金环/投掷靶心/帽子与基地标记/回家标记，屏幕外边缘金色箭头）与 `DrawTutorialHint`（步骤切换淡入）；`Hud.OnMatchStart(tutorial)`/`OnMatchReset`/`OnEvent`/`Update` 同步 `Tutorial` 状态与横幅。
+- 入口：首启自动弹出的帮助面板最后一页主按钮「新手教程」，或 `Menu.StartTutorialFromHelp()`；教程局不受联机/排位模式阻断，候选局沿用当前模式。
+- 新增 `scripts/validate_tutorial.lua`（+meta）：帮助页三连翻→最后一页按钮进入教程→走路/丢雪球/捡帽/入库/完成收起全链路 24/24 PASS。
+
+### 3. 1v1 单挑模式
+- `Settings.Duel`（`PerTeam=1, Duration=60.0, CountdownTime=3.0, StartHatsPerBase=4, MaxNeutralHats=2, NeutralSpawnInterval=8.0, EmptyBaseGrace=6.0, SuddenDeathTime=20.0`）。
+- `Menu.ToggleMode` 循环改为 **solo → duel → online**；`Menu.SetMode("duel")` 刷新 `RefreshBPSlotVisibility()`（BP 选角仅显示 1、4 两席）；`Standalone.RebuildRoster` 按 `sim_.mode=="duel"` 生成 2 人（蓝本地 `lazi` / 红 AI `leizi`）；`GetBPState` 新增 `visibleSlotCount` 与每席 `visible`；主界面按钮/副标题/模式标签与 `Menu.ModeText/StartText` 增单挑文案（`Text.homeModeDuel/homeSubtitleDuel/modeButtonDuel/startDuelButton`）。
+- 回归：`validate_ui_modes` 34/34 PASS、`validate_duel` 14/14 PASS、`validate_mode_shot` PASS。
+
+### 4. 背帽表现：不缩小 + 跟随移动 + 像素格摇摆
+- 不缩小：`Settings.HatBody.DrawScale` 0.62 → 0.92（与 `GroundDrawScale` 一致）；叠帽几何同步：`Settings.Carry.StackOffsetY` 0.22 → 0.34、`HatBrimOverlapY` 0.089 → 0.11（`Settings.CarriedHatStack` 默认兜底同步），首顶帽檐仍压住头顶线、逐顶叠放居中。
+- 跟随：沿用 `Standalone.Render()` 每帧对戴帽玩家重跑 `Entities.LockHats(p)`（渲染前按最新节点位置锁帽），跑动/蓄力/转向时节点偏移保持 `CarriedHatStack` 常量。
+- 摇摆：`Settings.HatBody` 新增 `SwayShiftTexels=2.2 / SwayLagTexels=1.0 / SwayHopTexels=0.9 / SwayFreq=13 / SwayMaxSpeed=3.2 / SwaySmooth=12 / PopTime=0.36 / PopShiftTexels=2.4 / PopHopTexels=1.2`；`View.UpdatePlayerFx` 追踪帽数/速度/回弹计时；`View.CarriedHatSway(owner, index, t)` 输出**源像素格整数倍**的水平位移与上颠（奔跑左右摆 + 反向拖尾 + 上颠，叠越高摆幅越大；新捡帽触发 `pop²` 衰减急摇），`View.DrawHats` 取消贴图旋转、按整格位移绘制（避免最近邻采样把 1px 黑描边栅格化成两层/重影）；金帽光晕与星点跟随位移。
+- 新增 `scripts/validate_hat_carry.lua`（+meta）：13/13 PASS（缩放 0.92/帽高 0.777、头顶锁定、跑动跟手、摇摆幅度与整像素格对齐、停下回正、第 4 顶落头回弹与衰减）；`validate_charge_hats` 13/13 PASS（堆叠几何新值）、`validate_hat_shot`/`validate_latency` 无浮空回归。
+
+### 5. 验证汇总
+- 本轮 `.tmp/val3/`：`help` 25/25、`tutorial` 24/24、`hat_carry` 13/13、`charge_hats` 13/13、`hat_shot` PASS、`ui_modes` 34/34、`duel` 14/14、`intro` 13/13、`menu` PASS、`menu_prog` 4/4、`bp` 28/28、`mode_shot` PASS、`splash` 13/13、`pause` 24/24、`dpr_menu` 5/5、`shop_mobile` 9/9，全部 `result: PASS`、0 lua/resource/engine 错误。
+- 截图：`D:/Unity Project/My project (2)/.tmp/help_paged_shot.png`（帮助面板第 3 页 + 「新手教程」主按钮，鼠标说明两行）、`.tmp/hat_carry_shot.png`（背 4 顶满尺寸帽子跑动，描边干净无重影）、`.tmp/charge_hats_shot.png`（3 顶帽堆叠 + 蓄力）。
+
 ## 2026-12-21（启动页「白坠工作室」入场/退场动效）
 
 ### 1. 启动页三段式动画（`Menu.UpdateSplash`）

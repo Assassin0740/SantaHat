@@ -27,8 +27,8 @@ Settings.Carry = {
     SpeedReducePerHat = 0.6,    -- 每顶 -0.6 → -12%
     MinMoveSpeed = 2.0,         -- 40% 上限
     CarrySoftLimit = 5,         -- 单趟软上限
-    StackOffsetY = 0.22,        -- 戴在头顶的帽子逐顶堆叠间距（配合 DrawScale 0.62 的帽子高度 0.52，间距略小于帽高才像叠起来的一摞）
-    HatBrimOverlapY = 0.089,    -- 帽檐压住角色头顶线的深度（世界单位）：首顶帽子底边落在头顶线下方这么多，帽子才像「戴着」而不是浮在头顶
+    StackOffsetY = 0.34,        -- 戴在头顶的帽子逐顶堆叠间距（配合 DrawScale 0.92 的帽子高度约 0.78，间距约帽高 44%，叠起来像一摞）
+    HatBrimOverlapY = 0.11,     -- 帽檐压住角色头顶线的深度（世界单位）：首顶帽子底边落在头顶线下方这么多，帽子才像「戴着」而不是浮在头顶
     HeadTopY = 0.58,            -- 角色头顶线兜底值（相对玩家节点中心，世界 Y 向上；各角色按贴图实测见 Characters.headTopY）
     PickUpRadius = 1.5,         -- 范围拾取半径
     PickUpInterval = 0.1,       -- 拾取检测间隔
@@ -168,9 +168,18 @@ Settings.BasePpu = 45
 -- 物理碰撞圆半径沿用原工程 0.42，直径 2*0.42*45 = 37.8 与视觉宽度 38 只差 0.1 基准像素。
 Settings.HatBody = {
     Size = 38 / Settings.BasePpu,
-    DrawScale = 0.62,          -- 背上身的帽子绘制缩放：原尺寸比角色身体还大，帽堆糊成一团
+    DrawScale = 0.92,          -- 背上身（戴在头顶）的帽子绘制缩放：不再缩小，与地上帽子同尺寸
     GroundDrawScale = 0.92,    -- 掉在地上的帽子绘制缩放：贴近碰撞盒（半高 0.42）设计时的原始大小，
                                -- 底边对齐碰撞盒底边后单顶贴地、叠放时上下两顶几乎相接（原来 0.62 会悬空 0.16）
+    SwayShiftTexels = 2.2,     -- 背帽奔跑摇摆最大水平位移（源贴图 38px 像素格数，按整格跳变保持像素画清晰）
+    SwayLagTexels = 1.0,       -- 奔跑时帽堆向运动反方向拖后的最大位移（源像素格）
+    SwayHopTexels = 0.9,       -- 奔跑时帽子上颠幅度（源像素格，取整格）
+    SwayFreq = 13.0,           -- 奔跑摇摆角频率（rad/s，约 2 次/秒）
+    SwayMaxSpeed = 3.2,        -- 达到满幅摇摆的水平速度（世界单位/秒；背 3 顶帽减速后约 3.2，仍能满幅摇）
+    SwaySmooth = 12.0,         -- 起步/停步时摇摆幅度收敛速度（越大越快跟上）
+    PopTime = 0.36,            -- 捡到帽子落头瞬间「摇一下」回弹时长（秒）
+    PopShiftTexels = 2.4,      -- 捡帽回弹水平摇晃幅度（源像素格，取整格）
+    PopHopTexels = 1.2,        -- 捡帽回弹上颠幅度（源像素格，取整格）
     ColliderHalf = 0.42,
     Restitution = 0.42,       -- 帽子撞地面/挡墙/其他帽子弹跳
     Friction = 0.16,          -- 低摩擦，掉落时在基地里滑/滚一段
@@ -228,52 +237,52 @@ Settings.Difficulties = {
 -- ----------------------------------------------------------------------------
 Settings.Characters = {
     { id = "lazi",   displayName = "垃圾桶", role = "均衡",
-      trait = "均衡·捞帽更远",
+      trait = "均衡，捞帽更远",
       moveMultiplier = 1.00, chargeMultiplier = 1.00, stunTakenMultiplier = 1.00,
       carryResist = 0.0, extraJumps = 0, dropOnlyTopOnHit = false,
       pickupRadiusMultiplier = 1.40, headTopY = 0.44 },
     { id = "leizi",  displayName = "雷电", role = "重炮",
-      trait = "蓄力快·强击退",
+      trait = "蓄力快，强击退",
       moveMultiplier = 0.92, chargeMultiplier = 1.25, stunTakenMultiplier = 1.00,
       carryResist = 0.0, extraJumps = 0, dropOnlyTopOnHit = false,
       knockbackMultiplier = 1.40, headTopY = 0.44 },
     { id = "qiezi",  displayName = "茄子", role = "游击",
-      trait = "最快·二段冲刺",
+      trait = "最快，二段冲刺",
       moveMultiplier = 1.12, chargeMultiplier = 1.15, stunTakenMultiplier = 0.85,
       carryResist = 0.0, extraJumps = 1, dropOnlyTopOnHit = false,
       airJumpBoost = 1.35, headTopY = 0.49 },
     { id = "taozi",  displayName = "桃子", role = "搬运",
-      trait = "掉顶·蓄力全速",
+      trait = "掉顶，蓄力全速",
       moveMultiplier = 1.00, chargeMultiplier = 0.85, stunTakenMultiplier = 1.00,
       carryResist = 0.5, extraJumps = 0, dropOnlyTopOnHit = true,
       noChargeMovePenalty = true, headTopY = 0.62 },
     { id = "baitong", displayName = "白桶", role = "铁壁",
-      trait = "抗晕·掉帽减半",
+      trait = "抗晕，掉帽减半",
       moveMultiplier = 0.95, chargeMultiplier = 0.95, stunTakenMultiplier = 0.80,
       carryResist = 0.0, extraJumps = 0, dropOnlyTopOnHit = false,
       dropHalfOnHit = true, headTopY = 0.53 },
     { id = "fantuan", displayName = "饭团", role = "轻装",
-      trait = "疾跑·越跑越快",
+      trait = "疾跑，越跑越快",
       moveMultiplier = 1.08, chargeMultiplier = 0.90, stunTakenMultiplier = 1.00,
       carryResist = 0.0, extraJumps = 0, dropOnlyTopOnHit = false,
       sprintBonus = 0.14, sprintRampTime = 0.9, headTopY = 0.53 },
     { id = "mogu",   displayName = "蘑菇", role = "弹跳",
-      trait = "三段跳·可滑翔",
+      trait = "三段跳，可滑翔",
       moveMultiplier = 0.95, chargeMultiplier = 0.90, stunTakenMultiplier = 1.00,
       carryResist = 0.0, extraJumps = 2, dropOnlyTopOnHit = false,
       glideFallSpeed = 2.0, headTopY = 0.58 },
     { id = "buding", displayName = "布丁", role = "软弹",
-      trait = "抗晕·受击软弹",
+      trait = "抗晕，受击软弹",
       moveMultiplier = 1.00, chargeMultiplier = 0.85, stunTakenMultiplier = 0.70,
       carryResist = 0.0, extraJumps = 0, dropOnlyTopOnHit = false,
       knockbackTakenMultiplier = 0.30, hitBounceUp = 6.0, headTopY = 0.58 },
     { id = "denglong", displayName = "灯笼", role = "投手",
-      trait = "灯火·出手更快",
+      trait = "灯火，出手更快",
       moveMultiplier = 1.00, chargeMultiplier = 0.92, stunTakenMultiplier = 1.00,
       carryResist = 0.0, extraJumps = 0, dropOnlyTopOnHit = false,
       throwSpeedMultiplier = 1.18, headTopY = 0.58 },
     { id = "xueren", displayName = "雪人", role = "高跳",
-      trait = "雪人·跳得更高",
+      trait = "雪人，跳得更高",
       moveMultiplier = 1.00, chargeMultiplier = 0.90, stunTakenMultiplier = 1.00,
       carryResist = 0.0, extraJumps = 0, dropOnlyTopOnHit = false,
       jumpSpeedMultiplier = 1.16, headTopY = 0.58 },
@@ -296,7 +305,7 @@ function Settings.CarriedHatStack(charId, count)
     if charId ~= nil then c = Settings.GetCharacter(charId) end
     local headTop = (c and c.headTopY) or C.HeadTopY or 0.58
     if n <= 0 then return headTop + hatH * 0.5, hatH, headTop end
-    local baseY = headTop + hatH * 0.5 - (C.HatBrimOverlapY or 0.089)
+    local baseY = headTop + hatH * 0.5 - (C.HatBrimOverlapY or 0.11)
     local topY = baseY + C.StackOffsetY * (n - 1) + hatH * 0.5
     return baseY, hatH, topY
 end
@@ -1054,6 +1063,21 @@ Settings.Duel = {
     NeutralSpawnInterval = 8.0,
     EmptyBaseGrace = 6.0,
     SuddenDeathTime = 20.0,
+}
+
+-- ----------------------------------------------------------------------------
+-- 新手教程关卡（走路 → 丢雪球 → 带一顶圣诞帽回己方基地入库）
+-- 教程局 AI 待机不干扰；世界坐标单位为米（与 Map 一致）
+-- ----------------------------------------------------------------------------
+Settings.Tutorial = {
+    Steps = 3,                 -- 教学步数：1 走路 / 2 丢雪球 / 3 带帽回家（完成后展示完毕提示）
+    WalkDistance = 4.0,        -- 朝中场走出这么远算完成「走路」
+    WalkMarkerAhead = 4.6,     -- 金色走路标记放在出生点朝中场多远处
+    ThrowMarkerAhead = 9.0,    -- 靶心放在出生点朝中场多远处
+    ThrowMarkerHeight = 1.6,   -- 靶心离地高度
+    DoneShowTime = 3.0,        -- 「教程完成」提示停留秒数，之后收起引导
+    CompleteBannerTime = 1.8,  -- 完成横幅停留秒数
+    MarkerMargin = 72,         -- 目标在屏幕外时边缘箭头的留边（屏幕像素）
 }
 
 -- ----------------------------------------------------------------------------

@@ -3,7 +3,7 @@
 -- 1) 验证入场按「蓝 1/2/3 → 红 1/2/3」顺序（1..6 号）：开局时仅 1 号入场、其余隐藏；
 --    0.5s 后 5/6 号仍未出现、2 号正在入场；镜头紧跟当前入场角色。
 -- 2) 验证像素背景/雪地/雪台/入场像素特效贴图就绪；跳板（JumpPad/Boing 发射）已移除。
--- 3) 验证新手体验局（tutorial=true）进入对局后显示分步实战提示（HUD.tutorial / tutorialText）。
+-- 3) 普通 3v3 对局不显示新手教程引导（HUD.tutorial 为 false）；新手教程关卡见 validate_tutorial.lua。
 -- 4) 把入场演出冻结在 1.02s 处（1/2 号已落地闪光、3 号正在入场、4~6 号未入场）供截图。
 -- ============================================================================
 
@@ -86,7 +86,7 @@ Standalone.onTick = function(dt)
             "platforms=" .. tostring(World.platforms and #World.platforms))
 
         local picks = { "lazi", "leizi", "qiezi", "taozi", "mogu", "buding" }
-        Standalone.StartMatch("taozi", picks, true)
+        Standalone.StartMatch("taozi", picks, false)
 
         local views = {}
         for _, e in ipairs(View.intro.entries or {}) do
@@ -181,11 +181,9 @@ Standalone.onTick = function(dt)
         local sim = Standalone.GetSim()
         if not checkedPlaying and sim.state == sim.STATE.Playing and phaseTimer > 0.12 then
             checkedPlaying = true
-            Check("tutorial_hint_active", Hud.tutorial == true and type(Hud.tutorialText) == "string"
-                and #Hud.tutorialText > 0,
+            Check("non_tutorial_no_hint", Hud.tutorial == false and Hud.tutorialText == nil,
                 string.format("tutorial=%s text=%s", tostring(Hud.tutorial), tostring(Hud.tutorialText)))
-            -- 首局教学局固定用「简单」AI（不改玩家难度选择）
-            Check("tutorial_ai_easy", Bot.GetDifficulty().name == "简单",
+            Check("non_tutorial_ai_normal", Bot.GetDifficulty().name == "普通",
                 "bot=" .. tostring(Bot.GetDifficulty().name))
             assetTimer = 0
         end

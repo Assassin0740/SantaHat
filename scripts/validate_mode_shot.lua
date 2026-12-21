@@ -22,7 +22,8 @@ Standalone.onTick = function(dt)
         Profile.SetTutorialSeen(true)
         Menu.HideHelp()
         Menu.ClickStart()   -- 主界面 → BP 选角界面
-        Menu.ToggleMode()   -- solo → online
+        Menu.ToggleMode()   -- solo → duel（单挑 1v1）
+        Menu.ToggleMode()   -- duel → online（联机匹配）
         print(string.format("[MODESHOT] mode=%s difficultyVisible=%s hintVisible=%s simState=%d",
             tostring(Menu.GetMode()), tostring(Menu.IsDifficultyVisible()),
             tostring(Menu.IsModeHintVisible()), Standalone.GetSim().state))

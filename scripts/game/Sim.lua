@@ -54,6 +54,7 @@ function Sim.Create(opts)
     self.attractBots = {}    -- 选角页背景演示时本地席位的 AI（正式对局不参与）
     self.attract = false     -- 选角页背景 AI 演示对局
     self.attractTimer = 0
+    self.tutorial = false    -- 新手教程关卡：AI 全部待机，不干扰教学步骤
     self.attractDuration = 26
     self.footShapes = {}     -- shape -> player
     self.bumpCooldowns = {}  -- 玩家顶撞配对冷却：key="minId:maxId" -> 到期时间
@@ -319,8 +320,10 @@ end
 
 --- 应用角色并进入倒数
 ---@param assignments? table<integer, string> playerId -> charId
-function Sim:StartMatch(assignments)
+---@param opts? table { tutorial?: boolean } 新手教程关卡：AI 待机不干扰教学
+function Sim:StartMatch(assignments, opts)
     if self.state ~= STATE.Selecting then return end
+    self.tutorial = (opts ~= nil and opts.tutorial == true)
 
     -- 开局补满生命并清掉倒地/复活状态。
     -- RebuildRoster 新建的玩家 hp 初值是 0（Entities.CreatePlayer），而 StartMatch 以前不重置，
@@ -406,6 +409,7 @@ function Sim:ResetMatch()
     self.attract = false
     self.attractTimer = 0
     self.attractBots = {}
+    self.tutorial = false
 
     self.state = STATE.Selecting
     self.countdown = self.matchCfg.CountdownTime
@@ -569,9 +573,11 @@ function Sim:Update(dt)
         end
     end
 
-    -- AI 决策
-    for _, bot in pairs(self.bots) do
-        Bot.Update(self, bot, dt)
+    -- AI 决策（新手教程关卡：AI 全部待机，避免干扰教学步骤）
+    if not self.tutorial then
+        for _, bot in pairs(self.bots) do
+            Bot.Update(self, bot, dt)
+        end
     end
     if self.attract then
         for _, bot in pairs(self.attractBots or {}) do

@@ -1784,9 +1784,52 @@ function View.HatPathFor(ents, n)
     return defaultPath
 end
 
+--- 背帽表现：奔跑摇摆 + 捡帽落头回弹（只影响绘制层的像素格整格平移/上颠，不改节点位置、碰撞与规则）
+--- 像素画不旋转：摆动/回弹全部按源像素格（texel）整数倍平移实现，避免最近邻采样把 1px 黑描边栅格化成两层。
+---@param owner integer 背着帽子的玩家 id
+---@param index integer 该玩家帽堆里的第几顶（从 1 开始）
+---@param t number 绘制时间（View.time）
+---@return number shiftX 水平位移（世界单位，向右为正；为源像素格整数倍）
+---@return number bobY 上颠位移（世界单位，向上为正；为源像素格整数倍）
+function View.CarriedHatSway(owner, index, t)
+    local HB = Settings.HatBody
+    local fx = View.playerFx[owner]
+    if HB == nil or fx == nil then return 0, 0 end
+    local sway = math.max(0, math.min(1, fx.sway or 0))
+    local pop = math.max(0, math.min(1, fx.hatPop or 0))
+    if sway <= 0 and pop <= 0 then return 0, 0 end
+    local size = HB.Size or (38 / Settings.BasePpu)
+    local drawScale = HB.DrawScale or 1.0
+    local texel = size * drawScale / 38   -- 一源像素格的世界尺寸（帽子贴图 38x38）
+    local freq = HB.SwayFreq or 13.0
+    local idx = math.max(1, index or 1)
+    local tier = 1 + 0.5 * math.min(idx - 1, 3)   -- 越靠上的帽子摆幅越大（叠帽甩尾感）
+    local shiftT, hopT = 0, 0
+    if sway > 0 then
+        -- 走动拖尾（帽堆略向速度反方向偏一点）+ 左右摇摆（逐顶相位递增）
+        local dir = (fx.vx or 0) >= 0 and 1 or -1
+        local lag = -dir * (HB.SwayLagTexels or 1.0) * sway
+        local phase = t * freq + owner * 1.3 + (idx - 1) * 0.55
+        local swing = math.sin(phase) * (HB.SwayShiftTexels or 2.2) * tier * 0.62 * sway
+        shiftT = lag + swing
+        hopT = math.abs(math.sin(t * freq * 0.5 + owner * 0.7 + (idx - 1) * 0.3))
+            * (HB.SwayHopTexels or 0.9) * sway
+    end
+    if pop > 0 then
+        -- 回弹：左右急摇 + 上颠，从 0 相位起步（不瞬间跳位），幅度按 pop² 衰减
+        local popT = (1 - pop) * (HB.PopTime or 0.36)
+        local p2 = pop * pop
+        shiftT = shiftT + math.sin(popT * 26.0 + (idx - 1) * 0.45) * (HB.PopShiftTexels or 2.4) * p2
+        hopT = hopT + math.abs(math.sin(popT * 17.0)) * (HB.PopHopTexels or 1.2) * p2
+    end
+    -- 量化到整源像素格：整顶帽子按格跳动，像素网格不抖动、描边不重影
+    return math.floor(shiftT + 0.5) * texel, math.floor(hopT + 0.5) * texel
+end
+
 ---@param ents table
 function View.DrawHats(ents)
     local ctx = View.ctx
+    local stackIdx = {}
     for _, n in ipairs(ents.hats) do
         local pos = n.position2D
         local sx = View.ToScreenX(pos.x)
@@ -1797,9 +1840,16 @@ function View.DrawHats(ents)
         local hatPath = View.HatPathFor(ents, n)
         -- 绘制缩放走 Settings.HatBody.DrawScale（物理碰撞盒不变，只改表现尺寸）
         local drawScale = (Settings.HatBody and Settings.HatBody.DrawScale) or 1.0
-        -- 背在头上的帽子：严格按节点位置画在头顶（不再加浮动/摆动偏移，避免看起来跟在身后/飘着）
-        local drawY, drawRot = sy, nil
-        if not carried then
+        -- 背在头上的帽子：节点位置每帧跟玩家（不额外偏移），只在绘制层加整像素格摇摆 + 捡帽回弹（不旋转贴图）
+        local drawX, drawY = sx, sy
+        if carried then
+            local owner = GetNum(n, Settings.VARS.Owner, 0)
+            local idx = (stackIdx[owner] or 0) + 1
+            stackIdx[owner] = idx
+            local shiftX, bobY = View.CarriedHatSway(owner, idx, View.time)
+            drawX = sx + shiftX * View.ppu
+            drawY = sy - bobY * View.ppu
+        else
             -- 掉在地上的帽子：碰撞盒半高 0.42 是按原始贴图尺寸定的，而贴图按 DrawScale 缩小后
             -- 半高只有 ≈0.26 —— 直接按物理中心画，帽底会比地面高出 ≈0.16 世界单位（看着像悬空）。
             -- 所以地上帽子改用 GroundDrawScale，并把贴图底边对齐到碰撞盒底边。
@@ -1821,11 +1871,11 @@ function View.DrawHats(ents)
         -- 加时金帽：金色光晕 + 环绕的像素四角星（一眼就能认出来）
         if golden then
             local pulse = 0.75 + 0.25 * math.sin(View.time * 6.0)
-            Glow(ctx, sx, sy, 1.15 * drawScale * View.ppu, 255, 206, 70, math.floor(95 * pulse))
+            Glow(ctx, drawX, drawY, 1.15 * drawScale * View.ppu, 255, 206, 70, math.floor(95 * pulse))
             for i = 1, 5 do
                 local a = View.time * 2.4 + i * (math.pi * 2 / 5)
                 local rr = (0.62 + 0.08 * math.sin(View.time * 5 + i)) * drawScale * View.ppu
-                local px, py = sx + math.cos(a) * rr, sy + math.sin(a) * rr
+                local px, py = drawX + math.cos(a) * rr, drawY + math.sin(a) * rr
                 local tw = 0.5 + 0.5 * math.sin(View.time * 9 + i * 1.9)
                 local rot = math.floor(View.time * 2.2 + i) * (math.pi * 0.5)
                 DrawFxStar(px, py, 14 + tw * 12, { 255, 240, 170 }, math.floor(110 + 145 * tw), rot)
@@ -1835,11 +1885,10 @@ function View.DrawHats(ents)
         -- 原工程帽子不染色（保持各自帽皮原色），只有加时赛的金帽统一染金色便于辨识
         local tint = golden and { 255, 215, 64, 255 } or nil
 
-        SpriteCache.Draw(hatPath, sx, drawY, View.ppu, {
+        SpriteCache.Draw(hatPath, drawX, drawY, View.ppu, {
             tint = tint,
             alpha = carried and 0.98 or 1.0,
             scale = drawScale,
-            rot = drawRot,
         })
     end
 end
@@ -1851,10 +1900,13 @@ end
 ---@param stunned boolean
 ---@param dt number
 ---@param charging? boolean
-local function UpdatePlayerFx(playerId, pos, grounded, stunned, dt, charging)
+---@param hats? integer 当前背帽数（用于捡到帽子时触发落头回弹）
+local function UpdatePlayerFx(playerId, pos, grounded, stunned, dt, charging, hats)
+    hats = hats or 0
     local fx = View.playerFx[playerId]
     if fx == nil then
-        fx = { x = pos.x, y = pos.y, grounded = grounded, dustT = 0, frame = View.frameId }
+        fx = { x = pos.x, y = pos.y, grounded = grounded, dustT = 0, frame = View.frameId,
+            sway = 0, hats = hats, hatPop = 0 }
         View.playerFx[playerId] = fx
         return
     end
@@ -1865,10 +1917,26 @@ local function UpdatePlayerFx(playerId, pos, grounded, stunned, dt, charging)
     local prevGrounded = fx.grounded
     fx.x, fx.y, fx.grounded = pos.x, pos.y, grounded
     if dt <= 0 or dt > 0.1 then return end
+    local HB = Settings.HatBody
+    -- 新背上一顶帽子：落头瞬间摇一下（只做绘制层回弹，不改位置/规则）
+    if hats > (fx.hats or 0) then fx.hatPop = 1.0 end
+    fx.hats = hats
+    if (fx.hatPop or 0) > 0 then
+        fx.hatPop = math.max(0, fx.hatPop - dt / ((HB and HB.PopTime) or 0.36))
+    end
     -- 开局传送 / 重开回到出生点：直接更新位置，不喷粒子
-    if dx * dx + dy * dy > 9.0 then return end
+    if dx * dx + dy * dy > 9.0 then
+        fx.sway = 0
+        return
+    end
 
     local vx, vy = dx / dt, dy / dt
+    fx.vx = vx
+    -- 背帽摇摆幅度：随水平速度增大，停下/眩晕时平滑回正（只影响绘制层旋转/轻颠）
+    local targetSway = math.min(1, math.abs(vx) / ((HB and HB.SwayMaxSpeed) or 5.0))
+    if stunned then targetSway = 0 end
+    local curSway = fx.sway or 0
+    fx.sway = curSway + (targetSway - curSway) * math.min(1, dt * ((HB and HB.SwaySmooth) or 12.0))
     local footY = pos.y - CHAR_FOOT_DROP
 
     -- 蓄力搓雪球：双脚交替踩地时脚边溅起小雪屑（左右交替，短按 0.1s 内基本不触发）
@@ -2214,8 +2282,9 @@ function View.DrawPlayers(ents)
         local charging = GetBool(n, Settings.VARS.Charging, false)
         local chargeRatio = charging and GetNum(n, Settings.VARS.Charge, 0) or 0
 
-        -- 移动表现：落地雪雾 + 奔跑雪尘 + 蓄力脚边雪屑（在画角色前推进本帧位置追踪）
-        UpdatePlayerFx(playerId, pos, grounded, stunned, View.dt, charging)
+        -- 移动表现：落地雪雾 + 奔跑雪尘 + 蓄力脚边雪屑（在画角色前推进本帧位置追踪 + 背帽摇摆）
+        local hats = GetNum(n, Settings.VARS.Hats, 0)
+        UpdatePlayerFx(playerId, pos, grounded, stunned, View.dt, charging, hats)
 
         -- 脚下软阴影：落地时更实，腾空时更淡
         SoftEllipse(ctx, sx, footY + 2,
@@ -2245,7 +2314,6 @@ function View.DrawPlayers(ents)
 
         -- 不再画脚下圆环：本地玩家自己用金色像素描边（_Yellow 图集）区分，其余按阵营蓝/红描边
         -- 背起来的帽子戴在头顶：标记/头像框/蓄力条随帽堆顶一起抬高，避免被帽子挡住
-        local hats = GetNum(n, Settings.VARS.Hats, 0)
         local hatLift = 0
         if hats > 0 then
             local _, _, hatTopY = Settings.CarriedHatStack(charId, hats)
