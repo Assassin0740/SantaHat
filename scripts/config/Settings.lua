@@ -69,6 +69,35 @@ Settings.Hit = {
 }
 
 -- ----------------------------------------------------------------------------
+-- 受击屏幕反馈（本地玩家受击红边 / 残血心跳；纯表现层，不改任何规则）
+-- 屏幕级反馈只在涉及本地玩家时触发：自己被打 → 强震屏 + 白闪 + 红色边缘光晕；
+-- 自己打中别人 → 轻震屏 + 轻白闪；远处 AI 互殴 → 只留轻微震屏，不整屏白闪。
+-- ----------------------------------------------------------------------------
+Settings.Hurt = {
+    NormalPeakBase = 0.62,   -- 受击红边峰值 = Base + Power * 蓄力比（0..1）
+    NormalPeakPower = 0.38,
+    NormalDurBase = 0.50,    -- 红边衰减时长（秒）= Base + Power * 蓄力比
+    NormalDurPower = 0.18,
+    DownPeak = 1.0,          -- 倒地红边峰值 / 时长（最强）
+    DownDur = 0.95,
+    LowHp = 1,               -- 本地玩家血量 <= 此值且未倒地：屏幕边缘残血心跳
+    LowAlphaBase = 0.18,     -- 残血心跳红边强度 = Base + Pulse * 呼吸
+    LowAlphaPulse = 0.16,
+    LowPulseHz = 2.6,        -- 残血心跳呼吸频率（次/秒）
+    -- 震屏分级：自己被打 (1.0+0.5*power) > 自己打中别人 (0.7+0.6*power)*0.65
+    -- > 远处 AI 互殴 (0.7+0.6*power)*0.35（任意蓄力比下都严格保持这个顺序）
+    VictimShakeBase = 1.0,   -- 自己被打：ShakeAmplitude * (Base + Power*蓄力比) * VictimShakeScale
+    VictimShakePower = 0.5,
+    VictimShakeScale = 1.15,
+    AttackerShakeScale = 0.65,
+    RemoteShakeScale = 0.35, -- 远处 AI 互殴
+    VictimFlashBase = 0.26,  -- 自己被打白闪 = Base + Power * 蓄力比
+    VictimFlashPower = 0.16,
+    AttackerFlashBase = 0.10, -- 自己打中别人轻白闪 = Base + Power * 蓄力比
+    AttackerFlashPower = 0.08,
+}
+
+-- ----------------------------------------------------------------------------
 -- 顶撞 / 抢帽（BodyBump / Steal）：玩家身体碰撞反馈与抢帽专属反馈
 -- 数值集中在此段，不散落；弱于雪球命中（Knockback 5.5 / HitStop 0.06 / Shake 0.22）。
 -- ----------------------------------------------------------------------------

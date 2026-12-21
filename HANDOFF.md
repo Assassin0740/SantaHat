@@ -9,6 +9,11 @@
 
 ## 2. 现场状态（2026-12-21 更新）
 
+- **2026-12-21（受击屏幕反馈：本地玩家红边受击光晕 + 残血心跳红边 + 白闪/震屏分级）**：
+  - `Settings.Hurt` 新增受击屏幕反馈参数（红边峰值/时长公式、倒地峰值 1.0/0.95s、残血阈值 LowHp=1 与心跳频率 2.6Hz、受害/出手/远处三档震屏与白闪系数）。
+  - `View.lua`：新增状态 `hurtPeak/hurtTime/hurtDur/localHp/localDowned/inPlay`（Init 重置）；`View.AddHurt(peak, dur)`（弱命中不覆盖衰减中的强红边）；`View.Update` 衰减 `hurtTime`；`View.OnEvent` HitPlayer 按本地相关性分级（自己被打：震屏 `(1.0+0.5p)*1.15` + 白闪 `0.26+0.16p` + 红边 `0.62+0.38p / 0.50+0.18p`；自己命中别人：震屏 `*0.65` + 轻白闪 `0.10+0.08p`；远处 AI 互殴：震屏 `*0.35` 且不整屏白闪），PlayerDown 本地红边拉满 1.0/0.95s + 重震屏，PlayerRespawn 本地清红边；`View.DrawPlayers` 每帧读本地节点 Hp/Down 写入 `localHp/localDowned`，`View.Draw` 写 `inPlay=(MatchState.State==2)`；新增 `View.DrawHurtOverlay()`（贴合视口椭圆渐变：深红底光 `(214,22,36)` alpha `210*a` + 受击亮红细环 `(255,80,64)` alpha `175*hitK²`，中心 r*0.44 透明，画在飘雪之上/白闪之下/HUD 之下），在 `View.Draw` 中 `DrawSnowfall` 之后调用。
+  - 新增 `scripts/validate_hurt_fx.lua`（20 项：配置、分级、公式、不削峰、倒地/复活、真实帧衰减；末尾 1 血 + 强红边姿态供截图）。
+  - 回归（`.tmp/val3/`，均 `COMPLETED / report PASS`、0 errors）：hurt_fx 20/0、health 17/0、impact 24/0、frames 19/0、charge_hats 13/0、snowball_fx 29/0、intro 13/0、duel 14/0、balance PASS、menu PASS。截图 `.tmp_view/ta_hurt_fx3_small.png`、`ta_hurt_fx3_corner.png`。
 - **2026-12-21（技术美术优化：雪球拖尾去棋盘格 + 雪球重绘与旋转对齐像素格 + 场景内标签像素化）**：
   - 拖尾（`View.DrawSnowballs`）：原实现把带暗描边的 `dot`/`spark` 整帧放大到接近雪球直径并半透明叠 12 颗 → 灰蓝棋盘格；改为只用无黑描边的 `snow`/`spark` 白色像素雪点，尺寸按美术像素格 `PixelFx.px × ppu`（1080p texel 约 5–7.5px），新点亮白 `alpha=235k` 旧点线性淡出并缩到 0.40 倍，`trailMax=min(1.25, ballPx/80)`，每 3 颗混一颗 `spark` 菱形亮点。
   - 雪球贴图：新增 `assets/generators/gen_snowball.py` 重绘 `assets/image/game/SnowBall.png`（三帧紧贴切片 10/20/34px 与原包围盒一致，`SpriteCache.SnowballFrames`/物理直径不变）：1px 深蓝黑描边 `(14,20,40)`、左上光源三阶明暗（白高光 / `(234,244,254)` / `(204,226,246)` / `(158,194,230)`，同地面 SNOW 色板）。`DrawSnowballs`/`DrawChargeBall` 旋转改按 90° 步进量化（4 朝向），消除最近邻旋转锯齿。

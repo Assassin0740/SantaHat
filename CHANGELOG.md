@@ -1,5 +1,30 @@
 # 变更记录（CHANGELOG）
 
+## 2026-12-21（受击屏幕反馈：本地玩家红边受击光晕 + 残血心跳红边 + 白闪/震屏按本地相关性分级）
+
+### 1. 背景：原来缺失的「技术美术级」受击屏幕反馈
+- 此前受击只有整屏白色 `View.flash` + 震屏 + 世界内粒子，且 `HitPlayer` 对**任何**玩家被命中都触发整屏白闪/强震屏（远处 AI 互殴也闪），既没有「自己被砸」的专属红色边缘警示，也会让画面频繁白闪。
+
+### 2. 新增屏幕边缘受击红晕（`View.DrawHurtOverlay` / `View.AddHurt`）
+- 形状：贴合视口比例的径向渐变椭圆（`nvgScale(1, h/w)`，外圈半径 `0.72w`，四边中段到圆心 `w/2`、四角 `0.707w` 均被覆盖）——中心 `r*0.44` 内完全透明，红边沿整圈四边都有、四角更浓，不挡中心战场；画在飘雪之上、白闪之下、HUD 之下（HUD 始终可读）。
+- 两层叠加：外圈深红 `(214,22,36)` alpha=`210*a`（受击/残血共用底光）+ 受击瞬间贴边亮红细环 `(255,80,64)` alpha=`175*hitK²`（只在 `hitK>0` 时叠，残血心跳保持柔和）。
+- 受击红边：命中瞬间置峰值、随时间按 `k²` 衰减（先猛后柔）；本地玩家被命中 `peak = 0.62 + 0.38*蓄力比`、`dur = 0.50 + 0.18*蓄力比`；自己倒地 `peak = 1.0`、`dur = 0.95s`；自己复活清空红边；衰减中的强红边不被后续弱命中覆盖（`View.AddHurt` 只在峰值不低于当前剩余强度时重置）。
+- 残血心跳红边：本地玩家（`View.localPlayerId` 命中）在 Playing 状态且 `Hp <= 1` 且未倒地时，屏幕边缘以 `2.6Hz` 呼吸闪烁（强度 `0.18 + 0.16*pulse`），配合同屏「1 颗红心」提示危险；`View.localHp/localDowned/inPlay` 由 `View.DrawPlayers` 每帧读节点 `Hp/Down`、`View.Draw` 读 `MatchState.State==2` 写入（纯读，不参与规则；联机客户端同样生效，网络 FX 事件本就带 `targetId/playerId/power`）。
+
+### 3. 白闪 / 震屏按「本地相关性」分级（`View.OnEvent` HitPlayer）
+- 自己被打：震屏 `ShakeAmplitude*(1.0+0.5*power)*1.15`、时长 ×1.15、白闪 `0.26+0.16*power` + 红边；倒地再 ×1.25 震屏时长 ×1.25。
+- 自己打中别人：震屏 `*(0.7+0.6*power)*0.65`、轻白闪 `0.10+0.08*power`，无红边（命中确认）。
+- 远处 AI 互殴：震屏 `*(0.7+0.6*power)*0.35`、**不整屏白闪**（世界内粒子/冲击环/飘字照旧）。任意蓄力比下严格保持「自己被打 > 自己命中 > 远处 AI」。
+- 数值集中：新增 `Settings.Hurt`（`NormalPeakBase/NormalPeakPower/NormalDurBase/NormalDurPower/DownPeak/DownDur/LowHp/LowAlphaBase/LowAlphaPulse/LowPulseHz/VictimShake*/AttackerShakeScale/RemoteShakeScale/VictimFlash*/AttackerFlash*`）。
+
+### 4. 新增验证脚本 `scripts/validate_hurt_fx.lua`
+- 20 项断言：配置合理性；远处 AI 互殴无红边/无白闪/弱震屏；本地出手轻白闪无红边且震屏强于远处；本地被打弱/满蓄力红边峰值时长公式、白闪、震屏最强且随蓄力比递增；强红边衰减中弱命中不削峰、快衰减完可重新点亮；本地倒地红边拉满、别人倒地不影响；本地复活清红边；真实 `View.Update` 帧衰减（0.15s 部分衰减、0.55s 后归零）。
+- 末尾保持「本地 1 血（残血心跳）+ 强受击红边」姿态供截图核对。
+
+### 5. 回归结果（最终工作区，`.tmp/val3/`，均 `COMPLETED / report PASS`、0 lua/resource/engine errors）
+- `validate_hurt_fx` 20/0、`validate_health` 17/0、`validate_impact` 24/0、`validate_frames` 19/0、`validate_charge_hats` 13/0、`validate_snowball_fx` 29/0、`validate_intro` 13/0、`validate_duel` 14/0、`validate_balance` PASS、`validate_menu` PASS。
+- 截图：`.tmp_view/ta_hurt_fx3_small.png`（整屏红边 + 1 血状态）、`.tmp_view/ta_hurt_fx3_corner.png`（左上角 1:1：红边渐变 + 1 颗红心仍可读）。
+
 ## 2026-12-21（技术美术优化：雪球拖尾去棋盘格 + 雪球重绘与旋转对齐像素格 + 场景内标签像素化）
 
 ### 1. 雪球拖尾（消除大块半透明灰蓝棋盘格）

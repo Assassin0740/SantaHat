@@ -32,6 +32,17 @@ View.shakeTime = 0
 View.flash = 0
 View.time = 0
 
+-- 本地玩家受击红边（屏幕边缘红晕）：峰值 0..1 / 剩余时间 / 总时长。
+-- 由 View.AddHurt 在本地玩家被命中或倒地时触发，View.Update 按 k² 衰减，View.DrawHurtOverlay 绘制。
+View.hurtPeak = 0
+View.hurtTime = 0
+View.hurtDur = 0
+-- 本地玩家当前血量与倒地状态：View.DrawPlayers 每帧读节点 Hp/Down 写入（残血心跳红边用）
+View.localHp = nil
+View.localDowned = false
+-- 本帧对局是否处于 Playing（State == 2）：残血心跳只在真正对局中闪，结算/选角不闪
+View.inPlay = false
+
 -- 低端机判定采样：fpsSampleDt 累计帧步长（秒），lowEndCache 缓存判定结果（阈值见 Settings.MobileFit.IntroFlash）
 View.fpsSampleDt = 0
 View.lowEndCache = nil
@@ -99,6 +110,11 @@ function View.Init(ctx, scene)
     View.fpsSampleDt = 0
     View.lowEndCache = nil
     View.appearance = {}
+    View.hurtPeak = 0
+    View.hurtTime = 0
+    View.hurtDur = 0
+    View.localHp = nil
+    View.localDowned = false
     View.intro = {
         active = false, t = 0, duration = 3.0,
         stepTime = 0.40, enterDur = 0.44,
@@ -468,14 +484,48 @@ local function SpawnPuffs(wx, wy, count, opts)
     end
 end
 
+--- 触发屏幕边缘受击红晕（仅本地玩家受击 / 倒地时调用；纯表现层）
+---@param peak number 0..1 峰值强度
+---@param duration number 衰减时长（秒）
+function View.AddHurt(peak, duration)
+    peak = Util.Clamp01(peak)
+    duration = duration or 0.5
+    if peak <= 0 or duration <= 0 then return end
+    -- 正在衰减的更强红边不被弱命中直接覆盖（只在新峰值 >= 当前剩余强度时重置）
+    local k = (View.hurtDur > 0) and Util.Clamp01(View.hurtTime / View.hurtDur) or 0
+    if peak < View.hurtPeak * k then return end
+    View.hurtPeak = peak
+    View.hurtDur = duration
+    View.hurtTime = duration
+end
+
 ---@param ev table
 function View.OnEvent(ev)
     local name = ev.event
+    local me = View.localPlayerId ~= 0 and View.localPlayerId or nil
     if name == "HitPlayer" then
         local power = ev.power or 0.5
-        View.shake = math.max(View.shake, Settings.Hit.ShakeAmplitude * (0.7 + 0.6 * power))
-        View.shakeTime = math.max(View.shakeTime, Settings.Hit.ShakeDuration)
-        View.flash = math.max(View.flash, 0.25 + 0.2 * power)
+        local isVictim = me ~= nil and ev.targetId == me
+        local isAttacker = me ~= nil and ev.playerId == me
+        -- 屏幕级反馈按「本地相关性」分级：自已被打（强震屏+白闪+红边）> 自己打中别人（轻震屏+轻白闪）
+        -- > 远处 AI 互殴（只留轻微震屏，不整屏白闪，避免满屏频闪盖住画面）
+        if isVictim then
+            local HF = Settings.Hurt
+            View.shake = math.max(View.shake, Settings.Hit.ShakeAmplitude
+                * (HF.VictimShakeBase + HF.VictimShakePower * power) * HF.VictimShakeScale)
+            View.shakeTime = math.max(View.shakeTime, Settings.Hit.ShakeDuration * 1.15)
+            View.flash = math.max(View.flash, HF.VictimFlashBase + HF.VictimFlashPower * power)
+            View.AddHurt(HF.NormalPeakBase + HF.NormalPeakPower * power,
+                HF.NormalDurBase + HF.NormalDurPower * power)
+        elseif isAttacker then
+            local HF = Settings.Hurt
+            View.shake = math.max(View.shake, Settings.Hit.ShakeAmplitude * (0.7 + 0.6 * power) * HF.AttackerShakeScale)
+            View.shakeTime = math.max(View.shakeTime, Settings.Hit.ShakeDuration)
+            View.flash = math.max(View.flash, HF.AttackerFlashBase + HF.AttackerFlashPower * power)
+        else
+            View.shake = math.max(View.shake, Settings.Hit.ShakeAmplitude * (0.7 + 0.6 * power) * Settings.Hurt.RemoteShakeScale)
+            View.shakeTime = math.max(View.shakeTime, Settings.Hit.ShakeDuration)
+        end
         local camp = Settings.CampColor[ev.camp or 0] or { 1, 1, 1 }
         local ccol = {
             math.floor(camp[1] * 255), math.floor(camp[2] * 255), math.floor(camp[3] * 255),
@@ -510,8 +560,17 @@ function View.OnEvent(ev)
         View.AddFloater(ev.x, ev.y + 2.0, text,
             ev.dropped and ev.dropped > 0 and { 255, 199, 64 } or { 255, 242, 217 }, 44)
     elseif name == "PlayerDown" then
-        View.shake = math.max(View.shake, Settings.Hit.ShakeAmplitude)
-        View.shakeTime = math.max(View.shakeTime, Settings.Hit.ShakeDuration)
+        -- PlayerDown 的 playerId 是被打倒地的人：自己倒地时红边拉满、持续更久（叠加强白闪与重震屏）
+        if me ~= nil and ev.playerId == me then
+            local HF = Settings.Hurt
+            View.AddHurt(HF.DownPeak, HF.DownDur)
+            View.shake = math.max(View.shake, Settings.Hit.ShakeAmplitude
+                * (HF.VictimShakeBase + HF.VictimShakePower * HF.DownPeak) * HF.VictimShakeScale * 1.25)
+            View.shakeTime = math.max(View.shakeTime, Settings.Hit.ShakeDuration * 1.25)
+        else
+            View.shake = math.max(View.shake, Settings.Hit.ShakeAmplitude)
+            View.shakeTime = math.max(View.shakeTime, Settings.Hit.ShakeDuration)
+        end
         View.AddShock(ev.x, ev.y + 0.4, 1.8, { 200, 230, 255 }, 0.28, 150)
         View.Burst(ev.x, ev.y + 0.4, 12, {
             speed = 3.2, up = 3.0, size = 0.08, life = 0.55,
@@ -519,6 +578,12 @@ function View.OnEvent(ev)
         })
         View.AddFloater(ev.x, ev.y + 2.0, "倒地", { 255, 180, 180 }, 44)
     elseif name == "PlayerRespawn" then
+        -- 自己复活：清掉受击红边（血已回满，残血心跳随 Hp 同步自动消失）
+        if me ~= nil and ev.playerId == me then
+            View.hurtPeak = 0
+            View.hurtTime = 0
+            View.hurtDur = 0
+        end
         View.AddShock(ev.x, ev.y + 0.4, 1.8, { 200, 230, 255 }, 0.28, 150)
         View.Burst(ev.x, ev.y + 0.4, 12, {
             speed = 3.2, up = 3.0, size = 0.08, life = 0.55,
@@ -774,6 +839,11 @@ function View.Update(dt)
     if View.flash > 0 then
         View.flash = math.max(0, View.flash - dt * 2.2)
     end
+    -- 受击红边衰减（绘制期按剩余时间比例平方算强度，见 DrawHurtOverlay）
+    if View.hurtTime > 0 then
+        View.hurtTime = math.max(0, View.hurtTime - dt)
+        if View.hurtTime <= 0 then View.hurtPeak = 0 end
+    end
 
     -- 氛围雪花初始化 / 下落
     if View.flakes == nil then
@@ -989,6 +1059,10 @@ function View.Draw(ents)
     View.DrawLevel()
     View.DrawBases(ents)
     -- 层级对齐原工程 sortingOrder：角色 0，帽子与雪球 1（画在角色之上）
+    -- 重置本地玩家血量缓存：DrawPlayers 遍历到本地玩家时写入（残血心跳红边只认真实节点数据）
+    View.localHp = nil
+    View.localDowned = false
+    View.inPlay = ents.match ~= nil and GetNum(ents.match, "State", 0) == 2
     View.DrawPlayers(ents)
     View.DrawIntroTags()
     View.DrawHats(ents)
@@ -1004,6 +1078,8 @@ function View.Draw(ents)
     -- 氛围层：暗角 → 飘雪（屏幕空间，不随镜头晃动）
     View.DrawVignette()
     View.DrawSnowfall()
+    -- 受击红边（本地玩家）与残血心跳：屏幕空间，压在飘雪之上、白闪之下，HUD 之下
+    View.DrawHurtOverlay()
 
     -- 白闪
     if View.flash > 0 then
@@ -1031,6 +1107,53 @@ function View.DrawVignette()
     nvgCircle(ctx, 0, 0, r)
     nvgFillPaint(ctx, paint)
     nvgFill(ctx)
+    nvgRestore(ctx)
+end
+
+--- 本地玩家受击红边 / 残血心跳（屏幕空间；画在飘雪之上、白闪之下）
+--- 形状与暗角同一套椭圆：中心完全透明，仅画面四周泛红，不挡中心战场与 HUD。
+function View.DrawHurtOverlay()
+    local ctx = View.ctx
+    local w, h = View.screenW, View.screenH
+    if ctx == nil or w == nil or h == nil or w <= 0 or h <= 0 then return end
+    local HF = Settings.Hurt
+
+    -- 1) 受击红边：命中瞬间峰值，按 k² 衰减（先猛后柔）
+    local hitK = 0
+    if View.hurtTime > 0 and View.hurtDur > 0 then
+        local k = Util.Clamp01(View.hurtTime / View.hurtDur)
+        hitK = View.hurtPeak * k * k
+    end
+    -- 2) 残血心跳：本地玩家血量 <= LowHp 且未倒地时，红边缓慢呼吸提醒（仅 Playing 且存在本地玩家）
+    local lowK = 0
+    if View.inPlay and View.localPlayerId ~= 0 and not View.localDowned
+        and View.localHp ~= nil and View.localHp > 0 and View.localHp <= HF.LowHp then
+        local pulse = 0.5 + 0.5 * math.sin(View.time * HF.LowPulseHz * math.pi * 2)
+        lowK = HF.LowAlphaBase + HF.LowAlphaPulse * pulse
+    end
+    local a = math.max(hitK, lowK)
+    if a <= 0.01 then return end
+
+    nvgSave(ctx)
+    nvgTranslate(ctx, w * 0.5, h * 0.5)
+    -- 按视口比例压成椭圆：画面四边中段到圆心距离同为 w/2，四角 = 0.707w，
+    -- 外圈半径取 0.72w（四角完整覆盖），红边沿整圈四边都有、四角更浓。
+    nvgScale(ctx, 1, h / w)
+    local r = w * 0.72
+    -- 外圈深红底光：中心（r*0.44 内）完全透明，只压四周，不挡中心战场与 HUD
+    nvgBeginPath(ctx)
+    nvgCircle(ctx, 0, 0, r)
+    nvgFillPaint(ctx, nvgRadialGradient(ctx, 0, 0, r * 0.44, r,
+        nvgRGBA(170, 12, 28, 0), nvgRGBA(214, 22, 36, math.floor(210 * a))))
+    nvgFill(ctx)
+    -- 受击瞬间再叠一层贴边亮红细环，命中那一刻更"烫"（残血心跳不叠，保持柔和）
+    if hitK > 0.01 then
+        nvgBeginPath(ctx)
+        nvgCircle(ctx, 0, 0, r)
+        nvgFillPaint(ctx, nvgRadialGradient(ctx, 0, 0, r * 0.60, r,
+            nvgRGBA(255, 70, 58, 0), nvgRGBA(255, 80, 64, math.floor(175 * hitK * hitK))))
+        nvgFill(ctx)
+    end
     nvgRestore(ctx)
 end
 
@@ -2068,6 +2191,11 @@ function View.DrawPlayers(ents)
         local anim = GetStr(n, "Anim", "Idle")
         local isBot = GetBool(n, "IsBot", false)
         local isMe = View.localPlayerId ~= 0 and playerId == View.localPlayerId
+        if isMe then
+            -- 残血心跳红边用：每帧从节点读本地玩家血量 / 倒地状态（纯读，不参与规则）
+            View.localHp = GetNum(n, Settings.VARS.Hp, Settings.Health.MaxHP)
+            View.localDowned = GetBool(n, Settings.VARS.Down, false)
+        end
 
         -- 联机外观：服务器同步的段位 id / 头像框 id / 皮肤 id（纯显示；单机或未同步时为空）
         local app = View.appearance[playerId]
