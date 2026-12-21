@@ -1,5 +1,18 @@
 # 变更记录（CHANGELOG）
 
+## 2026-12-21（启动页「白坠工作室」入场/退场动效）
+
+### 1. 启动页三段式动画（`Menu.UpdateSplash`）
+- 入场（0.48s）：深蓝底板 0.18s 快速压暗；LOGO 淡入（`logoA = min(1, k*1.9)`）+ 自下方上浮 26px（easeOutCubic）+ 缩放 0.82→1.0 带 easeOutBack 轻微回弹过冲（峰值约 1.02）。
+- 停留（0.62s）：LOGO 轻微呼吸（scale `1 + 0.025*sin(h*π)`，上移 `-2.5px*sin`）。
+- 退场（0.40s）：LOGO 加速上移（`-24*u²`）并放大到 1.12、先淡出（`1 - min(1, 1.9u)`）；底板按 `(1-u)²` 缓出淡出露出主菜单；结束后隐藏面板。总时长 1.50s（`splashEnter/Hold/Exit`）。
+- 点击交互：点击启动页播放退场动画（不是瞬间消失）；退场中再点立即关闭；`Menu.HideSplash(true)` 立即关闭。`Menu.ShowSplash()` 重置到入场首帧并复位样式属性。
+- 只写 `SetProp("opacity"/"scale"/"translateY")`（NanoVG 渲染变换，不参与布局、不改 Yoga）；`Menu.Init` 改调 `Menu.ShowSplash()`。
+
+### 2. 验证（`.tmp/val3/`）
+- `scripts/validate_splash.lua` 扩展为 13 项并 PASS：初始可见、入场中段（phase=in/panel=true/logoA=0.20/ty=18.7/scale=0.896）、停留呼吸（hold 37 帧 steady+pulse）、退场（out 24 帧 drop/lift/fade/grow）、自动隐藏（1.50s）、重播入场（logoA=0.99/scale=1.017 过冲）、真实命中 `splashPanel` 点击进入退场、退场结束隐藏（phase=done）、改名、头像无木框/可点击/切换/循环；末尾定格停留段供截图 `.tmp/val3/splash_anim_hold.png`（深蓝底居中「白坠工作室 / Jade Game Studio」，无菜单透出）。
+- 回归：`validate_menu` PASS、`validate_ui_modes` 33/33 PASS（首次因 TapTap 运行时平台加载页未完成导致外层截图评估 `bootstrap_incomplete`，脚本自身 33/0；重跑 `COMPLETED/PASS`，bootstrap 完成帧 423）、0 lua/resource/engine errors。
+
 ## 2026-12-21（试玩反馈 7 项：改名「圣诞帽大作战」+ 像素 LOGO + 白坠工作室启动页 / 背帽渲染同步 / 跑蓄动画 / 角色商店 4 列分区 / 主菜单头像切换 / WASD 直读）
 
 ### 1. 改名「圣诞帽大作战」+ 像素风 LOGO + 启动页「白坠工作室」

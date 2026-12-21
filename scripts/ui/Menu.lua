@@ -166,7 +166,15 @@ Menu._ui = {
     splashLogo = nil,        -- 白坠工作室 LOGO
     splashVisible = false,
     splashT = 0,
-    splashDuration = 1.25,
+    splashDuration = 1.50,   -- 入场 + 停留 + 退场 总时长（自动退场）
+    splashEnter = 0.48,
+    splashHold = 0.62,
+    splashExit = 0.40,
+    splashPhase = "done",    -- "in" | "hold" | "out" | "done"
+    splashPanelOpacity = 0,
+    splashLogoOpacity = 0,
+    splashLogoScale = 1,
+    splashLogoTranslateY = 0,
 }
 local shopCards_ = {}           -- 每个皮肤一张大卡：{ skinId, charId, skin, card, nameLabel, roleLabel, tierLabel, box, inner, btn }
 local shopMsg_ = ""
@@ -300,9 +308,7 @@ function Menu.Init(onStart, onRestart, onDifficulty, initialDifficulty, opts)
     })
 
     Menu.Build()
-    Menu._ui.splashT = 0
-    Menu._ui.splashVisible = true
-    if Menu._ui.splashPanel ~= nil then Menu._ui.splashPanel:SetVisible(true) end
+    Menu.ShowSplash()
 
     -- 赛季结算奖励补发：跨赛季期间没来得及结算的，启动时按旧赛季最终段位发一次。
     -- Profile.ClaimSeasonReward 幂等（键 = 赛季号 + 段位），重复调用不会重复发奖。
@@ -959,12 +965,9 @@ end
 ---@param dt number 秒
 function Menu.Update(dt)
     local d = tonumber(dt) or 0
-    -- 启动页：停留 SPRASH_DURATION 秒后自动淡出（也可点击立即关闭）
+    -- 启动页：入场（淡入+上浮+回弹缩放）→ 停留（轻微呼吸）→ 退场（上移放大淡出，露出主菜单）
     if Menu._ui.splashVisible then
-        Menu._ui.splashT = Menu._ui.splashT + d
-        if Menu._ui.splashT >= Menu._ui.splashDuration then
-            Menu.HideSplash()
-        end
+        Menu.UpdateSplash(d)
     end
     local a = wheelAnim_
     if a == nil then return end
@@ -1559,16 +1562,90 @@ function Menu.CycleHomeAvatar()
     return nextOpt.skin.id
 end
 
---- 启动页控制（初始进入显示「白坠工作室」LOGO）
-function Menu.HideSplash()
-    Menu._ui.splashVisible = false
-    if Menu._ui.splashPanel ~= nil then Menu._ui.splashPanel:SetVisible(false) end
+--- 启动页每帧推进：in → hold → out → done；只写样式属性（不改布局）
+---@param dt number
+function Menu.UpdateSplash(dt)
+    local u = Menu._ui
+    if not u.splashVisible then return end
+    local enter, hold, exit = u.splashEnter, u.splashHold, u.splashExit
+    u.splashT = u.splashT + dt
+    local t = u.splashT
+    local panelA, logoA, scale, ty = 1, 1, 1, 0
+    if u.splashPhase == "in" then
+        -- 底板先快速压暗；LOGO 淡入 + 自下方上浮 + 轻微回弹放大（easeOutBack）
+        panelA = math.min(1, t / 0.18)
+        local k = math.min(1, math.max(0, t / enter))
+        local e = 1 - (1 - k) ^ 3
+        local y = k - 1
+        local back = 1 + 2.70158 * y * y * y + 1.70158 * y * y
+        logoA = math.min(1, k * 1.9)
+        scale = 0.82 + 0.18 * back
+        ty = (1 - e) * 26
+        if t >= enter then u.splashPhase = "hold" end
+    elseif u.splashPhase == "hold" then
+        local h = (t - enter) / hold
+        if h >= 1 then
+            u.splashPhase = "out"
+            h = 1
+        end
+        local pulse = math.sin(math.max(0, math.min(1, h)) * math.pi)
+        scale = 1 + 0.025 * pulse
+        ty = -2.5 * pulse
+    end
+    if u.splashPhase == "out" then
+        local uu = (t - enter - hold) / exit
+        if uu < 0 then uu = 0 end
+        if uu >= 1 then
+            u.splashPanelOpacity, u.splashLogoOpacity, u.splashLogoScale, u.splashLogoTranslateY = 0, 0, 1, 0
+            Menu.HideSplash(true)
+            return
+        end
+        -- 底板缓出淡出露出主菜单；LOGO 加速上移 + 放大 + 先淡出
+        panelA = (1 - uu) * (1 - uu)
+        logoA = 1 - math.min(1, uu * 1.9)
+        scale = 1 + 0.12 * uu
+        ty = -24 * uu * uu
+    end
+    u.splashPanelOpacity, u.splashLogoOpacity, u.splashLogoScale, u.splashLogoTranslateY = panelA, logoA, scale, ty
+    if u.splashPanel ~= nil then u.splashPanel:SetProp("opacity", panelA) end
+    if u.splashLogo ~= nil then
+        u.splashLogo:SetProp("opacity", logoA)
+        u.splashLogo:SetProp("scale", scale)
+        u.splashLogo:SetProp("translateY", ty)
+    end
+end
+
+--- 启动页控制：HideSplash() 播退场动画（退场中再调或 HideSplash(true) 立刻关闭）
+---@param immediate? boolean
+function Menu.HideSplash(immediate)
+    local u = Menu._ui
+    if not u.splashVisible then return end
+    if immediate ~= true and u.splashPhase ~= "out" then
+        u.splashPhase = "out"
+        u.splashT = u.splashEnter + u.splashHold
+        return
+    end
+    u.splashVisible = false
+    u.splashPhase = "done"
+    u.splashT = math.max(u.splashT, u.splashDuration)
+    if u.splashPanel ~= nil then u.splashPanel:SetVisible(false) end
 end
 
 function Menu.ShowSplash()
-    Menu._ui.splashT = 0
-    Menu._ui.splashVisible = true
-    if Menu._ui.splashPanel ~= nil then Menu._ui.splashPanel:SetVisible(true) end
+    local u = Menu._ui
+    u.splashT = 0
+    u.splashVisible = true
+    u.splashPhase = "in"
+    u.splashPanelOpacity, u.splashLogoOpacity, u.splashLogoScale, u.splashLogoTranslateY = 0, 0, 0.82, 26
+    if u.splashPanel ~= nil then
+        u.splashPanel:SetVisible(true)
+        u.splashPanel:SetProp("opacity", 0)
+    end
+    if u.splashLogo ~= nil then
+        u.splashLogo:SetProp("opacity", 0)
+        u.splashLogo:SetProp("scale", 0.82)
+        u.splashLogo:SetProp("translateY", 26)
+    end
 end
 
 ---@return boolean
@@ -1578,11 +1655,25 @@ end
 
 ---@return table
 function Menu.GetSplashState()
+    local u = Menu._ui
+    local function wprop(w, k, d)
+        if w ~= nil and w.props ~= nil and type(w.props[k]) == "number" then return w.props[k] end
+        return d
+    end
     return {
-        visible = Menu._ui.splashVisible == true,
-        elapsed = Menu._ui.splashT,
-        duration = Menu._ui.splashDuration,
+        visible = u.splashVisible == true,
+        elapsed = u.splashT,
+        duration = u.splashDuration,
         logoPath = Settings.UI.SplashLogo,
+        phase = u.splashPhase,
+        enter = u.splashEnter,
+        hold = u.splashHold,
+        exit = u.splashExit,
+        panelVisible = u.splashPanel ~= nil and u.splashPanel.props ~= nil and u.splashPanel.props.visible == true,
+        panelOpacity = wprop(u.splashPanel, "opacity", u.splashPanelOpacity),
+        logoOpacity = wprop(u.splashLogo, "opacity", u.splashLogoOpacity),
+        logoScale = wprop(u.splashLogo, "scale", u.splashLogoScale),
+        logoTranslateY = wprop(u.splashLogo, "translateY", u.splashLogoTranslateY),
     }
 end
 
