@@ -9,6 +9,8 @@
 
 ## 2. 现场状态（2026-12-22 更新）
 
+- **2026-12-22（联机客户端入口切本地乱斗/大地图）**：`preview` 默认 CLIENT 模式，原先 `Menu.ToggleMode` 无 `onModeChange` 只弹说明。现 `Client.lua` 给 `Menu.Init` 传 `onLocalMode = Client.SwitchToLocal`（`Client.Stop()` → `Standalone.Start(mode, true)`），`Client/Standalone` 用 `runId_/running_` 令牌使旧订阅失效；`Standalone.Start(initialMode, fromClient)` 支持直接选中 `solo/duel/brawl`，从联机切来后在本地再点模式按钮到 `online` 会 `SwitchToOnline()` 回联机客户端。新增 `validate_brawl_ai.lua`（乱斗 AI 真实 9 秒实测 5/0：5 AI 移动/找帽/跳平台/捡帽计分）、`validate_client_switch.lua`（10/0：联机→本地 solo→duel→brawl 大地图 AI→online）。回归：`brawl 26/0`、`brawl_ai 5/0`、`ui_modes 36/0`、`duel 14/0`、`hat_carry 13/0`、`friendly 6/0`、`impact 25/0`、`health 18/0`、`snow_clash 28/0` 全 PASS。preview 已以 `preview start` 重启。
+
 - **2026-12-22（试玩反馈 4 项）**：
   - 联机背帽：`View.DrawHats` 按主人玩家节点同步位置重算叠帽头顶坐标（不再依赖滞后一拍的帽子节点），`Client` 无需额外重锁即可同帧对齐。
   - 开局队友卡位：`Entities.CreatePlayer` 掩码去掉己方阵营 → 队友互穿不碰撞，只挡敌人/敌方雪球。

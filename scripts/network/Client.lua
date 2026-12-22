@@ -30,6 +30,8 @@ local myCamp_ = 0
 local matchNode_ = nil
 local lastState_ = -1
 local clientMode_ = "online"
+local active_ = false
+local runId_ = 0   -- 每次 Start 递增；旧订阅闭包凭 runId 判断自己是否已失效
 local everConnected_ = false
 local offlineTime_ = 0
 local offlineShown_ = false
@@ -115,6 +117,14 @@ function Client.Start()
     -- 每次启动默认静音，绝不自动外放；玩家可在暂停设置里手动打开
     Sfx.SetMuted(true)
     Sfx.SetMusicEnabled(prof.musicOn == true)
+    active_ = true
+    runId_ = runId_ + 1
+    local myRun = runId_
+    local function alive() return active_ and runId_ == myRun end
+    myPlayerId_ = 0
+    myCamp_ = 0
+    matchNode_ = nil
+    lastState_ = -1
     everConnected_ = false
     offlineTime_ = 0
     offlineShown_ = false
@@ -163,19 +173,23 @@ function Client.Start()
         onHelpClosed = function()
             Profile.SetTutorialSeen(true)
         end,
+        onLocalMode = function(mode)
+            Client.SwitchToLocal(mode)
+        end,
     })
     Input.Init()
     Sfx.OnState(0)
 
     Shared.RegisterClientEvents()
-    SubscribeToEvent(Shared.EVENTS.ASSIGN_PLAYER, Client.HandleAssignPlayer)
-    SubscribeToEvent(Shared.EVENTS.FX, Client.HandleFx)
-    SubscribeToEvent(Shared.EVENTS.MATCH_EVENT, Client.HandleMatchEvent)
-    SubscribeToEvent(Shared.EVENTS.APPEARANCE_SYNC, Client.HandleAppearanceSync)
+    SubscribeToEvent(Shared.EVENTS.ASSIGN_PLAYER, function(t, d) if alive() then Client.HandleAssignPlayer(t, d) end end)
+    SubscribeToEvent(Shared.EVENTS.FX, function(t, d) if alive() then Client.HandleFx(t, d) end end)
+    SubscribeToEvent(Shared.EVENTS.MATCH_EVENT, function(t, d) if alive() then Client.HandleMatchEvent(t, d) end end)
+    SubscribeToEvent(Shared.EVENTS.APPEARANCE_SYNC, function(t, d) if alive() then Client.HandleAppearanceSync(t, d) end end)
 
     PlayerSessions.Client.Setup({
         scene = scene_,
         onApplySnapshot = function(data)
+            if not alive() then return end
             myPlayerId_ = toInt(MapNum(data, "PlayerId", 0))
             myCamp_ = toInt(MapNum(data, "Camp", 0))
             View.localPlayerId = myPlayerId_
@@ -183,6 +197,7 @@ function Client.Start()
             print(string.format("[Client] 已激活：playerId=%d camp=%d", myPlayerId_, myCamp_))
         end,
         onFreshStart = function(data)
+            if not alive() then return end
             myPlayerId_ = toInt(MapNum(data, "PlayerId", 0))
             myCamp_ = toInt(MapNum(data, "Camp", 0))
             View.localPlayerId = myPlayerId_
@@ -192,16 +207,16 @@ function Client.Start()
     })
 
     SubscribeToEvent("Update", function(_, eventData)
-        Client.Update(eventData["TimeStep"]:GetFloat())
+        if alive() then Client.Update(eventData["TimeStep"]:GetFloat()) end
     end)
     SubscribeToEvent(nvg_, "NanoVGRender", function()
-        Client.Render()
+        if alive() then Client.Render() end
     end)
     -- 切后台/回前台：停止上报残留输入；回前台同步视口与输入（断线由现有重连/超时提示接管）
     for _, ev in ipairs({ "AppWillEnterBackground", "AppDidEnterBackground",
         "AppWillEnterForeground", "AppDidEnterForeground" }) do
         SubscribeToEvent(ev, function()
-            Client.HandleLifecycle(ev)
+            if alive() then Client.HandleLifecycle(ev) end
         end)
     end
 
@@ -212,6 +227,7 @@ end
 --- 应用生命周期事件（切后台/锁屏/回到前台）
 ---@param eventName string
 function Client.HandleLifecycle(eventName)
+    if not active_ then return end
     if eventName == "AppWillEnterBackground" or eventName == "AppDidEnterBackground" then
         local conn = network:GetServerConnection()
         if conn ~= nil then
@@ -235,6 +251,7 @@ function Client.GetRankDecision()
 end
 
 function Client.Stop()
+    active_ = false
     PlayerSessions.Client.Shutdown()
     Input.Shutdown()
     Menu.Shutdown()
@@ -244,6 +261,17 @@ function Client.Stop()
         nvgDelete(nvg_)
         nvg_ = nil
     end
+end
+
+--- 联机客户端里点「模式」切到本地模式（人机/单挑/乱斗）：
+--- 停掉联网客户端渲染，切到本地权威 Sim（Standalone）并直接选中该模式；
+--- 乱斗 AI 与大地图全部走单机同一套逻辑，预览/联机端也能直接玩到。
+---@param mode string "solo"|"duel"|"brawl"
+function Client.SwitchToLocal(mode)
+    if not active_ then return end
+    local Standalone = require("network.Standalone")
+    Client.Stop()
+    Standalone.Start(mode, true)
 end
 
 -- ============================================================================
@@ -335,6 +363,7 @@ function Client.RequestRestart(autoRequeue)
 end
 
 function Client.HandleAssignPlayer(eventType, eventData)
+    if not active_ then return end
     myPlayerId_ = toInt(MapNum(eventData, "PlayerId", myPlayerId_))
     myCamp_ = toInt(MapNum(eventData, "Camp", myCamp_))
     View.localPlayerId = myPlayerId_
@@ -344,6 +373,7 @@ end
 
 --- 服务器外观同步：存表并交给表现层绘制（段位徽章 / 头像框 / 皮肤；只影响显示）
 function Client.HandleAppearanceSync(eventType, eventData)
+    if not active_ then return end
     local playerId = toInt(MapNum(eventData, "PlayerId", 0))
     if playerId == 0 then return end
     appearances_[playerId] = {
@@ -355,6 +385,7 @@ function Client.HandleAppearanceSync(eventType, eventData)
 end
 
 function Client.HandleFx(eventType, eventData)
+    if not active_ then return end
     local ev = {
         event = MapStr(eventData, "Event", ""),
         x = MapNum(eventData, "X", 0),
@@ -385,6 +416,7 @@ function Client.HandleFx(eventType, eventData)
 end
 
 function Client.HandleMatchEvent(eventType, eventData)
+    if not active_ then return end
     local name = MapStr(eventData, "Event", "")
     if name == "MatchStart" then
         Telemetry.Log("match_start", { mode = "client" })
@@ -535,6 +567,7 @@ local adsOk_, AdsModule_ = pcall(require, "ads.Ads")
 
 ---@param dt number
 function Client.Update(dt)
+    if not active_ then return end
     dt = Util.ClampDt(dt)
     if adsOk_ and type(AdsModule_) == "table" and type(AdsModule_.Update) == "function" then
         pcall(AdsModule_.Update, dt)
@@ -653,7 +686,7 @@ function Client.Update(dt)
 end
 
 function Client.Render()
-    if nvg_ == nil then return end
+    if not active_ or nvg_ == nil then return end
     local w, h, scale = Viewport.Refresh()
     local ents = View.Collect()
 

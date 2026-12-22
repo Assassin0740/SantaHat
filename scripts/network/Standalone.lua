@@ -38,6 +38,9 @@ local seasonTotal_ = nil   -- 云端赛季榜单人数（活跃度兜底信号�
 local attractPending_ = false
 local attractDelay_ = 0
 local ATTRACT_START_DELAY = 0.2
+local fromClient_ = false   -- 由联机客户端「模式按钮」切进来的本地模式：切回 online 时回到联机客户端
+local running_ = false      -- 当前单机循环是否在跑（Stop 后旧订阅闭包失效）
+local runId_ = 0            -- 每次 Start 递增，防止旧订阅闭包误触发
 
 -- 按当前模式重建席位：team=3v3（蓝 1 本地 + 5 AI），duel=1v1（蓝 1 本地 + 红 1 AI），
 -- tutorial=新手教程关卡（只有本地玩家，没有 AI 干扰教学）
@@ -84,9 +87,12 @@ end
 -- 启动
 -- ============================================================================
 
-function Standalone.Start()
+---@param initialMode? string 进入单机后直接选中的模式 "solo"|"duel"|"brawl"
+---@param fromClient? boolean 是否由联机客户端切换而来（用于 online 模式切回联机）
+function Standalone.Start(initialMode, fromClient)
     Util.Seed(20261225)
     Bot.SetDifficulty(difficulty_)
+    fromClient_ = fromClient == true
 
     nvg_ = nvgCreate(1)
     if nvg_ == nil then
@@ -142,6 +148,10 @@ function Standalone.Start()
         initialMusicOn = prof.musicOn == true,
         showHelp = not prof.tutorialSeen,
         onModeChange = function(mode)
+            if mode == "online" and fromClient_ then
+                Standalone.SwitchToOnline()
+                return
+            end
             Standalone.SetMode(mode)
         end,
         onPause = function() Standalone.SetPaused(true) end,
@@ -175,25 +185,46 @@ function Standalone.Start()
     Menu.SetPaused(false)
     Input.Init()
 
+    -- 联机客户端切进来的模式（人机/单挑/乱斗）：同步菜单文案与本地对局模式
+    if initialMode ~= nil and initialMode ~= "solo" and initialMode ~= "online" then
+        Standalone.SetMode(initialMode)
+        Menu.SetMode(mode_)
+    end
+
+    running_ = true
+    runId_ = runId_ + 1
+    local myRun = runId_
+    local function alive() return running_ and runId_ == myRun end
+
     -- 选角页背景：延迟一小段时间后开始 AI 3v3 演示对局（持续游玩）
     Standalone.StartAttract()
 
     SubscribeToEvent("Update", function(_, eventData)
-        Standalone.Update(eventData["TimeStep"]:GetFloat())
+        if alive() then Standalone.Update(eventData["TimeStep"]:GetFloat()) end
     end)
     SubscribeToEvent(nvg_, "NanoVGRender", function()
-        Standalone.Render()
+        if alive() then Standalone.Render() end
     end)
     -- 切后台/锁屏：对局中自动暂停并冻结模拟；回到前台保持暂停面板并同步视口
     for _, ev in ipairs({ "AppWillEnterBackground", "AppDidEnterBackground",
         "AppWillEnterForeground", "AppDidEnterForeground" }) do
         SubscribeToEvent(ev, function()
-            Standalone.HandleLifecycle(ev)
+            if alive() then Standalone.HandleLifecycle(ev) end
         end)
     end
 
     print("[Standalone] 圣诞帽大作战（单机 3v3）已启动")
     Telemetry.Log("boot", { mode = "solo", difficulty = difficulty_ })
+end
+
+--- 从本地模式切回联机客户端（仅当是从联机客户端切来的）：停本地渲染，重新启动 Client
+function Standalone.SwitchToOnline()
+    fromClient_ = false
+    if scene_ ~= nil and scene_.SetUpdateEnabled ~= nil then
+        pcall(function() scene_:SetUpdateEnabled(false) end)
+    end
+    Standalone.Stop()
+    require("network.Client").Start()
 end
 
 --- 暂停时同时冻结场景更新（PhysicsWorld2D 由场景驱动，否则角色会凭残余速度继续滑行）
@@ -204,6 +235,8 @@ local function ApplyScenePaused(paused)
 end
 
 function Standalone.Stop()
+    running_ = false
+    runId_ = runId_ + 1
     paused_ = false
     bgPaused_ = false
     attractPending_ = false
@@ -524,6 +557,11 @@ function Standalone.GetRankDecision()
 end
 
 --- 切换选角页的对战模式（单机入口只切 UI 说明，不实际联网）
+---@return boolean 单机循环是否在运行（供验证/切换逻辑读取）
+function Standalone.IsRunning()
+    return running_
+end
+
 ---@param mode string "solo"|"duel"|"brawl"|"online"
 function Standalone.SetMode(mode)
     mode_ = (mode == "online") and "online"
@@ -592,6 +630,7 @@ local adsOk_, AdsModule_ = pcall(require, "ads.Ads")
 
 ---@param dt number
 function Standalone.Update(dt)
+    if not running_ then return end
     dt = Util.ClampDt(dt)
     if adsOk_ and type(AdsModule_) == "table" and type(AdsModule_.Update) == "function" then
         pcall(AdsModule_.Update, dt)
@@ -744,7 +783,7 @@ function Standalone.Update(dt)
 end
 
 function Standalone.Render()
-    if nvg_ == nil then return end
+    if not running_ or nvg_ == nil then return end
     -- 物理步进后才更新玩家节点位置，而 LockHats 在 Sim:Update（物理步进前）里锁的是上一拍位置；
     -- 渲染前按最新玩家位置重锁背帽，帽子与角色头顶同帧对齐，不再慢一拍像跟在身后。
     for _, p in pairs(Entities.Players) do

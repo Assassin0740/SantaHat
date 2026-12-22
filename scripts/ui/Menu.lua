@@ -232,6 +232,7 @@ local onVolume_ = nil
 local onToggleMute_ = nil
 local onHelpClosed_ = nil
 local onModeChange_ = nil
+local onLocalMode_ = nil    -- 联机客户端：点模式按钮切到本地模式（人机/单挑/乱斗）
 local onMatchCancel_ = nil
 
 local selected_ = "lazi"
@@ -285,6 +286,7 @@ function Menu.Init(onStart, onRestart, onDifficulty, initialDifficulty, opts)
     onToggleMusic_ = opts.onToggleMusic
     onHelpClosed_ = opts.onHelpClosed
     onModeChange_ = opts.onModeChange
+    onLocalMode_ = opts.onLocalMode
     onMatchCancel_ = opts.onMatchCancel
 
     local prof = Profile.Get()
@@ -4498,10 +4500,16 @@ function Menu.SetMode(mode)
     RefreshHomeInfo()
 end
 
---- 切换模式（联机客户端没有 onModeChange：点击只弹模式说明）
+--- 切换模式
+--- 单机：solo → duel → brawl → online → solo；
+--- 联机客户端：点模式按钮切到本地单机（人机/单挑/乱斗，全部用本地 Sim + 乱斗大地图）
 ---@return string 切换后的模式
 function Menu.ToggleMode()
     if onModeChange_ == nil then
+        if onLocalMode_ ~= nil and mode_ == "online" then
+            onLocalMode_("solo")
+            return "solo"
+        end
         Menu.ShowModeHelp()
         return mode_
     end

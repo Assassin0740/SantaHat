@@ -1,5 +1,13 @@
 # 变更记录（CHANGELOG）
 
+## 2026-12-22（联机客户端入口可切本地模式：乱斗 AI + 大地图在 preview/联机端可玩）
+
+- 原因：`preview` 跑 CLIENT 模式（`IsNetworkMode`），联机 `Menu.Init` 没有 `onModeChange`，点模式按钮只弹说明弹窗，进不了本地人机/单挑/乱斗，看起来像乱斗 AI 和大地图没做。
+- `network/Client.lua`：`Menu.Init` 新增 `onLocalMode = Client.SwitchToLocal`（`Client.Stop()` → `Standalone.Start(mode, true)`）；新增 `runId_` 运行令牌与 `alive()` 守卫，旧订阅（Update/NanoVGRender/远程事件/PlayerSessions 快照/生命周期）切走后一律失效（含 `onApplySnapshot/onFreshStart`、`Update/Render/HandleLifecycle` 的 `active_` 检查）。
+- `network/Standalone.lua`：`Start(initialMode, fromClient)` 新增参数——`fromClient` 时 `Menu.Init` 的 `onModeChange("online")` 走 `SwitchToOnline()`（停本地循环并 `Client.Start()`）；`initialMode` 非 solo/online 时直接 `SetMode` + `Menu.SetMode`；新增 `IsRunning()`；`running_/runId_` 令牌守卫旧订阅。
+- `ui/Menu.lua`：新增 `onLocalMode_`；`Menu.ToggleMode` 在 `onModeChange_ == nil`（联机客户端）且 `onLocalMode_ ~= nil` 时从 online 切本地 solo 并返回 `solo`，其余情况仍弹模式说明。
+- 验证：新增 `validate_brawl_ai.lua`（真实跑乱斗 AI 9 秒：5 个 AI 全部移动、找帽、跳平台、捡帽计分，5/0）、`validate_client_switch.lua`（Client.Start → 模式按钮 → 本地 solo → duel → brawl 大地图开局 AI 跑动 → 模式按钮回 online，10/0）；回归 `brawl 26/0`、`ui_modes 36/0`、`duel 14/0`、`hat_carry 13/0`、`friendly 6/0`、`impact 25/0`、`health 18/0`、`snow_clash 28/0` 等全 PASS；`tutorial` 超时前 18/18 PASS（0 失败）。
+
 ## 2026-12-22（试玩反馈：联机背帽同步到头顶 + 队友不互撞 + 受击不再无敌/保留碰撞 + 去掉敌人头顶血条）
 
 - 联机背帽「戴在身后」：`View.DrawHats` 不再直接读帽子节点位置，改为按主人玩家节点当前同步位置 + `Settings.CarriedHatStack` / `Carry.StackOffsetY` 叠帽几何在绘制层重算头顶坐标（按 y 排序分配叠层，摇摆 `View.CarriedHatSway` 索引同步修正）；单机/联机（`Client` 不跑物理、不会像 `Standalone.Render` 那样重锁节点）都同帧对齐。
