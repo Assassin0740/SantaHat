@@ -2046,25 +2046,63 @@ end
 ---@param ents table
 function View.DrawHats(ents)
     local ctx = View.ctx
-    local stackIdx = {}
+    -- 背帽按「主人玩家节点」的当前同步位置重算头顶坐标：
+    -- 服务端 LockHats 在物理步进前锁定，帽子节点会落后玩家一帧；联机客户端不跑物理，
+    -- 无法像单机那样在渲染前重锁节点，直接读帽子节点会看起来戴在身后。
+    -- 绘制层统一按玩家当前位置 + 叠帽几何计算，单机/联机都同帧对齐在头顶。
+    local playerNodes = {}
+    for _, pn in ipairs(ents.players) do
+        playerNodes[GetNum(pn, "PlayerId", 0)] = pn
+    end
+    local carriedByOwner = {}
     for _, n in ipairs(ents.hats) do
+        if GetBool(n, Settings.VARS.Carried, false) then
+            local owner = GetNum(n, Settings.VARS.Owner, 0)
+            local list = carriedByOwner[owner]
+            if list == nil then
+                list = {}
+                carriedByOwner[owner] = list
+            end
+            list[#list + 1] = n
+        end
+    end
+    local stackSlot = {}
+    for _, list in pairs(carriedByOwner) do
+        table.sort(list, function(a, b)
+            return a.position2D.y < b.position2D.y
+        end)
+        for i, n in ipairs(list) do
+            stackSlot[n] = i - 1
+        end
+    end
+    for _, n in ipairs(ents.hats) do
+        local carried = GetBool(n, Settings.VARS.Carried, false)
+        local ownerId = carried and GetNum(n, Settings.VARS.Owner, 0) or 0
         local pos = n.position2D
+        if carried then
+            local pn = playerNodes[ownerId]
+            local list = carriedByOwner[ownerId]
+            if pn ~= nil and list ~= nil then
+                local ppos = pn.position2D
+                local charId = GetStr(pn, Settings.VARS.CharId, "lazi")
+                local baseY = Settings.CarriedHatStack(charId, #list)
+                local hy = ppos.y + baseY + Settings.Carry.StackOffsetY * (stackSlot[n] or 0)
+                pos = { x = ppos.x, y = hy }
+            end
+        end
         local sx = View.ToScreenX(pos.x)
         local sy = View.ToScreenY(pos.y)
         local camp = GetNum(n, Settings.VARS.HatCamp, Settings.Camp.Middle)
         local golden = GetBool(n, Settings.VARS.Golden, false)
-        local carried = GetBool(n, Settings.VARS.Carried, false)
         local hovering = GetBool(n, "Hover", false)
         local hatPath = View.HatPathFor(ents, n)
         -- 绘制缩放走 Settings.HatBody.DrawScale（物理碰撞盒不变，只改表现尺寸）
         local drawScale = (Settings.HatBody and Settings.HatBody.DrawScale) or 1.0
-        -- 背在头上的帽子：节点位置每帧跟玩家（不额外偏移），只在绘制层加整像素格摇摆 + 捡帽回弹（不旋转贴图）
+        -- 背在头上的帽子：已按主人玩家当前位置算好头顶坐标，只在绘制层加整像素格摇摆 + 捡帽回弹（不旋转贴图）
         local drawX, drawY = sx, sy
         if carried then
-            local owner = GetNum(n, Settings.VARS.Owner, 0)
-            local idx = (stackIdx[owner] or 0) + 1
-            stackIdx[owner] = idx
-            local shiftX, bobY = View.CarriedHatSway(owner, idx, View.time)
+            local idx = (stackSlot[n] or 0) + 1
+            local shiftX, bobY = View.CarriedHatSway(ownerId, idx, View.time)
             drawX = sx + shiftX * View.ppu
             drawY = sy - bobY * View.ppu
         elseif hovering then
@@ -2594,67 +2632,12 @@ local function DrawSnowman(ctx, sx, sy, u, facing)
     R(27.3, 15.9, 1.4, 1.2, TR, TG, TB)
 end
 
---- 其他玩家头顶像素血条（3 格，受击逐格减少；敌人红 / 队友蓝）
----@param ctx any
----@param cx number 屏幕中心 x
----@param bottomY number 血条底边 y
----@param hp number 当前血量
----@param maxHp number 血量上限
----@param r number 填充色 R
----@param g number 填充色 G
----@param b number 填充色 B
-local function DrawHpBar(ctx, cx, bottomY, hp, maxHp, r, g, b)
-    local cellW, cellH, gap, pad = 10, 6, 2, 2
-    local totalW = maxHp * cellW + (maxHp - 1) * gap + pad * 2
-    local totalH = cellH + pad * 2
-    local x = math.floor(cx - totalW * 0.5)
-    local y = math.floor(bottomY - totalH)
-    -- 深色外框 + 内底
-    nvgBeginPath(ctx)
-    nvgRect(ctx, x - 1, y - 1, totalW + 2, totalH + 2)
-    nvgFillColor(ctx, nvgRGBA(10, 20, 46, 240))
-    nvgFill(ctx)
-    nvgBeginPath(ctx)
-    nvgRect(ctx, x, y, totalW, totalH)
-    nvgFillColor(ctx, nvgRGBA(36, 50, 88, 245))
-    nvgFill(ctx)
-    for i = 1, maxHp do
-        local cx0 = x + pad + (i - 1) * (cellW + gap)
-        local cy0 = y + pad
-        if i <= hp then
-            nvgBeginPath(ctx)
-            nvgRect(ctx, cx0, cy0, cellW, cellH)
-            nvgFillColor(ctx, nvgRGBA(r, g, b, 255))
-            nvgFill(ctx)
-            nvgBeginPath(ctx)
-            nvgRect(ctx, cx0, cy0, cellW, 2)
-            nvgFillColor(ctx, nvgRGBA(255, 255, 255, 80))
-            nvgFill(ctx)
-        else
-            nvgBeginPath(ctx)
-            nvgRect(ctx, cx0, cy0, cellW, cellH)
-            nvgFillColor(ctx, nvgRGBA(56, 72, 110, 240))
-            nvgFill(ctx)
-        end
-    end
-end
-
 ---@param ents table
 function View.DrawPlayers(ents)
     local ctx = View.ctx
     local sheet = Settings.CharacterSheet
     local maxHp = Settings.Health.MaxHP
     local snowU = sheet.WorldSize / 32 * View.ppu
-    -- 本地玩家阵营（用于区分其他玩家头顶血条颜色：敌人红 / 队友蓝）
-    local localCamp = nil
-    if View.localPlayerId ~= 0 then
-        for _, pn in ipairs(ents.players) do
-            if GetNum(pn, "PlayerId", 0) == View.localPlayerId then
-                localCamp = GetNum(pn, Settings.VARS.Camp, 1)
-                break
-            end
-        end
-    end
 
     for _, n in ipairs(ents.players) do
         local pos = n.position2D
@@ -2846,20 +2829,6 @@ function View.DrawPlayers(ents)
             nvgFill(ctx)
             nvgFillColor(ctx, nvgRGBA(255, 255, 255, 235))
             nvgText(ctx, bx + block + gap + nameW * 0.5, by, tier.name, nil)
-        end
-
-        -- 其他玩家头顶像素血条：敌人红 / 队友蓝（本地玩家由左上角爱心显示）；
-        -- 放在「AI/箭头」标记与蓄力条上方，头像框存在时再抬过头像框，避免互相遮挡。
-        if not isMe then
-            local barLift = 0
-            if app ~= nil then
-                barLift = Settings.Appearance.FrameWorldSize * View.ppu + 14
-            end
-            local br, bg, bb = 240, 92, 98
-            if localCamp ~= nil and camp == localCamp then
-                br, bg, bb = 104, 178, 255
-            end
-            DrawHpBar(ctx, sx, headY - 28 - barLift, hpNow, maxHp, br, bg, bb)
         end
 
         -- 本地玩家背着帽子只在头顶保留「你」标记（不再显示「背帽 N」文字牌，帽堆数直接看头顶帽子）

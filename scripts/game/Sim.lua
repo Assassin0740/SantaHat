@@ -1070,7 +1070,14 @@ function Sim:OnSnowballContact(ball, otherNode)
     if target and target.id ~= ball.ownerId then
         local H = Settings.Hit
 
-        -- 无敌帧内：雪球只是碎掉，不会把人砸到起不来
+        -- 已倒地（雪人）：不再吃雪球，避免反复刷新复活计时
+        if target.isDown then
+            local bp0 = ball.node.position2D
+            self:Emit("HitGround", { x = bp0.x, y = bp0.y })
+            return
+        end
+
+        -- 无敌帧内（复活保护）：雪球只是碎掉，不会把人砸到起不来
         if target.invulnTimer > 0 then
             local bp0 = ball.node.position2D
             self:Emit("HitGround", { x = bp0.x, y = bp0.y })

@@ -7,7 +7,14 @@
 
 单机 **3v3 人机对战**（本地玩家 + 5 个 AI），全分辨率平滑渲染（矢量世界 + 高清冬夜背景 + 清晰手绘像素角色/基地/帽子/像素特效）+ 像素风界面（Frosty Pixel 9-slice 贴图 + 像素字体）；每次改动后用 `taptap-maker preview validate` 实测回归。
 
-## 2. 现场状态（2026-12-21 更新）
+## 2. 现场状态（2026-12-22 更新）
+
+- **2026-12-22（试玩反馈 4 项）**：
+  - 联机背帽：`View.DrawHats` 按主人玩家节点同步位置重算叠帽头顶坐标（不再依赖滞后一拍的帽子节点），`Client` 无需额外重锁即可同帧对齐。
+  - 开局队友卡位：`Entities.CreatePlayer` 掩码去掉己方阵营 → 队友互穿不碰撞，只挡敌人/敌方雪球。
+  - 受击免伤/无敌闪烁：`Settings.Hit.InvulnerableTime=0`（复活无敌 `Health.RespawnInvuln` 保留），倒地雪人不再被雪球重复刷新复活；`validate_impact` 项改为 `hit_after_hit_registers`。
+  - 删除其他玩家头顶血条 `View.DrawHpBar`（HUD 本地血量/积雪/雪人保留）。
+  - 回归：`impact 25/0`、`friendly 6/0`、`health 18/0`、`snow_clash 28/0`、`brawl 26/0`、`ui_modes 36/0`、`duel 14/0`、`hat_carry 13/0` 全 PASS。注：`validate` 请直接用 node 调 `@taptap/maker/bin/taptap-maker`，不要经 `taptap-maker.cmd`（cmd 包装在后台 Bash 中会挂起）。
 
 - **2026-12-21（近距命中/鼠标瞄准 + 5 血制/积雪血条 + 雪球对撞 + 3v3 乱斗与大地图）**：
   - 雪球出手 `armTimer=0`、掩码出手即含敌方玩家 + 敌方雪球（近身可命中）；桌面鼠标实时瞄准、朝向跟随；`Health.MaxHP=5`、伤害固定 1（满蓄力 5 下倒地），非本地玩家头顶像素血条 + 受击按损血比例积雪/雪人，倒地延迟己方基地满血复活。

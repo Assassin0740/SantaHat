@@ -1,5 +1,13 @@
 # 变更记录（CHANGELOG）
 
+## 2026-12-22（试玩反馈：联机背帽同步到头顶 + 队友不互撞 + 受击不再无敌/保留碰撞 + 去掉敌人头顶血条）
+
+- 联机背帽「戴在身后」：`View.DrawHats` 不再直接读帽子节点位置，改为按主人玩家节点当前同步位置 + `Settings.CarriedHatStack` / `Carry.StackOffsetY` 叠帽几何在绘制层重算头顶坐标（按 y 排序分配叠层，摇摆 `View.CarriedHatSway` 索引同步修正）；单机/联机（`Client` 不跑物理、不会像 `Standalone.Render` 那样重锁节点）都同帧对齐。
+- 开局队友撞在一起不往前走：`Entities.CreatePlayer` 玩家碰撞掩码去掉己方阵营类别（`G.World + EnemyPlayerGroup + EnemySnowballGroup`），队友之间不再互相碰撞/卡位，敌人与敌方雪球碰撞不变。
+- 受击后「没有碰撞体积」：`Settings.Hit.InvulnerableTime` 1.2 → 0，受击后不再进入无敌闪烁/免伤窗口，命中始终生效；复活无敌仍用 `Settings.Health.RespawnInvuln`；`Sim:OnSnowballContact` 增加倒地雪人不再吃雪球（避免重复刷新复活计时）。
+- 去掉敌人/其他玩家头顶血条：删除 `View.DrawHpBar` 及 `View.DrawPlayers` 中调用与 `localCamp` 计算；本地玩家 HUD 血量、受击积雪、雪人表现与 `Hp/Down` 同步保持不变。
+- 验证：`impact 25/0`（`invuln_blocks_extra_hit` 改为 `hit_after_hit_registers` 连击正常扣血）、`friendly 6/0`、`health 18/0`、`snow_clash 28/0`、`brawl 26/0`、`ui_modes 36/0`、`duel 14/0`、`hat_carry 13/0` 全部 PASS。
+
 ## 2026-12-21（近距命中/鼠标实时瞄准 + 5 血制/受击积雪血条 + 雪球对撞 + 3v3 乱斗模式与大地图）
 
 ### 1. 投掷手感与瞄准

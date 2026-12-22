@@ -67,7 +67,10 @@ function Entities.CreatePlayer(sim, opts)
         shape.friction = 0.0
         shape.restitution = 0.0
         shape.categoryBits = Settings.PlayerGroup(opts.camp)
-        shape.maskBits = G.World + G.PlayerBlue + G.PlayerRed + Settings.EnemySnowballGroup(opts.camp)
+        -- 队友之间不互相碰撞（只和地形 + 敌方玩家 + 敌方雪球碰撞）：
+        -- 避免开局队友顶在一起/堵住去路，队友可互相穿过；敌人与敌方雪球照常碰撞
+        shape.maskBits = G.World + Settings.EnemyPlayerGroup(opts.camp)
+            + Settings.EnemySnowballGroup(opts.camp)
     end
 
     -- 脚底传感器：只与地形碰撞，用于着地判定

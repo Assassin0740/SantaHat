@@ -164,14 +164,15 @@ Standalone.onTick = function(dt)
         Check("not_down_after_first_hit", me.isDown == false,
             "down=" .. tostring(me.isDown))
 
-        -- 受击无敌帧内再砸：雪球只碎，不掉血、不追加倒地
+        -- 受击后不再有无敌帧：紧接着再砸一球也要正常扣血（被击中时仍有碰撞体积/命中判定）
         local ballInvuln = freshBall(enemy)
         sim:OnSnowballContact(ballInvuln, me.node)
-        Check("invuln_blocks_extra_hit", me.hp == hpFull - dmgMax,
+        Check("hit_after_hit_registers", me.hp == hpFull - dmgMax * 2,
             "hp=" .. tostring(me.hp))
 
-        -- 排空受击无敌帧后连续命中直到血量归零（满蓄力 5 下倒地）：进入复活倒计时
-        local hitsToDown = 1
+        -- 排空后连续命中直到血量归零（满蓄力 5 下倒地）：进入复活倒计时
+        -- 上面 ball1 与 ballInvuln 两发都已造成伤害（hpFull-2），这里从 2 开始累计
+        local hitsToDown = 2
         local guard = 0
         while me.hp > 0 and guard < 20 do
             guard = guard + 1
