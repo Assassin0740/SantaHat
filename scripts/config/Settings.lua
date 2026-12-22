@@ -1003,37 +1003,36 @@ Settings.Rewards = {
 }
 
 -- ----------------------------------------------------------------------------
--- 音效反馈：复用 assets/audio 下已有素材（sfx_pop / sfx_slash / sfx_charge / sfx_cheer），
--- 仅通过音量、音高、延迟与叠加层区分场景，不新增音频文件。
+-- 音效反馈：排位/升级/兑换/天梯榜等场景的叠加音效规格（素材见 scripts/core/Sfx.lua 注册表）。
 -- 条目字段：sound=已注册素材名，gain=音量，pitch=音高倍率，delay=延迟秒；extra=第二层叠加音效（可空）。
 -- ----------------------------------------------------------------------------
 Settings.Sfx = {
     TierUp = {
         sound = "sfx_cheer", gain = 0.90, pitch = 1.00, delay = 0,
-        extra = { sound = "sfx_pop", gain = 0.80, pitch = 1.35, delay = 0.12 },
+        extra = { sound = "sfx_score", gain = 0.75, pitch = 1.05, delay = 0.12 },
     },
     TierDown = {
-        sound = "sfx_pop", gain = 0.85, pitch = 0.55, delay = 0,
-        extra = { sound = "sfx_slash", gain = 0.55, pitch = 0.70, delay = 0.10 },
+        sound = "sfx_lose", gain = 0.80, pitch = 1.00, delay = 0,
+        extra = { sound = "sfx_pop", gain = 0.50, pitch = 0.70, delay = 0.10 },
     },
     TierSame = {
-        sound = "sfx_slash", gain = 0.35, pitch = 1.00, delay = 0,
+        sound = "ui_click", gain = 0.55, pitch = 1.00, delay = 0,
     },
     LevelUp = {
-        sound = "sfx_pop", gain = 0.80, pitch = 1.28, delay = 0,
-        extra = { sound = "sfx_pop", gain = 0.70, pitch = 1.45, delay = 0.14 },
+        sound = "sfx_score", gain = 0.75, pitch = 1.05, delay = 0,
+        extra = { sound = "sfx_charge_full", gain = 0.70, pitch = 1.10, delay = 0.12 },
     },
     ExchangeSuccess = {
-        sound = "sfx_pop", gain = 0.75, pitch = 1.15, delay = 0,
-        extra = { sound = "sfx_slash", gain = 0.50, pitch = 1.25, delay = 0.08 },
+        sound = "sfx_deposit", gain = 0.80, pitch = 1.05, delay = 0,
+        extra = { sound = "ui_confirm", gain = 0.55, pitch = 1.10, delay = 0.10 },
     },
     LeaderboardRefresh = {
-        sound = "sfx_pop", gain = 0.55, pitch = 1.10, delay = 0,
+        sound = "ui_click", gain = 0.50, pitch = 1.00, delay = 0,
     },
-    -- 上榜提示：不用 sfx_cheer（max=1，会与升段/胜利欢呼抢同一声道），改用 pop 高音 + slash 高音叠加
+    -- 上榜提示：不用 sfx_cheer（max=1，会与升段/胜利欢呼抢同一声道），改用成就提示音
     LeaderboardRank = {
-        sound = "sfx_pop", gain = 0.80, pitch = 1.30, delay = 0,
-        extra = { sound = "sfx_slash", gain = 0.55, pitch = 1.35, delay = 0.12 },
+        sound = "ui_reward", gain = 0.78, pitch = 1.05, delay = 0,
+        extra = { sound = "sfx_pop", gain = 0.60, pitch = 1.30, delay = 0.10 },
     },
 }
 

@@ -114,9 +114,12 @@ function Client.Start()
 
     local prof = Profile.Get()
     Sfx.SetVolume(prof.volume / 100)
-    -- 每次启动默认静音，绝不自动外放；玩家可在暂停设置里手动打开
-    Sfx.SetMuted(true)
+    -- 按存档设置应用静音/音乐开关（默认开声开音乐）
+    Sfx.SetMuted(prof.muted == true)
     Sfx.SetMusicEnabled(prof.musicOn == true)
+    Sfx.SetLocalPlayer(0)
+    Sfx.SetLocalCamp(0)
+    Sfx.SetListener(nil, nil)
     active_ = true
     runId_ = runId_ + 1
     local myRun = runId_
@@ -148,7 +151,7 @@ function Client.Start()
     end, nil, nil, {
         mode = "online",
         initialVolume = prof.volume,
-        initialMuted = true,
+        initialMuted = prof.muted == true,
         initialMusicOn = prof.musicOn == true,
         showHelp = not prof.tutorialSeen,
         onMatchCancel = function()
@@ -194,6 +197,8 @@ function Client.Start()
             myCamp_ = toInt(MapNum(data, "Camp", 0))
             View.localPlayerId = myPlayerId_
             Hud.SetViewer(myPlayerId_, myCamp_)
+            Sfx.SetLocalPlayer(myPlayerId_)
+            Sfx.SetLocalCamp(myCamp_)
             print(string.format("[Client] 已激活：playerId=%d camp=%d", myPlayerId_, myCamp_))
         end,
         onFreshStart = function(data)
@@ -202,6 +207,8 @@ function Client.Start()
             myCamp_ = toInt(MapNum(data, "Camp", 0))
             View.localPlayerId = myPlayerId_
             Hud.SetViewer(myPlayerId_, myCamp_)
+            Sfx.SetLocalPlayer(myPlayerId_)
+            Sfx.SetLocalCamp(myCamp_)
             print(string.format("[Client] 首次进入：playerId=%d camp=%d", myPlayerId_, myCamp_))
         end,
     })
@@ -368,6 +375,7 @@ function Client.HandleAssignPlayer(eventType, eventData)
     myCamp_ = toInt(MapNum(eventData, "Camp", myCamp_))
     View.localPlayerId = myPlayerId_
     Sfx.SetLocalCamp(myCamp_)
+    Sfx.SetLocalPlayer(myPlayerId_)
     Hud.SetViewer(myPlayerId_, myCamp_)
 end
 
@@ -651,9 +659,12 @@ function Client.Update(dt)
         Client.RequestRestart(true)
     end
 
-    -- 相机跟随自己
+    -- 相机跟随自己（同时把听者位置同步给音效距离衰减）
     if myNode ~= nil then
         View.FollowCamera(myNode.position2D.x, dt)
+        Sfx.SetListener(myNode.position2D.x, myNode.position2D.y)
+    else
+        Sfx.SetListener(nil, nil)
     end
 
     -- 菜单状态跟随服务器对局状态

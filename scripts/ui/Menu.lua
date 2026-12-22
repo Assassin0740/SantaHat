@@ -916,16 +916,19 @@ function Menu.SkinAction(skinId)
             result = ok and "equipped" or "unknown"
         end
         shopMsg_ = string.format(Text.shopEquippedFormat, skin.name)
+        Sfx.Play(result == "equipped" and "ui_click" or "ui_error")
     else
         local ok = Profile.BuySkin(skinId)
         if ok then
             Profile.EquipSkin(skinId)
             shopMsg_ = string.format(Text.shopBoughtFormat, skin.name, skin.price)
             result = "bought"
+            Sfx.Play("ui_buy")
         else
             local need = math.max(0, skin.price - Profile.GetCoins())
             shopMsg_ = string.format(Text.shopInsufficientFormat, need)
             result = "insufficient"
+            Sfx.Play("ui_error")
         end
     end
     shopLastResult_ = result
@@ -1044,6 +1047,7 @@ function Menu.Update(dt)
         if wheelImage_ then wheelImage_:SetProp("rotate", wheelRot_) end
         if wheelPointer_ then wheelPointer_:SetProp("rotate", 0) end
         wheelMsg_ = WheelBuildMessage(a.res)
+        Sfx.Play("ui_reward")
         if wheelResultLabel_ then wheelResultLabel_:SetText(wheelMsg_) end
         if shopMsgLabel_ then shopMsgLabel_:SetText(wheelMsg_) end
         WheelSetButtonsEnabled(true)
@@ -1068,6 +1072,7 @@ function Menu.SpinWheel(count)
     end
     local res, reason = Profile.SpinWheel(count, free)
     if res == nil then
+        Sfx.Play("ui_error")
         local cost = (count == 10) and Settings.Wheel.Cost10 or Settings.Wheel.Cost
         local need = math.max(0, cost - Profile.GetDiamonds())
         wheelMsg_ = string.format(Text.shopInsufficientDiamondsFormat, need)
@@ -1080,6 +1085,7 @@ function Menu.SpinWheel(count)
     wheelLastResult_ = res
     shopLastResult_ = "wheel_ok"
     local toRot = WheelTargetRotation(wheelRot_, main.angle or 0)
+    Sfx.Play("ui_switch")
     WheelSetButtonsEnabled(false)
     wheelAnimStarts_ = wheelAnimStarts_ + 1
     wheelAnim_ = { t = 0, from = wheelRot_, to = toRot, res = res, prize = main }
@@ -1093,6 +1099,7 @@ end
 ---@param tab string
 function Menu.SetShopTab(tab)
     local t = (tab == "wheel") and "wheel" or "skins"
+    if shopVisible_ and shopTab_ ~= t then Sfx.Play("ui_switch") end
     shopTab_ = t
     shopMsg_ = ""
     shopLastResult_ = ""
@@ -1306,6 +1313,7 @@ local function PickCard(id)
         alignItems = "center",
         justifyContent = "center",
         onClick = function()
+            Sfx.Play("ui_select")
             selected_ = id
             bpPicks_[1] = id
             Menu.RefreshSelection()
@@ -1600,6 +1608,7 @@ function Menu.CycleHomeAvatar()
         end
     end
     local nextOpt = options[curIdx % #options + 1]
+    Sfx.Play("ui_select")
     selected_ = nextOpt.charId
     Profile.EquipSkin(nextOpt.skin.id)
     bpPicks_[1] = selected_
@@ -1848,6 +1857,7 @@ function Menu.Build()
                 for i, d in ipairs(dorder) do
                     if d == difficulty_ then idx = i end
                 end
+                Sfx.Play("ui_select")
                 difficulty_ = dorder[(idx % #dorder) + 1]
                 if difficultyButton_ then
                     difficultyButton_:SetText(Menu.DifficultyText())
@@ -2441,6 +2451,7 @@ function Menu.Build()
         value = not muted_,
         onChange = function(_, value)
             muted_ = not (value == true)
+            Sfx.Play("ui_toggle")
             if volumeLabel_ then volumeLabel_:SetText(VolumeText()) end
             RefreshSettingsButton()
             if onToggleMute_ then onToggleMute_(muted_) end
@@ -2453,6 +2464,7 @@ function Menu.Build()
         value = musicOn_,
         onChange = function(_, value)
             musicOn_ = value == true
+            Sfx.Play("ui_toggle")
             if onToggleMusic_ then onToggleMusic_(musicOn_) end
         end,
     }
@@ -4507,6 +4519,7 @@ end
 function Menu.ToggleMode()
     if onModeChange_ == nil then
         if onLocalMode_ ~= nil and mode_ == "online" then
+            Sfx.Play("ui_confirm")
             onLocalMode_("solo")
             return "solo"
         end
@@ -4515,6 +4528,7 @@ function Menu.ToggleMode()
     end
     -- 模式循环：人机对战 → 单挑 1v1 → 乱斗 3v3 → 联机匹配 → 人机对战
     local nextMode = ({ solo = "duel", duel = "brawl", brawl = "online", online = "solo" })[mode_] or "solo"
+    Sfx.Play("ui_switch")
     Menu.SetMode(nextMode)
     onModeChange_(nextMode)
     return mode_
@@ -4558,6 +4572,7 @@ function Menu.EnterBP()
         return false
     end
     if not onStart_ then return false end
+    Sfx.Play("ui_click")
     RollBPPicks()
     ApplyScreen("bp")
     return true
@@ -4566,6 +4581,7 @@ end
 --- 从 BP 选角返回主界面（保留已选角色）
 function Menu.BackToHome()
     if screen_ == "home" then return end
+    Sfx.Play("ui_back")
     ApplyScreen("home")
 end
 
@@ -4576,6 +4592,7 @@ function Menu.PickChar(charId)
     if type(charId) ~= "string" then return selected_ end
     local c = Settings.GetCharacter(charId)
     if c == nil or c.id ~= charId then return selected_ end
+    if selected_ ~= charId then Sfx.Play("ui_select") end
     selected_ = charId
     bpPicks_[1] = charId
     Menu.RefreshSelection()
@@ -4585,6 +4602,7 @@ end
 --- BP 确认选择：把 6 席选角交给开局回调（onStart_ 内可读 Menu.GetBPPicks()）
 function Menu.ConfirmPick()
     if screen_ ~= "bp" then return end
+    Sfx.Play("ui_confirm")
     if onStart_ then onStart_(selected_, nil) end
 end
 
@@ -4686,6 +4704,7 @@ function Menu.GetHomeState()
 end
 
 function Menu.ShowModeHelp()
+    Sfx.Play("ui_open")
     local lines = (mode_ == "online") and Text.modeHelpLinesOnline or Text.modeHelpLinesSolo
     for i, lbl in ipairs(modeHelpLabels_) do
         local line = lines[i]
@@ -4697,6 +4716,7 @@ function Menu.ShowModeHelp()
 end
 
 function Menu.HideModeHelp()
+    if modeHelpVisible_ then Sfx.Play("ui_close") end
     modeHelpVisible_ = false
     if modeHelpPanel_ then modeHelpPanel_:SetVisible(false) end
 end
@@ -4761,6 +4781,7 @@ end
 
 function Menu.ShowShop()
     shopVisible_ = true
+    Sfx.Play("ui_open")
     wheelMsg_ = ""
     wheelLastResult_ = nil
     if wheelResultLabel_ then wheelResultLabel_:SetText("") end
@@ -4771,11 +4792,13 @@ function Menu.ShowShop()
 end
 
 function Menu.ShowSettings()
+    if not settingsVisible_ then Sfx.Play("ui_open") end
     settingsVisible_ = true
     if settingsPanel_ then settingsPanel_:SetProp("visible", true) end
 end
 
 function Menu.HideSettings()
+    if settingsVisible_ then Sfx.Play("ui_close") end
     settingsVisible_ = false
     if settingsPanel_ then settingsPanel_:SetProp("visible", false) end
 end
@@ -4788,6 +4811,7 @@ end
 function Menu.ShowLeaderboard()
     local b = Menu.board
     if b == nil or b.panel == nil then return end
+    if not b.visible then Sfx.Play("ui_open") end
     b.visible = true
     b.rows = {}
     b.myRank = nil
@@ -4871,6 +4895,7 @@ function Menu.DoExchange()
             b.exchangeMsg:SetText(string.format(Text.exchangeOkFormat, n, res.coins))
         else
             b.exchangeMsg:SetText(Text.exchangeFailFormat)
+            Sfx.Play("ui_error")
         end
     end
     if res ~= nil then pcall(function() Sfx.OnExchangeSuccess() end) end
@@ -4881,6 +4906,7 @@ end
 function Menu.HideLeaderboard()
     local b = Menu.board
     if b == nil then return end
+    if b.visible then Sfx.Play("ui_close") end
     b.visible = false
     if b.panel ~= nil then b.panel:SetProp("visible", false) end
 end
@@ -4901,11 +4927,13 @@ function Menu.GetLeaderboardState()
 end
 
 function Menu.ShowExitConfirm()
+    if not exitVisible_ then Sfx.Play("ui_open") end
     exitVisible_ = true
     if exitPanel_ then exitPanel_:SetProp("visible", true) end
 end
 
 function Menu.HideExitConfirm()
+    if exitVisible_ then Sfx.Play("ui_close") end
     exitVisible_ = false
     if exitPanel_ then exitPanel_:SetProp("visible", false) end
 end
@@ -4915,6 +4943,7 @@ function Menu.IsExitConfirmVisible()
 end
 
 function Menu.HideShop()
+    if shopVisible_ then Sfx.Play("ui_close") end
     shopVisible_ = false
     if shopPanel_ then shopPanel_:SetVisible(false) end
 end
@@ -5169,6 +5198,7 @@ function Menu.HelpNextPage()
 end
 
 function Menu.ShowHelp()
+    if not helpVisible_ then Sfx.Play("ui_open") end
     helpVisible_ = true
     Menu._ui.helpPageIndex = 1
     Menu.RefreshHelpPlatform()
@@ -5185,6 +5215,7 @@ function Menu.StartTutorialFromHelp()
     if not helpVisible_ then return false end
     Menu.HideHelp()
     if onStart_ == nil then return false end
+    Sfx.Play("ui_confirm")
     onStart_(selected_, true, true)
     return true
 end
@@ -5287,6 +5318,7 @@ end
 
 function Menu.HideHelp()
     if not helpVisible_ then return end
+    Sfx.Play("ui_close")
     helpVisible_ = false
     if helpPanel_ then helpPanel_:SetVisible(false) end
     if onHelpClosed_ then onHelpClosed_(helpWasTutorial_) end

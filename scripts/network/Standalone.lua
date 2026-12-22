@@ -79,6 +79,8 @@ local function RebuildRoster(tutorial)
     end
     localPlayer_ = Entities.Players[1]
     View.localPlayerId = localPlayer_.id
+    Sfx.SetLocalPlayer(localPlayer_.id)
+    Sfx.SetLocalCamp(localPlayer_.camp)
     -- 席位重建会换掉玩家对象：同步给 HUD，避免血量/新手引导读到旧对象
     if Hud.SetLocalPlayer ~= nil then Hud.SetLocalPlayer(localPlayer_) end
 end
@@ -116,10 +118,13 @@ function Standalone.Start(initialMode, fromClient)
 
     local prof = Profile.Get()
     Sfx.SetVolume(prof.volume / 100)
-    -- 每次启动默认静音，绝不自动外放；玩家可在暂停设置里手动打开
-    Sfx.SetMuted(true)
+    -- 按存档设置应用静音/音乐开关（默认开声开音乐；玩家在设置/暂停面板里改过后持久化）
+    Sfx.SetMuted(prof.muted == true)
     Sfx.SetMusicEnabled(prof.musicOn == true)
     Sfx.SetLocalCamp(localPlayer_.camp)
+    Sfx.SetLocalPlayer(localPlayer_.id)
+    Sfx.SetListener(localPlayer_.node and localPlayer_.node.position2D.x or nil,
+        localPlayer_.node and localPlayer_.node.position2D.y or nil)
     paused_ = false
 
     Hud.Init(sim_, localPlayer_, function(charId)
@@ -144,7 +149,7 @@ function Standalone.Start(initialMode, fromClient)
     end, difficulty_, {
         mode = "solo",
         initialVolume = prof.volume,
-        initialMuted = true,
+        initialMuted = prof.muted == true,
         initialMusicOn = prof.musicOn == true,
         showHelp = not prof.tutorialSeen,
         onModeChange = function(mode)
@@ -475,6 +480,7 @@ function Standalone.SetPaused(paused)
         return
     end
     paused_ = want
+    if paused_ then Sfx.Play("ui_open") else Sfx.Play("ui_back") end
     ApplyScenePaused(paused_)
     Menu.SetPaused(paused_)
     if paused_ then
@@ -694,6 +700,7 @@ function Standalone.Update(dt)
     -- 本地输入（背景演示局本地席位也由 AI 接管，不读本地输入）
     if not attracting and localPlayer_ ~= nil then
         local pp = localPlayer_.node.position2D
+        Sfx.SetListener(pp.x, pp.y)
         local inp = Input.Read(View, pp.x, pp.y)
         localPlayer_.input.moveX = inp.moveX
         localPlayer_.input.jumpHeld = inp.jumpHeld

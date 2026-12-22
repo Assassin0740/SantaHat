@@ -1,5 +1,18 @@
 # 变更记录（CHANGELOG）
 
+## 2026-12-22（音效与音乐补齐：戳你泡泡原素材 + 联网 CC0 素材统一风格，默认开声开音乐）
+
+- 现状：原有 4 个音效（pop/slash/charge/cheer）与 3 首 BGM 来自戳你泡泡，但事件大量复用 pop/slash，且启动强制 `muted=true`、`musicOn=false`，进游戏实际听不到。
+- 新增 26 个 WAV 音效（`assets/audio/`，44.1kHz 单声道 16bit，峰值归一 -2.5~-5 dBFS，每个配套 `.meta` uuid）：
+  - 对局 15 个：`sfx_jump`（起跳/二段跳音高）/`sfx_bump`（碰撞）/`sfx_splat`（雪球落地/原地炸开）/`sfx_hit`（命中）/`sfx_clash`（雪球对撞冰晶）/`sfx_pick`（捡帽）/`sfx_deposit`（入库金币）/`sfx_score`（得分提示）/`sfx_down`（倒地）/`sfx_respawn`（复活）/`sfx_charge_full`（蓄满）/`sfx_countdown`（倒计时/准备）/`sfx_go`（开局）/`sfx_warning`（加时）/`sfx_lose`（失败结算）。
+  - 界面 11 个：`ui_click`/`ui_select`/`ui_switch`/`ui_confirm`/`ui_back`/`ui_open`/`ui_close`/`ui_toggle`/`ui_error`/`ui_buy`/`ui_reward`。
+  - 素材来源：Kenney 官网免费 CC0 素材包 interface-sounds / impact-sounds / digital-audio / rpg-audio（下载原始 ogg 到本地临时目录），用 ffmpeg + numpy 裁切、叠入戳你泡泡 pop/slash 纹理、统一峰值后导出 WAV；原始包不随工程分发。
+  - 戳你泡泡原素材：`sfx_pop.mp3`/`sfx_slash.mp3` 保留；`sfx_charge` 由 5.7 秒静音级充气声裁成 1.45 秒归一化 `sfx_charge.wav`（替换原 mp3，用于 ChargeStart）；`sfx_cheer.wav` 裁到 3.3 秒并峰值归一（-3 dBFS）；BGM `bgm_menu/battle/over.mp3` 不变，`MUSIC_GAIN` 0.65→0.48 防削波。
+- `scripts/core/Sfx.lua`：注册表扩到 30 个音效（含 pitchJitter 与 voice 池上限/优先级）；新增 `Sfx.SetLocalPlayer/SetListener` 按听者距离衰减（≤5m 满音量、≥24m 静默，己方相关事件恒满）；`OnEvent` 全事件映射新素材（ChargeStart/ChargeFull、Jump、SnowballBurst/Clash、PlayerDown/Respawn、CountdownStart/Tick/Go、BodyBump、Score 按敌我阵营区分音高与音量等）；新增 `GetRegisteredSounds/HasSound` 供验证。
+- `Settings.Sfx`（升段/掉段/升级/兑换/上榜）改用新素材；`Menu.lua` 接入界面音效（模式切换、角色卡/头像/难度、确认/返回、面板开关、商店页签/购买/不足、转盘开转/停稳/不足、设置开关、帮助/退出/榜单/兑换）；`Standalone.SetPaused` 暂停/继续音；`Standalone/Client` 每帧同步听者与本地玩家 id。
+- 默认开声开音乐：`Profile` 默认 `muted=false`、`musicOn=true`、`audioRev=3`（旧 v2 存档首次迁移为开声开音乐，之后按玩家开关持久化）；`Standalone/Client` 启动改为按存档设置而非强制静音；修复联机客户端未设置 `Sfx.SetLocalCamp` 导致胜负音判断失效。
+- 验证：新增 `validate_audio.lua` 12/0（默认写入、菜单/Sfx/Profile 同步、曲目随状态切换、30 个音效注册、未知音效兜底、开关往返）；回归 `settings 10/0`、`pause 24/0`、`resilience 11/0`、`ui_modes 36/0`、`impact 25/0`、`duel 14/0`、`brawl 26/0`、`brawl_ai 5/0`、`client_switch 10/0`、`economy 41/0`、`wheel_anim 13/0` 全 PASS；preview 运行日志确认拉取 `audio/ui_open.wav` 与 `audio/bgm_menu.mp3`，无 `resource_error/play_failed/music_failed/ERROR`。
+
 ## 2026-12-22（联机客户端入口可切本地模式：乱斗 AI + 大地图在 preview/联机端可玩）
 
 - 原因：`preview` 跑 CLIENT 模式（`IsNetworkMode`），联机 `Menu.Init` 没有 `onModeChange`，点模式按钮只弹说明弹窗，进不了本地人机/单挑/乱斗，看起来像乱斗 AI 和大地图没做。

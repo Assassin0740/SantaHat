@@ -15,9 +15,9 @@ local FILE_NAME = "snowhat_profile.json"
 
 local DEFAULT = {
     volume = 70,
-    muted = true,         -- 打开游戏默认静音（不主动外放）；可在暂停设置里手动开
-    musicOn = false,      -- 背景音乐默认关闭（打开游戏不吵）；可在暂停设置里开启
-    audioRev = 2,         -- 混音默认值版本：旧存档（缺少此字段）会被迁移为静音
+    muted = false,        -- 默认开声音（音效/音乐已补齐）；可在设置或暂停面板里静音
+    musicOn = true,       -- 默认开背景音乐；可在设置或暂停面板里关闭
+    audioRev = 3,         -- 混音默认值版本：旧存档（v2 及更早）首次升级迁移为开声开音乐
     tutorialSeen = false,
     games = 0,
     wins = 0,
@@ -85,11 +85,12 @@ local function Sanitize(raw)
     d.volume = ClampInt(raw.volume, 0, 100, d.volume)
     d.muted = raw.muted == true
     d.musicOn = raw.musicOn == true
-    if raw.audioRev ~= 2 then
-        -- 旧版本存档可能把 muted 存成 false；升级后首次打开默认静音
-        d.muted = true
+    if raw.audioRev ~= 3 then
+        -- v2 及更早版本默认静音/关音乐（当时音效尚未补齐）；升级后默认开声开音乐
+        d.muted = false
+        d.musicOn = true
     end
-    d.audioRev = 2
+    d.audioRev = 3
     d.tutorialSeen = raw.tutorialSeen == true
     d.games = ClampInt(raw.games, 0, 100000000, 0)
     d.wins = ClampInt(raw.wins, 0, 100000000, 0)
