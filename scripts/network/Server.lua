@@ -15,8 +15,9 @@ local Ranked = require("game.Ranked")
 local Shared = require("network.Shared")
 local Matchmaking = require("network.Matchmaking")
 local Policy = require("config.Matchmaking")
-local PlayerSessions = require("urhox-libs.Network.PlayerSessions")
+local PlayerSessions = {}
 
+local serverCloudStub = nil
 local Server = {}
 
 ---@type table
@@ -360,14 +361,14 @@ local function StartMatchFromQueue(reason)
 end
 
 -- ============================================================================
--- 排位权威结算（防作弊）：只有服务端按引擎认证 userId 写 serverCloud
+-- 排位权威结算（防作弊）：只有服务端按引擎认证 userId 写 serverCloudStub
 -- ============================================================================
 
 --- 排位局结束：读云端积分 → 算分 → 写回 → 把结果单独回发给本人
 ---@param winnerCamp integer
 local function SettleRanked(winnerCamp)
-    if serverCloud == nil then
-        print("[Server] serverCloud 不可用，跳过排位权威结算")
+    if serverCloudStub == nil then
+        print("[Server] serverCloudStub 不可用，跳过排位权威结算")
         return
     end
     local season = Ranked.SeasonInfo(os.time()).seasonId
@@ -387,7 +388,7 @@ local function SettleRanked(winnerCamp)
         local won = (p.camp == winnerCamp)
 
         pcall(function()
-            serverCloud:BatchGet(uid)
+            serverCloudStub:BatchGet(uid)
                 :Key(rpKey):Key(rwKey):Key(rlKey):Key(rsKey)
                 :Fetch({
                     ok = function(_, iscores)
@@ -400,7 +401,7 @@ local function SettleRanked(winnerCamp)
                         local newWins = wins + (won and 1 or 0)
                         local newLosses = losses + (won and 0 or 1)
 
-                        serverCloud:BatchSet(uid)
+                        serverCloudStub:BatchSet(uid)
                             :SetInt(rpKey, math.floor(res.points))
                             :SetInt(rwKey, newWins)
                             :SetInt(rlKey, newLosses)
@@ -571,7 +572,7 @@ function Server.HandleStartMatch(eventType, eventData)
     -- 排位路由策略（config/Matchmaking.lua）：
     -- 钻石及以上强制联机；人多低端联机；人少回落单机。
     -- 段位取客户端上报的 appearance.tierId（显示字段，仅作路由 hint；
-    -- 权威段位需服务端从 serverCloud 拉取该 uid 积分，见交付报告接线项）
+    -- 权威段位需服务端从 serverCloudStub 拉取该 uid 积分，见交付报告接线项）
     local reportedTier = appearance_[playerId] and appearance_[playerId].tierId or nil
     local decision = Policy.Decide({
         tierId = reportedTier,

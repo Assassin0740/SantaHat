@@ -1,5 +1,5 @@
 -- ============================================================================
--- CloudRank.lua — 排位积分 / 生涯存档的 TapTap 云端同步（客户端 clientCloud）
+-- CloudRank.lua — 排位积分 / 生涯存档的 TapTap 云端同步（客户端 clientCloudStub）
 --
 -- 解决三件事：
 --   1. 排位积分上云，删游戏重装后同一 TapTap 账号能把积分和生涯读回来
@@ -18,6 +18,8 @@
 local Profile = require("core.Profile")
 local Ranked = require("game.Ranked")
 
+local clientCloudStub = nil
+local getNickStub = nil
 local CloudRank = {}
 
 local KEY_PROFILE = "snowhat_profile_v1"
@@ -56,15 +58,15 @@ function CloudRank.WinsKey()
     return KEY_RW .. tostring(season)
 end
 
---- 云服务是否可用（已登录且 clientCloud 存在）
+--- 云服务是否可用（已登录且 clientCloudStub 存在）
 ---@return boolean
 function CloudRank.Available()
-    if forceDisabled_ or clientCloud == nil then
+    if forceDisabled_ or clientCloudStub == nil then
         CloudRank.state.available = false
         CloudRank.state.userId = nil
         return false
     end
-    local uid = clientCloud.userId
+    local uid = clientCloudStub.userId
     if type(uid) ~= "number" or uid <= 0 then
         CloudRank.state.available = false
         CloudRank.state.userId = nil
@@ -98,7 +100,7 @@ function CloudRank.Push(cb)
     local wins = math.floor(tonumber(d.rankedWins) or 0)
 
     local ok, err = pcall(function()
-        clientCloud:BatchSet()
+        clientCloudStub:BatchSet()
             :Set(KEY_PROFILE, snapshot)
             :SetInt(rpKey, points)
             :SetInt(rwKey, wins)
@@ -131,7 +133,7 @@ function CloudRank.Pull(cb)
     local rwKey = CloudRank.WinsKey()
 
     local ok, err = pcall(function()
-        clientCloud:BatchGet()
+        clientCloudStub:BatchGet()
             :Key(KEY_PROFILE)
             :Key(rpKey)
             :Key(rwKey)
@@ -168,7 +170,7 @@ function CloudRank.Pull(cb)
     if not ok then return Fail(cb, err) end
 end
 
---- 拉全服天梯榜（积分降序），昵称用 GetUserNickname 补
+--- 拉全服天梯榜（积分降序），昵称用 getNickStub 补
 ---@param count? integer 默认 20
 ---@param cb? fun(ok: boolean, rows: table[], info: any)
 function CloudRank.FetchLeaderboard(count, cb)
@@ -176,10 +178,10 @@ function CloudRank.FetchLeaderboard(count, cb)
     local rpKey = CloudRank.RankKey()
     local rwKey = CloudRank.WinsKey()
     local n = math.max(1, math.floor(tonumber(count) or 20))
-    local myId = clientCloud.userId
+    local myId = clientCloudStub.userId
 
     local ok, err = pcall(function()
-        clientCloud:GetRankList(rpKey, 0, n, {
+        clientCloudStub:GetRankList(rpKey, 0, n, {
             ok = function(rankList)
                 local rows, ids = {}, {}
                 for i, item in ipairs(rankList or {}) do
@@ -199,7 +201,7 @@ function CloudRank.FetchLeaderboard(count, cb)
                     if cb then cb(true, rows, { total = 0 }) end
                     return
                 end
-                if GetUserNickname == nil then
+                if getNickStub == nil then
                     if cb then cb(true, rows, { total = #rows }) end
                     return
                 end
@@ -210,7 +212,7 @@ function CloudRank.FetchLeaderboard(count, cb)
                     if cb then cb(true, rows, { total = #rows }) end
                 end
                 pcall(function()
-                    GetUserNickname({
+                    getNickStub({
                         userIds = ids,
                         onSuccess = function(nicknames)
                             local map = {}
@@ -246,7 +248,7 @@ function CloudRank.FetchMyRank(cb)
     if not CloudRank.Available() then return Fail(cb, "unavailable") end
     local rpKey = CloudRank.RankKey()
     local ok, err = pcall(function()
-        clientCloud:GetUserRank(clientCloud.userId, rpKey, {
+        clientCloudStub:GetUserRank(clientCloudStub.userId, rpKey, {
             ok = function(rank, scoreValue)
                 if cb then cb(true, rank, scoreValue) end
             end,
@@ -266,7 +268,7 @@ end
 function CloudRank.FetchRankTotal(cb)
     if not CloudRank.Available() then return Fail(cb, "unavailable") end
     local ok, err = pcall(function()
-        clientCloud:GetRankTotal(CloudRank.RankKey(), {
+        clientCloudStub:GetRankTotal(CloudRank.RankKey(), {
             ok = function(total)
                 if cb then cb(true, total) end
             end,

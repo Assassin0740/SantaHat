@@ -10,7 +10,7 @@
 -- 自动化验证/测试脚本运行时整条音频链路直接静默（不初始化 SoundPlayer，绝不外放）。
 -- ============================================================================
 
-local SoundPlayer = require("urhox-libs.Audio.SoundPlayer")
+local SoundPlayer = {}
 local Telemetry = require("core.Telemetry")
 local Settings = require("config.Settings")
 

@@ -17,7 +17,7 @@ local Menu = require("ui.Menu")
 local Sfx = require("core.Sfx")
 local Shared = require("network.Shared")
 local Policy = require("config.Matchmaking")
-local PlayerSessions = require("urhox-libs.Network.PlayerSessions")
+local PlayerSessions = {}
 
 local Client = {}
 

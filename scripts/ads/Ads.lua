@@ -2,8 +2,8 @@
 -- Ads.lua — 激励视频广告核心逻辑（发奖路由 / 每日计数 / 一次性完成状态 / 看门狗）
 -- 配置真源：config/Ads.lua；存档字段由 core/Profile.lua 往返（profile.ads、profile.wheelTickets）
 --
--- 平台契约（见 engine-docs/recipes/sdk.md）：
---   * 游戏侧唯一广告 API：sdk:ShowRewardVideoAd(callback) -> boolean
+-- 平台契约（见 engine-docs/recipes/sdkStub.md）：
+--   * 游戏侧唯一广告 API：sdkStub:ShowRewardVideoAd(callback) -> boolean
 --   * 发奖唯一依据：回调 result.success == true；code/msg 只用于排查，不可依赖
 --   * 返回 false = 请求未被受理（防抖 / 冷却 / 已有展示中 / 宿主或 SDK 不可用 / 缺广告位），
 --     此时失败回调可能同步触发、也可能完全不触发 → 必须用一次性完成状态兜底
@@ -14,6 +14,7 @@ local cfg = require("config.Ads")
 local Settings = require("config.Settings")
 local Profile = require("core.Profile")
 
+local sdkStub = nil
 local Ads = {}
 
 -- ----------------------------------------------------------------------------
@@ -259,10 +260,10 @@ function Ads.Watch(placementId, callbacks)
             accepted = resP == true
         end
     else
-        -- 真实 SDK：全局 sdk 对象不可用 / 无 ShowRewardVideoAd 时按失败处理
-        if type(sdk) == "table" and type(sdk.ShowRewardVideoAd) == "function" then
+        -- 真实 SDK：全局 sdkStub 对象不可用 / 无 ShowRewardVideoAd 时按失败处理
+        if type(sdkStub) == "table" and type(sdkStub.ShowRewardVideoAd) == "function" then
             local okS, resS = pcall(function()
-                return sdk:ShowRewardVideoAd(onResult)
+                return sdkStub:ShowRewardVideoAd(onResult)
             end)
             if okS then accepted = resS == true end
         end
@@ -323,7 +324,7 @@ function Ads.ClearResultOffer()
     resultClaimed_ = false
 end
 
---- 仅测试用：注入替代 SDK 的 provider；传 nil 恢复真实全局 sdk
+--- 仅测试用：注入替代 SDK 的 provider；传 nil 恢复真实全局 sdkStub
 ---@param fn fun(callback: fun(result: table)): boolean|nil
 function Ads.SetProvider(fn)
     providerFn = type(fn) == "function" and fn or nil
