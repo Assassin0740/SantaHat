@@ -10,7 +10,7 @@
 --   所有平台动作只通过入口参数传入的客户端对象发起；系统弹窗交回引擎默认弹窗处理。
 -- ============================================================================
 
-local UI = require("urhox-libs/UI")
+local UI = require("urhox-libs.UI")
 
 -- 与游戏脚本跨运行实例传递进入来源：大厅只写，游戏端读取后立刻复位为 "none"
 local FLAG_FILE = "snowhat_launch_flag.txt"
