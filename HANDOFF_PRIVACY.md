@@ -3,7 +3,9 @@
 > 接手用。目标：让 TapTap 制造《圣诞帽大作战》（app_id `1186940`，dev_id `348536`，Maker project `fce1ee39-f6ac-4344-9d68-05ab97c82f16`，入口 `scripts/main.lua`）的 Spark 包体通过隐私扫描（`state_analyzed` + 无 `limitations` + `report_key`），然后提交隐私审核（草稿「不处理个人信息」，snapshot `5d997b79ae6d220d77803119117285cbef642f4d7ea8125404d25b7e651320a5`）。
 > 工作目录：`D:/Unity Project/SnowHatMaker`。当前分支 `main`，HEAD `be5149e`（真实实现已提交；工作台同步提交 `ad747c7` 即 Spark 11 构建所用 commit）。
 >
-> **完成状态（2026-12-23 续作）**：§2 三项真实实现已落地并 push；Spark 11 由 `ad747c7` 构建，隐私扫描 PASS（`state_analyzed`、`has_limitations=false`、`version_id 943050`、`report_key 47459e87a67a92b02f886f0f40a0db0bcf371b9199b5beb5b8ee953d71b6e2bf`）；§2.4 第 5 步隐私审核已提交，`audit_id 42842`、`review_state: reviewing`、`snapshot be3a2fa0e2803b0a6869450208c982c261336325a159d3d14dc9c9735a2eaaf4`、`effective_state: not_set`（审核通过前线上未生效）。**待用户确认**：第 6 步发布整版（会撤销在审的 `V-20261223-2` 并提交新 DC 版本，`confirm_operation_id 01a2a222-bf30-78ca-8124-03c8bfc97756`），尚未执行。
+> **完成状态（2026-12-23 续作）**：§2 三项真实实现已落地并 push；Spark 11 由 `ad747c7` 构建，隐私扫描 PASS（`state_analyzed`、`has_limitations=false`、`version_id 943050`、`report_key 47459e87a67a92b02f886f0f40a0db0bcf371b9199b5beb5b8ee953d71b6e2bf`）；隐私审核已提交并通过：`audit_id 42842`、`review_state: approved`、`effective_state: no_processing`（线上已生效「不处理个人信息」）。
+>
+> **发布与图标（2026-12-23 续作）**：已发布更新，`map_version 13`、`V-20261223-2` 重新提审中（reviewing），发布状态 `phase: coming_soon`（保持预约）、`version 1.0.12`、未正式上线。游戏图标已换为游戏内角色白桶（`skin_baitong_classic.png`）+ 圣诞帽拼图（帽子先 nearest 放大再按普通 PNG bicubic 旋转），素材 `icon_1024.png`、线上 URL `https://img-tc.tapimg.com/market/images/67e0d47ac3f330a40544cbe921d796a1.png`（1024×1024，103725 字节，生成脚本 `.tmp/cat/store/assets/gen/compose_icon_baitong.py`）；`app save-changes` 必须在撤回审核后的 draft 窗口执行，且 `withdraw-review` 重试需换新的 `--idempotency-key`，否则会命中幂等缓存返回旧的 draft 结果。
 >
 > 已知非本次引入的验证失败：`validate_touch` 的 `touch_throw_ball`（`vx=-9.31`，HEAD 旧实现同样失败）、`validate_audio` 的 `audio_validation_silent`（HEAD 的 `Sfx` 静默开关本就恒 false）。
 
