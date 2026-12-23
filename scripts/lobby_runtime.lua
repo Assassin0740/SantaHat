@@ -11,8 +11,71 @@
 -- ============================================================================
 
 local UI = require("urhox-libs/UI")
-local UiSkin = require("config.UiSkin")
-local LaunchContext = require("core.LaunchContext")
+
+-- 与游戏脚本跨运行实例传递进入来源：大厅只写，游戏端读取后立刻复位为 "none"
+local FLAG_FILE = "snowhat_launch_flag.txt"
+local function WriteLaunchFlag(kind)
+    if kind ~= "none" and kind ~= "public" and kind ~= "friend_server" then kind = "none" end
+    pcall(function()
+        local f = File(FLAG_FILE, FILE_WRITE)
+        if f == nil or not f:IsOpen() then return end
+        f:WriteString(kind)
+        f:Close()
+    end)
+end
+
+-- 像素皮肤 props（参数与 config/UiSkin.lua 的 SmoothButton / CardPanel 保持一致，本文件不额外加载业务模块）
+local PX = "image/ui/px/"
+local BTN_SLICE = { 16, 16, 16, 16 }
+local BTN_SHADOW = { { x = 3, y = 3, blur = 0, spread = 0, color = { 8, 12, 34, 190 } } }
+local BTN_TONE_TEXT = {
+    red = { 255, 250, 250, 255 },
+    blue = { 255, 255, 255, 255 },
+    green = { 255, 255, 255, 255 },
+    gold = { 86, 38, 0, 255 },
+}
+local function SmoothButtonProps(tone, props)
+    props = props or {}
+    local key = tone or "blue"
+    local tkey = BTN_TONE_TEXT[key] and key or "blue"
+    props.backgroundColor = nil
+    props.hoverBackgroundColor = nil
+    props.pressedBackgroundColor = nil
+    props.backgroundGradient = nil
+    props.hoverBackgroundGradient = nil
+    props.pressedBackgroundGradient = nil
+    props.backgroundImage = PX .. "btn_" .. tkey .. "_normal.png"
+    props.hoverBackgroundImage = PX .. "btn_" .. tkey .. "_hover.png"
+    props.pressedBackgroundImage = PX .. "btn_" .. tkey .. "_pressed.png"
+    props.disabledBackgroundImage = PX .. "btn_" .. tkey .. "_disabled.png"
+    props.backgroundFit = "sliced"
+    props.backgroundSlice = BTN_SLICE
+    props.borderWidth = 0
+    props.borderColor = nil
+    props.borderRadius = 0
+    props.boxShadow = BTN_SHADOW
+    props.pressedBoxShadow = false
+    props.textColor = props.textColor or BTN_TONE_TEXT[tkey]
+    props.fontWeight = props.fontWeight or "bold"
+    if props.height == nil then props.height = 48 end
+    if props.width == nil and props.minWidth == nil then props.minWidth = 120 end
+    if props.paddingHorizontal == nil then props.paddingHorizontal = 12 end
+    return props
+end
+
+local function CardPanelProps(props)
+    props = props or {}
+    props.backgroundColor = nil
+    props.backgroundGradient = nil
+    props.backgroundImage = PX .. "card_light.png"
+    props.backgroundFit = "sliced"
+    props.backgroundSlice = { 36, 36, 36, 36 }
+    props.borderRadius = 0
+    props.borderWidth = 0
+    props.borderColor = nil
+    props.boxShadow = { { x = 4, y = 4, blur = 0, spread = 0, color = { 8, 14, 40, 190 } } }
+    return props
+end
 
 local DARK = { 18, 38, 92, 255 }
 local TEXT = { 40, 68, 132, 255 }
@@ -47,13 +110,13 @@ return function(ctx)
     local myId = 0
     pcall(function() myId = client:GetMyUserId() or 0 end)
 
-    -- 更新标记：进房期间 LaunchContext 写 friend_server（非房主被 StartGame 自动连服时也要用），
+    -- 更新标记：进房期间写 friend_server（非房主被 StartGame 自动连服时也要用），
     -- 离开房间 / 被踢 / 回主页时写回 none。stop 里不清它（切游戏脚本时会调 stop，不能抹掉标记）。
     local function MarkFriendServer()
-        LaunchContext.Set("friend_server")
+        WriteLaunchFlag("friend_server")
     end
     local function MarkNormal()
-        LaunchContext.Set("none")
+        WriteLaunchFlag("none")
     end
 
     local L = {}
@@ -87,7 +150,7 @@ return function(ctx)
     -- 平台动作
     -- ------------------------------------------------------------------
     local function doStartMatch()
-        LaunchContext.Set("public")
+        WriteLaunchFlag("public")
         client:StartMatch {
             onStarted = function()
                 state.match.statusText = "匹配已受理，正在寻找对手…"
@@ -302,11 +365,11 @@ return function(ctx)
     end
 
     local function btn(tone, props)
-        return UI.Button(UiSkin.SmoothButton(tone, props))
+        return UI.Button(SmoothButtonProps(tone, props))
     end
 
     local function card(props)
-        return UI.Panel(UiSkin.CardPanel(props))
+        return UI.Panel(CardPanelProps(props))
     end
 
     local function clearRoot()

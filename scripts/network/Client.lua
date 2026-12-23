@@ -16,7 +16,6 @@ local Hud = require("ui.Hud")
 local Menu = require("ui.Menu")
 local Sfx = require("core.Sfx")
 local Shared = require("network.Shared")
-local LaunchContext = require("core.LaunchContext")
 local Policy = require("config.Matchmaking")
 local PlayerSessions = require("urhox-libs/Network/PlayerSessions")
 
@@ -48,6 +47,31 @@ local dedicatedFriend_ = false
 local friendAutoJoinTimer_ = 0
 local returningToLobby_ = false
 Client.friendRoomDedicated = false
+
+-- 平台大厅写入的本地进入标记（与大厅入口共用文件名；读取一次即清回 none，服务端跳过）
+local LAUNCH_FLAG_FILE = "snowhat_launch_flag.txt"
+local function ClearLaunchFlag()
+    if IsServerMode and IsServerMode() then return end
+    local f = File(LAUNCH_FLAG_FILE, FILE_WRITE)
+    if f == nil or not f:IsOpen() then return end
+    f:WriteString("none")
+    f:Close()
+end
+
+local function ConsumeLaunchFlag()
+    if IsServerMode and IsServerMode() then return "none" end
+    local value = "none"
+    pcall(function()
+        if fileSystem == nil or not fileSystem:FileExists(LAUNCH_FLAG_FILE) then return end
+        local f = File(LAUNCH_FLAG_FILE, FILE_READ)
+        if f == nil or not f:IsOpen() then return end
+        local text = f:ReadString()
+        f:Close()
+        if text == "public" or text == "friend_server" then value = text end
+    end)
+    ClearLaunchFlag()
+    return value
+end
 local clientQueued_ = false
 local gameOverPending_ = false
 local recordDone_ = false
@@ -159,7 +183,7 @@ function Client.Start()
     friendAutoJoinTimer_ = 0
     returningToLobby_ = false
     local launchKind = "none"
-    pcall(function() launchKind = LaunchContext.Consume() or "none" end)
+    pcall(function() launchKind = ConsumeLaunchFlag() end)
     dedicatedFriend_ = (launchKind == "friend_server")
     appearances_ = {}
 
@@ -461,7 +485,7 @@ end
 function Client.ReturnToLobby()
     if returningToLobby_ then return end
     returningToLobby_ = true
-    pcall(function() LaunchContext.Set("none") end)
+    pcall(function() ClearLaunchFlag() end)
     local conn = network:GetServerConnection()
     if conn ~= nil then
         pcall(function() conn:SendRemoteEvent(Shared.EVENTS.ROOM_LEAVE, true, VariantMap()) end)
