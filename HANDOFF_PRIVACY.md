@@ -198,3 +198,32 @@
 - 已有产物记录：`.tmp/cat/live/pscan_v{3..10}.json`、`publish_op3.json`、`pprogress_now.json`、`versions_check.json`、`privacy_options_now.json`。
 - 历史遗留（非本轮优先）：DC 草稿物料已恢复像素图但服务端 `project-config/project.json` 的 `assets.*_url` 仍为 AI 图；`gameplay_demo_video_id` 为 0（实机视频未上传，`.temp/promo/` 有素材无 ffmpeg）。
 - 用户明确要求「做快一点」：少做重复探测，直接按第 2 节实现并推进到提审。
+
+---
+
+## 5. 平台原生好友房（lobby_runtime）与 Spark 17–21 隐私扫描异常（2026-12-23 深夜）
+
+### 5.1 已实现并测试通过的原生好友房方案
+
+- 配置：`.project/settings.json` → `@runtime.multiplayer.lobby_runtime = "scripts/lobby_runtime.lua"`（正式恢复提交 `4cfe52b`，合并远端 sync 后已推送 `origin/main` = `a0efd0b`）。
+- `scripts/lobby_runtime.lua`（约 670 行）：唯一 `require` 为 `local UI = require("urhox-libs.UI")`；四屏 `main`/`friend`/`room`/`connecting`；快速匹配（公共服，若 `IsInRoom()` 先 `LeaveRoom`）、好友房（`CreateRoom` 显式传 `maxPlayers`、`JoinRoom` 整数房号、房间列表、房主开局）。内联像素 9-slice 按钮/卡片样式（不依赖 `UiSkin` 模块），不引用 `GetUserNickname`、`sdk`、系统弹窗 handler（保留引擎默认被踢/版本低弹窗）。全局 `OnError` 只处理 `MATCH_STATUS_CHANGED` 与 `GAME_START` 回退，避免与动作 `opts.onError` 重复弹错。
+- 跨实例进入标记：本地文件 `snowhat_launch_flag.txt`（`none`/`public`/`friend_server`），大厅写、游戏端 `Client` 读后立即写回 `none`（消费一次）；`ReturnToLobby` 前客户端写 `none`；回到大厅发本地 `SendEvent("ReturnToLobby", VariantMap())`。
+- 专属赛前准备房：进专属游戏服后 `Client` 自动发 `ROOM_JOIN (Auto=1)`，若首包早于服务端玩家实体创建被忽略，每累计 1.5s 重试；`Server.lua` 中 `room.auto=true` 为专属准备房（`Dedicated=1` 广播、不出现在公共 `RoomSendList`、已在房内成员重复 `Auto=1` 只重发状态不触发 `RoomLeaveUser`、拒绝房内玩家请求公共 `START_MATCH`）。房主在专属面板选模式/AI 开局；所有成员可点「返回大厅」（`leaveButton` 独立挂在卡片层级，不受 `roomRow` 隐藏影响；`ToggleFriendRoom` 在专属态拦截）。
+- 测试结果（全绿）：
+  - 离线：`.tmp/test_lobby_runtime.py` 19/19、`.tmp/test_dedicated_room.py` 13/13、`.tmp/test_friend_room_dedicated_ui.py` 10/10、旧好友房协议 `test_friend_room.py` 24/24、旧 UI `test_friend_room_ui.py` 11/11。
+  - 真实远端网络验证：`taptap-maker preview validate --target-dir ... --validate-test validate_friend_room.lua --network --validate-frames 3000 --validate-timeout 90 --validate-spike-threshold 500 --nosound --json` → `[FRIENDROOM] RESULT pass=8 fail=0`。
+  - 静态扫描：RUNTIME 组 `_G`/`package.`/`rawget`/`setmetatable`/动态 require 全 0；`urhox-libs` 引用仅 `UI` 与 `Network/PlayerSessions`；`sdk`/`clientCloud`/`GetUserNickname`/`serverCloud` 0 命中。
+
+### 5.2 平台扫描异常的铁证（非本轮代码导致）
+
+- 在**不确认工作台发布**（均 `awaiting_confirmation: true, submitted: false`）的前提下并行构建了 Spark 17–21（`version_id` 分别为 `948389`、`948506`、`948590`、`948619`、`948639`），全部只返回 `limitations: ["lua_unresolved_module"]`、`state_partial`：
+  - Spark 17：新增 `LaunchContext.lua` + `UiSkin` 引用。
+  - Spark 18：内联消除 `LaunchContext`/`UiSkin`，包内 `.lua` 集合与 Spark 16 完全一致，仅 `lobby_runtime.lua` 多一行 UI require → 仍报同码。
+  - Spark 19：改官方文档点号写法 `require("urhox-libs.UI")`，`lobby_runtime: "lobby_runtime.lua"` → 仍报同码。
+  - Spark 20：`lobby_runtime.lua` 临时换成 5 行零 require 空壳 → **仍报 `lua_unresolved_module`**。
+  - Spark 21：`settings.json` 去掉 `lobby_runtime` 键（与 Spark 16 完全一致），与 Spark 16 构建提交 `c7ee5b4` 全量 diff 中新增 `require` 仅 `lobby_runtime.lua` 一行 UI require → 仍报同码。
+- **决定性对照**：Spark 16 原包（`version_id=945037`、`package_id=537935`、`source_sha256=a818e1d5d9cfae02d70b6c3dec081a44c2ac9a6819cfe664fc5b717626288723`）在 19:25 扫描为 `state_analyzed`、`has_limitations=false`、`report_key=d9a450d55bebece2cdd36b0e125fb5238ad503f7bebc6411b9ff262f15514f68`；23:21 对**同一个不可变包**原样重扫（`--idempotency-key pscan-v16-recheck-20261223`），结果变为 `STATE_PARTIAL` + `lua_unresolved_module`（新 `report_key=4627ca606cfb93b9ad8f9982c8312c7d0038ac805d252c8d4266365bf4517932`）。
+  - 当前扫描器指纹：`analyzer_version: "privacy-lua-v39"`、`rules_digest: "e5ece59715c31270e31d8215cc6a7f5939b0d77bf4085f6b5755b472937beacf"`（留档 `.tmp/cat/live/pscan_info_compare.json`、`scan_v18_internal.json`）。
+  - 结论：平台在 19:25–23:04（北京时间）之间更新了扫描器/共享库解析规则并产生回归，导致连历史过审包重扫也失败。`limitations` 只下发机器码（OpenAPI `outputSchema` 明确不含上游自由文本），DC `/api/mini-app/v1/privacy-scan/info` 也只给同样字段。
+- 按官方 `material-handoff-resume.md` 要求：**不原样反复构建/重扫碰运气**；保留 `version_id`、`limitations`、`analyzer_version`、`rules_digest` 交平台维护者核查。
+- 影响范围核实：`V-20261223-2` 审核已通过、状态 `scheduled`（`release_time=1798084800` = 2026-12-24 12:00 UTC+8）；已生效隐私声明 `audit_id 42842`（`no_processing`）保持 `approved` 不受影响。注意：`version_id 945037` 当前最新 `info` 记录已被重扫覆盖为 partial（旧 `report_key d9a450d5...` 已留档）；若后续提审换包门禁要求绑定最新扫描报告，必须等平台扫描器修复后重新拿到 `state_analyzed` 的 `report_key`。若换包提审时间晚于 `2026-12-24 06:00 UTC+8`（档期前 6 小时），原定时档期 `1798084800` 将不可沿用，需先与用户确认新档期或改手动发布。Windows 放开 `region_flag_pc: 1→3` 按用户约定与换包提审一并执行（尚未执行）。
