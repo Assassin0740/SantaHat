@@ -68,7 +68,7 @@ local function GetAdsModule()
     local ads = Hud.ads
     if not ads.moduleChecked then
         ads.moduleChecked = true
-        local ok, mod = pcall(require, "ads.Ads")
+        local ok, mod = pcall(function() return require("ads.Ads") end)
         if ok and type(mod) == "table" then ads.module = mod end
     end
     return ads.module
@@ -212,7 +212,7 @@ local function TryWatchResult()
             end
             ads.mode = "claimed"
             -- 同步主菜单/商店的金币徽标（Menu 未加载或未暴露刷新接口时忽略）
-            local mOk, MenuMod = pcall(require, "ui.Menu")
+            local mOk, MenuMod = pcall(function() return require("ui.Menu") end)
             if mOk and type(MenuMod) == "table" and type(MenuMod.RefreshCoins) == "function" then
                 pcall(MenuMod.RefreshCoins)
             end

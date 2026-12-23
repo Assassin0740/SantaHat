@@ -48,7 +48,7 @@ end
 --- 读取当前图形对象：优先全局 graphics（离线验证可替换为带假 DPR/尺寸的代理）
 ---@return any
 local function graphicsObj()
-    local g = rawget(_G, "graphics")
+    local g = graphics
     if g ~= nil then return g end
     return GetGraphics()
 end

@@ -657,7 +657,7 @@ end
 function Menu._adsModule()
     local state = Menu._ads
     if state.mod == nil then
-        local ok, mod = pcall(require, "ads.Ads")
+        local ok, mod = pcall(function() return require("ads.Ads") end)
         if ok and type(mod) == "table" then
             if type(mod.Init) == "function" then pcall(mod.Init) end
             state.mod = mod

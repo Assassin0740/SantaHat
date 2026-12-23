@@ -7,7 +7,7 @@
 local Module = nil
 
 -- 广告模块（scripts/ads/Ads.lua）：仅客户端/单机初始化；模块缺失或初始化失败都不影响启动
-local adsOk, AdsModule = pcall(require, "ads.Ads")
+local adsOk, AdsModule = pcall(function() return require("ads.Ads") end)
 
 function Start()
     graphics.windowTitle = "圣诞帽大作战"

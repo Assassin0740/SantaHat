@@ -632,7 +632,7 @@ function Standalone.IsAttractActive()
 end
 
 -- 广告看门狗（scripts/ads/Ads.lua）：模块缺失或未启用时忽略，不影响主流程
-local adsOk_, AdsModule_ = pcall(require, "ads.Ads")
+local adsOk_, AdsModule_ = pcall(function() return require("ads.Ads") end)
 
 ---@param dt number
 function Standalone.Update(dt)

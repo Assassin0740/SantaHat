@@ -15,14 +15,14 @@
 -- ============================================================================
 
 local UI = require("urhox-libs/UI")
-local Theme = require("urhox-libs/UI/Core/Theme")
+local Theme = UI.Theme
 
 -- 九宫格拼缝修复：线上 urhox-libs 的 9-slice 把切片画成 9 个独立矩形，相邻边各有 50% 抗锯齿覆盖，
 -- 拼缝处会透出父容器底色形成 1~2px 亮线（蓝卡上尤其明显）。这里覆盖 Widget.RenderSlicedImage，
 -- 让非最右/最下侧的切片向右下多铺 1 个基准像素（图案映射不变，不拉伸内容），由后画的相邻切片覆盖接缝。
 do
-    local ok, Widget = pcall(require, "urhox-libs/UI/Core/Widget")
-    if ok and Widget and Widget.RenderSlicedImage and not Widget.RenderSlicedImageSeamPatch then
+    local Widget = UI.Widget
+    if Widget and Widget.RenderSlicedImage and not Widget.RenderSlicedImageSeamPatch then
         Widget.RenderSlicedImageSeamPatch = true
         function Widget:RenderSlicedImage(nvg, imgHandle, imgW, imgH, l, slice, radius, tint, opacity)
             local top, right, bottom, left = slice[1] or 0, slice[2] or 0, slice[3] or 0, slice[4] or 0

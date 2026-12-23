@@ -42,20 +42,20 @@ local forceDisabled_ = false
 local function Cloud()
     if forceDisabled_ then return nil end
     if mockCloud_ ~= nil then return mockCloud_ end
-    return _G.clientCloud
+    return clientCloud
 end
 
 local function NicknameFn()
-    return _G.GetUserNickname
+    return GetUserNickname
 end
 
 --- 权威时间：优先服务器时间（改系统时间无效），拿不到再退回本地时钟
 ---@return integer sec
 ---@return boolean authoritative
 local function Now()
-    local common = _G.common
-    if common ~= nil and type(common.get_server_time) == "function" then
-        local ok, sec = pcall(common.get_server_time)
+    local hostCommon = common
+    if hostCommon ~= nil and type(hostCommon.get_server_time) == "function" then
+        local ok, sec = pcall(hostCommon.get_server_time)
         if ok and type(sec) == "number" and sec > 0 then
             return math.floor(sec), true
         end

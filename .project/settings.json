@@ -40,7 +40,8 @@
       "../.maker-mcp",
       "../logs",
       "../tools",
-      "../.tmp"
+      "../.tmp",
+      "../scripts/validate_*.lua"
     ]
   },
   "@runtime": {
