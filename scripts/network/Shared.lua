@@ -26,6 +26,13 @@ Shared.EVENTS = {
     REQUEST_RESTART = "SnowHat_RequestRestart",
     -- 客户端上报自身外观（段位 id / 头像框 id / 皮肤 id，仅用于显示，不参与结算）
     REPORT_APPEARANCE = "SnowHat_ReportAppearance",
+    -- 好友房：建房 / 凭房号加入 / 离房 / 房主改模式与 AI 数 / 房主开局 / 拉取房间列表
+    ROOM_CREATE  = "SnowHat_RoomCreate",
+    ROOM_JOIN    = "SnowHat_RoomJoin",
+    ROOM_LEAVE   = "SnowHat_RoomLeave",
+    ROOM_CONFIG  = "SnowHat_RoomConfig",
+    ROOM_START   = "SnowHat_RoomStart",
+    ROOM_LIST    = "SnowHat_RoomList",
     -- 服务器 -> 客户端
     ASSIGN_PLAYER  = "SnowHat_AssignPlayer",
     FX             = "SnowHat_Fx",
@@ -45,6 +52,12 @@ Shared.SERVER_EVENTS = {
     Shared.EVENTS.CANCEL_MATCH,
     Shared.EVENTS.REQUEST_RESTART,
     Shared.EVENTS.REPORT_APPEARANCE,
+    Shared.EVENTS.ROOM_CREATE,
+    Shared.EVENTS.ROOM_JOIN,
+    Shared.EVENTS.ROOM_LEAVE,
+    Shared.EVENTS.ROOM_CONFIG,
+    Shared.EVENTS.ROOM_START,
+    Shared.EVENTS.ROOM_LIST,
 }
 
 -- 客户端接收的事件

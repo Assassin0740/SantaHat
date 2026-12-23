@@ -50,6 +50,8 @@ local matchWinner_ = 0
 local recordWait_ = 0
 ---@type table|nil 最近一次服务器推送的匹配队列状态（供验证读取）
 Client.matchStatus = nil
+---@type table|nil 最近一次服务器推送的好友房状态（供 UI/验证读取）
+Client.friendRoom = nil
 
 ---@type table|nil 最近一次排位路由决策（config/Matchmaking.Policy.Decide，供验证读取）
 local clientDecision_ = nil
@@ -140,6 +142,7 @@ function Client.Start()
     matchWinner_ = 0
     recordWait_ = 0
     Client.matchStatus = nil
+    Client.friendRoom = nil
     appearances_ = {}
 
     Hud.Init(nil, nil, nil, nil)
@@ -179,6 +182,14 @@ function Client.Start()
         onLocalMode = function(mode)
             Client.SwitchToLocal(mode)
         end,
+        onFriendRoom = {
+            create = function(mode, bots) Client.RoomCreate(mode, bots) end,
+            join   = function(code) Client.RoomJoin(code) end,
+            leave  = function() Client.RoomLeave() end,
+            config = function(mode, bots) Client.RoomConfig(mode, bots) end,
+            start  = function(charId) Client.RoomStart(charId) end,
+            list   = function() Client.RoomList() end,
+        },
     })
     Input.Init()
     Sfx.OnState(0)
@@ -356,6 +367,71 @@ function Client.CancelMatch()
     conn:SendRemoteEvent(Shared.EVENTS.CANCEL_MATCH, true, vm)
 end
 
+-- ============================================================================
+-- 好友房（服务端权威，房号邀请；不进排位）
+-- ============================================================================
+
+---@return table|nil
+function Client.GetFriendRoom()
+    return Client.friendRoom
+end
+
+local function RoomVM(fields)
+    local vm = VariantMap()
+    vm["Protocol"] = Variant(Shared.PROTOCOL)
+    for k, v in pairs(fields or {}) do
+        vm[k] = Variant(v)
+    end
+    return vm
+end
+
+--- 创建好友房
+function Client.RoomCreate(mode, bots)
+    local conn = network:GetServerConnection()
+    if conn == nil then return end
+    conn:SendRemoteEvent(Shared.EVENTS.ROOM_CREATE, true,
+        RoomVM({ Mode = mode or "team", Bots = bots or 0 }))
+end
+
+--- 凭房号加入好友房
+function Client.RoomJoin(code)
+    local conn = network:GetServerConnection()
+    if conn == nil then return end
+    conn:SendRemoteEvent(Shared.EVENTS.ROOM_JOIN, true,
+        RoomVM({ Code = tostring(code or "") }))
+end
+
+--- 离开好友房
+function Client.RoomLeave()
+    local conn = network:GetServerConnection()
+    if conn == nil then return end
+    conn:SendRemoteEvent(Shared.EVENTS.ROOM_LEAVE, true, VariantMap())
+end
+
+--- 房主修改模式与 AI 数量
+function Client.RoomConfig(mode, bots)
+    local conn = network:GetServerConnection()
+    if conn == nil then return end
+    conn:SendRemoteEvent(Shared.EVENTS.ROOM_CONFIG, true,
+        RoomVM({ Mode = mode or "team", Bots = bots or 0 }))
+end
+
+--- 房主开局（模式/AI 数以服务端已确认的房间配置为准，避免客户端缓存竞态）
+function Client.RoomStart(charId)
+    local conn = network:GetServerConnection()
+    if conn == nil then return end
+    conn:SendRemoteEvent(Shared.EVENTS.ROOM_START, true, RoomVM({
+        CharId = charId or Menu.SelectedChar(),
+    }))
+end
+
+--- 拉取可加入的好友房列表
+function Client.RoomList()
+    local conn = network:GetServerConnection()
+    if conn == nil then return end
+    conn:SendRemoteEvent(Shared.EVENTS.ROOM_LIST, true, VariantMap())
+end
+
 ---@param autoRequeue? boolean 为 true 时在服务器重置回选角后自动带原角色重新入队
 function Client.RequestRestart(autoRequeue)
     pendingRequeue_ = (autoRequeue == true)
@@ -423,10 +499,63 @@ function Client.HandleFx(eventType, eventData)
     Sfx.OnEvent(ev)
 end
 
+--- 客户端关卡几何是 LOCAL 的：好友房切到乱斗大地图时，客户端要按服务器模式自行重建
+local function ApplyClientLevel(mode)
+    local wantLevel = (mode == "brawl") and "brawl" or "team"
+    if World.levelKey ~= wantLevel or #(World.levelNodes or {}) == 0 then
+        World.SetLevel(wantLevel)
+        World.BuildLevel(false)
+    end
+end
+
+--- 解析房间列表字符串 "code|mode|bots|count/max;..."
+local function ParseRoomList(raw)
+    local out = {}
+    for item in string.gmatch(raw or "", "([^;]+)") do
+        local code, mode, bots, cm = string.match(item, "([^|]+)|([^|]+)|([^|]+)|([^|]+)")
+        local count, max = string.match(cm or "", "(%d+)/(%d+)")
+        if code ~= nil and mode ~= nil then
+            out[#out + 1] = {
+                code = code, mode = mode, bots = tonumber(bots) or 0,
+                count = tonumber(count) or 0, max = tonumber(max) or 6,
+            }
+        end
+    end
+    return out
+end
+
 function Client.HandleMatchEvent(eventType, eventData)
     if not active_ then return end
     local name = MapStr(eventData, "Event", "")
-    if name == "MatchStart" then
+    if name == "RoomState" then
+        local code = MapStr(eventData, "Code", "")
+        if code == "" then
+            Client.friendRoom = nil
+            Menu.HideFriendRoom()
+        else
+            Client.friendRoom = {
+                code = code,
+                mode = MapStr(eventData, "Mode", "team"),
+                bots = toInt(MapNum(eventData, "Bots", 0)),
+                host = MapStr(eventData, "Host", ""),
+                me = MapNum(eventData, "Me", 0) == 1,
+                count = toInt(MapNum(eventData, "Count", 0)),
+                max = toInt(MapNum(eventData, "Max", 6)),
+                status = MapStr(eventData, "Status", "waiting"),
+                members = MapStr(eventData, "Members", ""),
+            }
+            Menu.ShowFriendRoom(Client.friendRoom)
+        end
+        return
+    elseif name == "RoomList" then
+        Menu.ShowFriendRoomList(ParseRoomList(MapStr(eventData, "Rooms", "")))
+        return
+    elseif name == "RoomError" then
+        Menu.ShowFriendRoomError(MapStr(eventData, "Message", "房间操作失败"))
+        return
+    elseif name == "MatchStart" then
+        ApplyClientLevel(MapStr(eventData, "Mode", "team"))
+        Menu.HideFriendRoom()
         Telemetry.Log("match_start", { mode = "client" })
         pendingRequeue_ = false
         clientQueued_ = false
@@ -440,6 +569,7 @@ function Client.HandleMatchEvent(eventType, eventData)
         Menu.SetState(1)
         Sfx.OnState(1)
     elseif name == "MatchReset" then
+        ApplyClientLevel("team")
         Telemetry.Log("match_reset", { mode = "client" })
         gameOverPending_ = false
         recordDone_ = false
@@ -451,7 +581,11 @@ function Client.HandleMatchEvent(eventType, eventData)
         Menu.SetState(0)
         Sfx.OnState(0)
         Menu.RefreshCoins()
-        if pendingRequeue_ then
+        if Client.friendRoom ~= nil and Client.friendRoom.code ~= "" then
+            -- 好友房再来一局：不进公共匹配队列，重新打开房间由房主按原配置开局
+            pendingRequeue_ = false
+            if not Menu.IsFriendRoomVisible() then Menu.ToggleFriendRoom() end
+        elseif pendingRequeue_ then
             pendingRequeue_ = false
             Client.StartMatch(lastChar_ or Settings.CharacterOrder[1], false)
         end
@@ -498,6 +632,7 @@ function Client.HandleMatchEvent(eventType, eventData)
         end
     elseif name == "VersionMismatch" then
         Telemetry.Log("net_error", { mode = "client", reason = "version_mismatch" })
+        Menu.HideFriendRoom()
         pendingRequeue_ = false
         Hud.SetNotice(nil)
         Menu.HideMatchmaking()

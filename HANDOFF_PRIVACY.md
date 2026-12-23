@@ -5,7 +5,13 @@
 >
 > **完成状态（2026-12-23 续作）**：§2 三项真实实现已落地并 push；Spark 11 由 `ad747c7` 构建，隐私扫描 PASS（`state_analyzed`、`has_limitations=false`、`version_id 943050`、`report_key 47459e87a67a92b02f886f0f40a0db0bcf371b9199b5beb5b8ee953d71b6e2bf`）；隐私审核已提交并通过：`audit_id 42842`、`review_state: approved`、`effective_state: no_processing`（线上已生效「不处理个人信息」）。
 >
-> **发布与图标（2026-12-23 续作）**：已发布更新，`map_version 15`、`V-20261223-2` 重新提审中（reviewing），发布状态 `phase: coming_soon`（保持预约）、`version 1.0.14`、未正式上线。游戏图标为游戏内角色 Lazi（`skin_lazi_classic.png` 竖直不倾斜）+ 圣诞帽拼图（`hat_scale=14`、旋转 +20°，帽子先 nearest 放大再按普通 PNG bicubic 旋转；帽子压在桶盖上，只露 Lazi 上半身 38 行）；素材 `icon_1024.png`、线上 URL `https://img-tc.tapimg.com/market/images/983c1447d5f979ada3e4b4dbad8b0952.png`（1024×1024，73344 字节）。`assets/generators/gen_hats.py` 的 `GRID` 已重写为单像素黑描边（去掉双格黑边与重复行），重生成 12 张 `Hat*.png`（commit `85df233`）。`app save-changes` 必须在撤回审核后的 draft 窗口执行，且 `withdraw-review` 重试需换新的 `--idempotency-key`，否则会命中幂等缓存返回旧的 draft 结果。
+> **发布与素材（2026-12-23 终版）**：`V-20261223-2`（revision `1561629`）已提审（`audit_id 1561629`，reviewing），定时上线 `scheduled_exact` = `1798084800`（2026-12-24 12:00 UTC+8），发布状态保持预约（Android/iOS `region_flag=3` 预约、Windows `1` 敬请期待）；预检 `blockers=[]`、`preaudit_status=passed`、无 warnings。素材统一为 24px 逻辑像素格（Lazi 与帽子同粒度，帽子由 `Hat.png` 38 格降采样到 24 格 + 自动 1px 描边），生成脚本 `.tmp/cat/store/assets/gen/compose_icon_final.py`（不入库）：
+> - `icon` `https://img-tc.tapimg.com/market/images/7d35d1b82de080c700c4e8da2439073e.png`（1024×1024，78923）
+> - `banner_4` 横版宣传图 `https://img-tc.tapimg.com/market/images/dcf41421c9f029e6430e1a26bb7c803d.png`（1920×1080，180027）
+> - `square_promo_image` 1:1 宣传图 `https://img-tc.tapimg.com/market/images/896e3bcf9cacbd82f795d085094d48d5.png`（1440×1440，88094）
+> - `cover_vertical` 竖版封面 `https://img-tc.tapimg.com/market/images/02ee419f344b60ff018318e59bc3dd37.png`（800×1200，59677）
+>
+> `assets/generators/gen_hats.py` 的 `GRID` 此前已重写为单像素黑描边（commit `85df233`）。`app save-changes` 必须在撤回审核后的 draft 窗口执行，且 `withdraw-review` 重试需换新的 `--idempotency-key`；`submit-review` 可直接带 `release_schedule.scheduled_exact` 一并提交定时档期。
 >
 > 已知非本次引入的验证失败：`validate_touch` 的 `touch_throw_ball`（`vx=-9.31`，HEAD 旧实现同样失败）、`validate_audio` 的 `audio_validation_silent`（HEAD 的 `Sfx` 静默开关本就恒 false）。
 

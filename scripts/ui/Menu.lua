@@ -140,6 +140,7 @@ local mmWaitLabel_ = nil
 local mmHintLabel_ = nil
 local mmVisible_ = false
 local mmStatus_ = nil
+-- 好友房状态统一挂在 Menu._ui.fr（避免主 chunk 顶层局部变量超过 Lua 200 上限）
 local shopPanel_ = nil
 local shopCard_ = nil
 local shopHeader_ = nil
@@ -297,6 +298,10 @@ function Menu.Init(onStart, onRestart, onDifficulty, initialDifficulty, opts)
     onModeChange_ = opts.onModeChange
     onLocalMode_ = opts.onLocalMode
     onMatchCancel_ = opts.onMatchCancel
+    Menu._ui.fr = {
+        visible = false, state = nil, roomList = {},
+        callbacks = opts.onFriendRoom, joinInput = "",
+    }
 
     local prof = Profile.Get()
     volume_ = opts.initialVolume or prof.volume or 70
@@ -398,6 +403,13 @@ function Menu.Shutdown()
     helpOkButton_ = nil
     offlinePanel_ = nil
     offlineLabel_ = nil
+    if Menu._ui.fr ~= nil then
+        Menu._ui.fr.panel = nil
+        Menu._ui.fr.callbacks = nil
+        Menu._ui.fr.visible = false
+        Menu._ui.fr.state = nil
+        Menu._ui.fr.roomList = {}
+    end
     pauseButton_ = nil
     helpButton_ = nil
     difficultyButton_ = nil
@@ -2317,6 +2329,23 @@ function Menu.Build()
     for _, item in ipairs(Menu._ui.homeModeButtons) do
         homeModeBtnChildren[#homeModeBtnChildren + 1] = item.btn
     end
+    -- 好友房入口只出现在联网客户端：自建房间、自选模式与 AI 数、凭房号邀请好友
+    if Menu._ui.fr ~= nil and Menu._ui.fr.callbacks ~= nil then
+        Menu._ui.friendRoomEntryButton = UI.Button(SmoothButton("gold", {
+            id = "homeFriendRoomButton",
+            text = Text.homeModeBtnFriend,
+            fontSize = 18,
+            height = 44,
+            width = "86%",
+            maxWidth = 340,
+            onClick = function()
+                Menu.ToggleFriendRoom()
+            end,
+        }))
+        homeModeBtnChildren[#homeModeBtnChildren + 1] = Menu._ui.friendRoomEntryButton
+    else
+        Menu._ui.friendRoomEntryButton = nil
+    end
     homeCard_ = UI.Panel(require("config.UiSkin").NightCardPanel("night", {
         id = "homeCard",
         width = "86%",
@@ -3888,6 +3917,149 @@ function Menu.Build()
     Menu._ui.splashVisible = true
     Menu._ui.splashT = 0
 
+    -- 好友房面板：创建/加入/房号分享/模式与 AI 设置/房间列表
+    local fr = Menu._ui.fr or {}
+    Menu._ui.fr = fr
+    fr.joinInput = ""
+    fr.modeOrder = { "team", "duel", "brawl" }
+    Menu._ui.FriendModeText = function(mode)
+        if mode == "duel" then return Text.friendRoomModeDuel end
+        if mode == "brawl" then return Text.friendRoomModeBrawl end
+        return Text.friendRoomModeTeam
+    end
+    fr.codeLabel = UI.Label {
+        text = string.format(Text.friendRoomCodeFormat, "----"),
+        fontSize = 26, fontWeight = "bold", fontColor = BROWN_DARK, textAlign = "center",
+    }
+    fr.tipLabel = UI.Label {
+        text = Text.friendRoomInviteTip,
+        fontSize = 13, fontColor = BROWN_TEXT, textAlign = "center",
+        whiteSpace = "normal", lineHeight = 1.35, maxWidth = "100%",
+    }
+    fr.modeLabel = UI.Label {
+        text = "", fontSize = 15, fontColor = BROWN_DARK, textAlign = "center",
+    }
+    fr.botsLabel = UI.Label {
+        text = "", fontSize = 15, fontColor = BROWN_TEXT, textAlign = "center",
+    }
+    fr.membersLabel = UI.Label {
+        text = "", fontSize = 13, fontColor = BROWN_TEXT, textAlign = "center",
+        whiteSpace = "normal", lineHeight = 1.35, maxWidth = "100%",
+    }
+    fr.msgLabel = UI.Label {
+        text = "", fontSize = 13, fontWeight = "bold",
+        fontColor = { 180, 50, 50, 255 }, textAlign = "center",
+    }
+    fr.modeButton = UI.Button(SmoothButton("blue", {
+        text = "", fontSize = 15, height = 40, flex = 1, minWidth = 0,
+        onClick = function() Menu.FriendRoomCycleMode() end,
+    }))
+    local botsRow = UI.Panel {
+        flexDirection = "row", gap = 8, alignItems = "center", justifyContent = "center",
+        children = {
+            UI.Button(SmoothButton("blue", {
+                text = Text.friendRoomBotsMinus, fontSize = 15, height = 40, flex = 1, minWidth = 0,
+                onClick = function() Menu.FriendRoomChangeBots(-1) end,
+            })),
+            UI.Button(SmoothButton("blue", {
+                text = Text.friendRoomBotsPlus, fontSize = 15, height = 40, flex = 1, minWidth = 0,
+                onClick = function() Menu.FriendRoomChangeBots(1) end,
+            })),
+        },
+    }
+    fr.startButton = UI.Button(SmoothButton("green", {
+        text = Text.friendRoomStart, fontSize = 18, height = 48,
+        onClick = function() Menu.FriendRoomStart() end,
+    }))
+    fr.leaveButton = UI.Button(SmoothButton("red", {
+        text = Text.friendRoomLeave, fontSize = 15, height = 40,
+        onClick = function()
+            if Menu._ui.fr.callbacks and Menu._ui.fr.callbacks.leave then Menu._ui.fr.callbacks.leave() end
+        end,
+    }))
+    fr.hostRow = UI.Panel {
+        flexDirection = "column", gap = 8, alignItems = "stretch",
+        children = { fr.modeButton, botsRow, fr.startButton },
+    }
+    fr.guestRow = UI.Label {
+        text = Text.friendRoomWaitHost, fontSize = 15, fontColor = BROWN_TEXT, textAlign = "center",
+    }
+    fr.roomRow = UI.Panel {
+        visible = false, flexDirection = "column", gap = 8, alignItems = "stretch",
+        children = {
+            fr.codeLabel, fr.tipLabel, fr.modeLabel, fr.botsLabel, fr.membersLabel,
+            fr.hostRow, fr.guestRow, fr.leaveButton,
+        },
+    }
+    fr.joinField = UI.TextField {
+        width = "100%", height = 40, fontSize = 16,
+        value = "", placeholder = Text.friendRoomCodePlaceholder,
+        maxLength = 6, textColor = BROWN_DARK,
+        backgroundColor = { 255, 255, 255, 235 }, borderRadius = 6,
+        borderWidth = 2, borderColor = { 90, 130, 205, 255 }, paddingHorizontal = 10,
+        onChange = function(_, v) fr.joinInput = v or "" end,
+        onSubmit = function() Menu.FriendRoomJoin() end,
+    }
+    fr.listBox = UI.Panel {
+        width = "100%", flexDirection = "column", gap = 6, alignItems = "stretch",
+        children = {},
+    }
+    fr.lobbyRow = UI.Panel {
+        visible = true, flexDirection = "column", gap = 10, alignItems = "stretch",
+        children = {
+            UI.Button(SmoothButton("green", {
+                text = Text.friendRoomCreate, fontSize = 18, height = 48,
+                onClick = function() Menu.FriendRoomCreate() end,
+            })),
+            UI.Panel {
+                flexDirection = "row", gap = 8, alignItems = "center",
+                children = {
+                    fr.joinField,
+                    UI.Button(SmoothButton("gold", {
+                        text = Text.friendRoomJoin, fontSize = 15, height = 40,
+                        onClick = function() Menu.FriendRoomJoin() end,
+                    })),
+                },
+            },
+            UI.Label {
+                text = Text.friendRoomListTitle,
+                fontSize = 15, fontWeight = "bold", fontColor = BROWN_DARK, textAlign = "center",
+            },
+            fr.listBox,
+            UI.Button(SmoothButton("blue", {
+                text = Text.friendRoomRefresh, fontSize = 14, height = 36,
+                onClick = function() Menu.FriendRoomRefreshList() end,
+            })),
+        },
+    }
+    Menu._ui.fr.panel = UI.Panel {
+        id = "friendRoomPanel",
+        visible = false,
+        position = "absolute", top = 0, left = 0, right = 0, bottom = 0,
+        justifyContent = "center", alignItems = "center",
+        backgroundColor = { 10, 28, 74, 190 },
+        pointerEvents = "auto",
+        children = {
+            UI.Panel(CardPanel {
+                width = "90%", maxWidth = 480,
+                padding = 18, gap = 10, alignItems = "stretch",
+                children = {
+                    UI.Label {
+                        text = Text.friendRoomTitle,
+                        fontSize = 24, fontWeight = "bold", fontColor = BROWN_DARK, textAlign = "center",
+                    },
+                    fr.msgLabel,
+                    fr.roomRow,
+                    fr.lobbyRow,
+                    UI.Button(SmoothButton("blue", {
+                        text = Text.gotIt, fontSize = 15, height = 40, variant = "secondary",
+                        onClick = function() Menu.HideFriendRoom() end,
+                    })),
+                },
+            }),
+        },
+    }
+
     root_ = UI.Panel {
         id = "menuRoot",
         width = "100%",
@@ -3896,7 +4068,7 @@ function Menu.Build()
         children = {
             pauseButton_, selectPanel_, overPanel_, pausePanel_,
             settingsPanel_, exitPanel_, helpPanel_, modeHelpPanel_, mmPanel_, shopPanel_, offlinePanel_,
-            b.panel, Menu._ui.splashPanel,
+            Menu._ui.fr.panel, b.panel, Menu._ui.splashPanel,
         },
     }
     UI.SetRoot(root_)
@@ -4732,6 +4904,10 @@ function Menu.SetState(state)
             mmVisible_ = false
             mmPanel_:SetVisible(false)
         end
+        if Menu._ui.fr.panel and Menu._ui.fr.visible then
+            Menu._ui.fr.visible = false
+            Menu._ui.fr.panel:SetVisible(false)
+        end
     else
         Menu.RefreshCoins()
     end
@@ -5172,6 +5348,184 @@ end
 ---@return table|nil
 function Menu.GetMatchmaking()
     return mmStatus_
+end
+
+-- ----------------------------------------------------------------------------
+-- 好友房面板（房号邀请 + 自选模式/AI 数 + 房间列表）
+-- ----------------------------------------------------------------------------
+
+--- 服务端推送房间状态（Code 为空表示已离房）
+function Menu.ShowFriendRoom(state)
+    if type(state) ~= "table" then return end
+    Menu._ui.fr.state = state
+    local fr = Menu._ui.fr
+    if fr == nil then return end
+    local code = state.code or ""
+    if code == "" then
+        Menu._ui.fr.state = nil
+        fr.roomRow:SetVisible(false)
+        fr.lobbyRow:SetVisible(true)
+        Menu.FriendRoomRefreshList()
+        return
+    end
+    if state_ ~= 0 or not Menu._ui.fr.visible then
+        -- 对局中或面板已收起时只缓存状态，不把房间浮层盖到战斗画面上
+        return
+    end
+    if Menu._ui.fr.panel then Menu._ui.fr.panel:SetVisible(true) end
+    fr.roomRow:SetVisible(true)
+    fr.lobbyRow:SetVisible(false)
+    fr.msgLabel:SetText("")
+    fr.codeLabel:SetText(string.format(Text.friendRoomCodeFormat, code))
+    fr.modeLabel:SetText(string.format(Text.friendRoomModeFormat, Menu._ui.FriendModeText(state.mode)))
+    local maxBots = math.max(0, (state.max or 6) - (state.count or 1))
+    fr.botsLabel:SetText(string.format(Text.friendRoomBotsFormat,
+        math.min(state.bots or 0, maxBots)))
+    local names = {}
+    for item in string.gmatch(state.members or "", "([^,]+)") do
+        local uid = string.match(item, "^(%d+)")
+        if uid ~= nil then
+            names[#names + 1] = "#" .. string.sub(uid, -4)
+        end
+    end
+    fr.membersLabel:SetText(string.format(Text.friendRoomMembersFormat,
+        state.count or #names, state.max or 6, table.concat(names, "  ")))
+    fr.hostRow:SetVisible(state.me == true)
+    fr.guestRow:SetVisible(state.me ~= true)
+    fr.modeButton:SetText(string.format(Text.friendRoomModeCycle, Menu._ui.FriendModeText(state.mode)))
+end
+
+function Menu.HideFriendRoom()
+    Menu._ui.fr.visible = false
+    if Menu._ui.fr.panel then Menu._ui.fr.panel:SetVisible(false) end
+end
+
+---@return boolean
+function Menu.IsFriendRoomVisible()
+    return Menu._ui.fr.visible
+end
+
+---@return table|nil
+function Menu.GetFriendRoomState()
+    return Menu._ui.fr.state
+end
+
+--- 打开/关闭好友房面板；打开时顺便刷新房间列表
+function Menu.ToggleFriendRoom()
+    if Menu._ui.fr.callbacks == nil then return end
+    if Menu._ui.fr.visible then
+        Menu.HideFriendRoom()
+        return
+    end
+    if state_ ~= 0 then return end
+    Menu._ui.fr.visible = true
+    if Menu._ui.fr.panel then Menu._ui.fr.panel:SetVisible(true) end
+    local fr = Menu._ui.fr
+    if fr ~= nil then
+        fr.msgLabel:SetText("")
+        if Menu._ui.fr.state ~= nil and Menu._ui.fr.state.code ~= nil and Menu._ui.fr.state.code ~= ""
+            and Menu._ui.fr.state.status ~= "playing" then
+            fr.roomRow:SetVisible(true)
+            fr.lobbyRow:SetVisible(false)
+        else
+            fr.roomRow:SetVisible(false)
+            fr.lobbyRow:SetVisible(true)
+        end
+    end
+    Menu.FriendRoomRefreshList()
+end
+
+function Menu.FriendRoomCreate()
+    if Menu._ui.fr.callbacks == nil or Menu._ui.fr.callbacks.create == nil then return end
+    local fr = Menu._ui.fr
+    if fr ~= nil then fr.msgLabel:SetText("") end
+    Menu._ui.fr.callbacks.create("team", 5)
+end
+
+function Menu.FriendRoomJoin()
+    if Menu._ui.fr.callbacks == nil or Menu._ui.fr.callbacks.join == nil then return end
+    local fr = Menu._ui.fr
+    local code = string.gsub(fr and fr.joinInput or "", "%s", "")
+    if not string.match(code, "^%d+$") then
+        if fr ~= nil then fr.msgLabel:SetText(Text.friendRoomCodeHint) end
+        return
+    end
+    if fr ~= nil then fr.msgLabel:SetText("") end
+    Menu._ui.fr.callbacks.join(code)
+end
+
+function Menu.FriendRoomRefreshList()
+    if Menu._ui.fr.callbacks == nil or Menu._ui.fr.callbacks.list == nil then return end
+    Menu._ui.fr.callbacks.list()
+end
+
+--- 服务端下发可加入房间列表，重建列表按钮
+function Menu.ShowFriendRoomList(list)
+    Menu._ui.fr.roomList = list or {}
+    local fr = Menu._ui.fr
+    if fr == nil or fr.listBox == nil then return end
+    fr.listBox:ClearChildren()
+    if #Menu._ui.fr.roomList == 0 then
+        fr.listBox:AddChild(UI.Label {
+            text = Text.friendRoomListEmpty, fontSize = 13,
+            fontColor = BROWN_TEXT, textAlign = "center",
+        })
+        return
+    end
+    for _, room in ipairs(Menu._ui.fr.roomList) do
+        local label = string.format("#%s  %s  AI %d  (%d/%d)",
+            tostring(room.code), Menu._ui.FriendModeText(room.mode),
+            room.bots or 0, room.count or 0, room.max or 6)
+        fr.listBox:AddChild(UI.Button(SmoothButton("blue", {
+            text = label, fontSize = 14, height = 36,
+            onClick = function()
+                if Menu._ui.fr.callbacks and Menu._ui.fr.callbacks.join then
+                    Menu._ui.fr.callbacks.join(tostring(room.code))
+                end
+            end,
+        })))
+    end
+end
+
+function Menu.ShowFriendRoomError(msg)
+    local fr = Menu._ui.fr
+    if fr ~= nil and fr.msgLabel ~= nil then
+        fr.msgLabel:SetText(msg or "房间操作失败")
+    end
+end
+
+Menu._ui.FriendRoomConfigCurrent = function()
+    if Menu._ui.fr.state == nil or Menu._ui.fr.state.me ~= true or Menu._ui.fr.state.code == nil or Menu._ui.fr.state.code == "" then
+        return nil
+    end
+    return Menu._ui.fr.state
+end
+
+function Menu.FriendRoomCycleMode()
+    local st = Menu._ui.FriendRoomConfigCurrent()
+    if st == nil or Menu._ui.fr.callbacks == nil or Menu._ui.fr.callbacks.config == nil then return end
+    local idx = 1
+    for i, m in ipairs(Menu._ui.fr.modeOrder) do
+        if m == st.mode then idx = i; break end
+    end
+    local mode = Menu._ui.fr.modeOrder[(idx % #Menu._ui.fr.modeOrder) + 1]
+    local bots = math.min(st.bots or 0,
+        math.max(0, ((mode == "duel" and 2 or 6) - 1) + 1 - (st.count or 1)))
+    Menu._ui.fr.callbacks.config(mode, bots)
+end
+
+function Menu.FriendRoomChangeBots(delta)
+    local st = Menu._ui.FriendRoomConfigCurrent()
+    if st == nil or Menu._ui.fr.callbacks == nil or Menu._ui.fr.callbacks.config == nil then return end
+    local maxBots = math.max(0, ((st.mode == "duel" and 2 or 6) - 1) + 1 - (st.count or 1))
+    local bots = math.max(0, math.min(maxBots, (st.bots or 0) + delta))
+    Menu._ui.fr.callbacks.config(st.mode, bots)
+end
+
+function Menu.FriendRoomStart()
+    local st = Menu._ui.FriendRoomConfigCurrent()
+    if st == nil or Menu._ui.fr.callbacks == nil or Menu._ui.fr.callbacks.start == nil then return end
+    Menu._ui.fr.callbacks.start(selected_)
 end
 
 -- ----------------------------------------------------------------------------
