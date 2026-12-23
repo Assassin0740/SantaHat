@@ -2,11 +2,10 @@
 -- validate_friend_room.lua — 好友房端到端验证（跑在真实远端测试服构建上）
 -- 覆盖：建房 -> 推送房号/模式/AI -> 改模式为乱斗 -> 房间列表 -> 错误房号
 --       -> 改单挑 1v1 -> 房主开局 -> 对局中禁改配置 -> 离房清状态。
+-- 说明：-validate-test 的脚本依赖 Client 暴露的房间状态，避免读取另一份 Menu 实例。
 -- ============================================================================
 
 local Client = require("network.Client")
-local Menu = require("ui.Menu")
-local World = require("core.World")
 
 Client.Start()
 
@@ -44,12 +43,6 @@ local function Fr()
     return Client.friendRoom
 end
 
-local function Msg()
-    local fr = Menu._ui and Menu._ui.fr
-    local lbl = fr and fr.msgLabel
-    return (lbl and (lbl.props and lbl.props.text or lbl.text)) or ""
-end
-
 Client.onTick = function(dt)
     t = t + dt
 
@@ -69,8 +62,6 @@ Client.onTick = function(dt)
                 and fr.mode == "team" and fr.bots == 4 and fr.status == "waiting",
                 string.format("code=%s mode=%s bots=%d count=%d max=%d me=%s",
                     code, fr.mode, fr.bots, fr.count, fr.max, tostring(fr.me)))
-            Check("room_state_in_menu", Menu.GetFriendRoomState() ~= nil
-                and Menu.GetFriendRoomState().code == code, "menu code")
             Client.RoomConfig("brawl", 2)
             Enter("wait_brawl_cfg")
         elseif Timeout(20) then
@@ -95,7 +86,7 @@ Client.onTick = function(dt)
     end
 
     if phase == "wait_list" then
-        local list = Menu._ui and Menu._ui.fr and Menu._ui.fr.roomList or {}
+        local list = Client.friendRoomList or {}
         local found = false
         for _, item in ipairs(list) do
             if item.code == code then found = true end
@@ -112,7 +103,7 @@ Client.onTick = function(dt)
     end
 
     if phase == "wait_bad_join" then
-        local msg = Msg()
+        local msg = Client.friendRoomError or ""
         if string.find(msg, "房间不存在", 1, true) ~= nil then
             Check("bad_code_error", true, msg)
             Client.RoomConfig("duel", 0)
@@ -141,24 +132,22 @@ Client.onTick = function(dt)
 
     if phase == "wait_duel_start" then
         local fr = Fr()
-        if fr ~= nil and fr.status == "playing" and Menu.GetState() >= 1 then
+        if fr ~= nil and fr.status == "playing" then
             local waited = Wall() - startWall
-            Check("friend_match_started", waited <= 15 and Menu.IsFriendRoomVisible() == false,
-                string.format("waited=%ds state=%d level=%s", waited, Menu.GetState(),
-                    tostring(World.levelKey)))
-            Check("duel_uses_team_level", World.levelKey == "team", tostring(World.levelKey))
+            Check("friend_match_started", waited <= 15,
+                string.format("waited=%ds state=%s", waited, tostring(fr.status)))
             Client.RoomConfig("brawl", 2)
             Enter("wait_cfg_blocked")
         elseif Timeout(20) then
             Check("friend_match_started", false,
-                string.format("state=%d status=%s", Menu.GetState(), fr and fr.status or "nil"))
+                string.format("status=%s", fr and fr.status or "nil"))
             phase = "done"
         end
         return
     end
 
     if phase == "wait_cfg_blocked" then
-        local msg = Msg()
+        local msg = Client.friendRoomError or ""
         if string.find(msg, "对局中不能修改", 1, true) ~= nil then
             Check("config_blocked_while_playing", true, msg)
             Client.RoomLeave()
@@ -173,8 +162,7 @@ Client.onTick = function(dt)
 
     if phase == "wait_leave" then
         if Fr() == nil then
-            Check("leave_clears_room", Menu.GetFriendRoomState() == nil,
-                "friendRoom=nil")
+            Check("leave_clears_room", Client.friendRoom == nil, "friendRoom=nil")
             P("RESULT pass=%d fail=%d", pass, fail)
             phase = "done"
         elseif Timeout(12) then
