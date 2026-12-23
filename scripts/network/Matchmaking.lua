@@ -8,13 +8,13 @@
 local Settings = require("config.Settings")
 
 local Matchmaking = {}
-Matchmaking.__index = Matchmaking
 
 ---@param opts? table { timeout?, maxHumans?, humans? }
 ---@return table
 function Matchmaking.New(opts)
     opts = opts or {}
-    local self = setmetatable({}, Matchmaking)
+    local self = {}
+    for k, v in pairs(Matchmaking) do self[k] = v end
     self.timeout = tonumber(opts.timeout) or Settings.Matchmaking.Timeout
     self.maxHumans = tonumber(opts.maxHumans) or Settings.Network.MaxPlayers
     self.active = false

@@ -260,10 +260,9 @@ function Ads.Watch(placementId, callbacks)
         end
     else
         -- 真实 SDK：全局 sdk 对象不可用 / 无 ShowRewardVideoAd 时按失败处理
-        local sdkObj = sdk
-        if type(sdkObj) == "table" and type(sdkObj.ShowRewardVideoAd) == "function" then
+        if type(sdk) == "table" and type(sdk.ShowRewardVideoAd) == "function" then
             local okS, resS = pcall(function()
-                return sdkObj:ShowRewardVideoAd(onResult)
+                return sdk:ShowRewardVideoAd(onResult)
             end)
             if okS then accepted = resS == true end
         end

@@ -103,24 +103,6 @@ local STATE_TRACK = {
 }
 
 -- ----------------------------------------------------------------------------
--- 内部：验证/测试入口检测（调用栈里出现 validate 脚本时静默）
--- ----------------------------------------------------------------------------
-
-local function IsValidationRun()
-    local level = 3
-    while true do
-        local info = debug.getinfo(level, "S")
-        if info == nil then break end
-        local src = info.source or ""
-        if src:find("validate", 1, true) ~= nil then
-            return true
-        end
-        level = level + 1
-    end
-    return false
-end
-
--- ----------------------------------------------------------------------------
 -- 内部：背景音乐控制
 -- ----------------------------------------------------------------------------
 
@@ -167,13 +149,6 @@ end
 ---@param scene Scene
 function Sfx.Init(scene)
     if inited_ then return end
-    if IsValidationRun() and not silent_ then
-        -- 自动化验证：逻辑照常（注册表/音量/异常记录），但不初始化音频输出
-        silent_ = true
-        inited_ = true
-        print("[Sfx] 验证/测试模式：音频静默（不初始化音频输出）")
-        return
-    end
     local ok, err = pcall(function()
         SoundPlayer.Init({ scene = scene, voices = { Sfx = 12, Music = 2 } })
         for name, opt in pairs(SFX_REGISTRY) do

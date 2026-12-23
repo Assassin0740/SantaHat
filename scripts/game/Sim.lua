@@ -10,7 +10,6 @@ local Entities = require("game.Entities")
 local Bot = require("game.Bot")
 
 local Sim = {}
-Sim.__index = Sim
 
 -- 对局状态
 local STATE = { Selecting = 0, Countdown = 1, Playing = 2, GameOver = 3 }
@@ -35,7 +34,8 @@ end
 ---@param opts table { netMode, scene }
 ---@return table
 function Sim.Create(opts)
-    local self = setmetatable({}, Sim)
+    local self = {}
+    for k, v in pairs(Sim) do self[k] = v end
     self.netMode = opts.netMode or LOCAL
     self.mode = opts.mode or "team"
     self.matchCfg = MatchCfgFor(self.mode)

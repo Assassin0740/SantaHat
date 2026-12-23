@@ -34,41 +34,14 @@ CloudRank.state = {
     lastError = nil,
 }
 
--- 测试注入：CloudRank._SetCloud(mock) 用 mock 顶替真实 clientCloud；
--- CloudRank._SetCloud(nil, true) 强制视为「无云」（不碰真实云端）
-local mockCloud_ = nil
+-- 离线开关：CloudRank._SetCloud(nil, true) 强制视为「无云」（不碰真实云端）
 local forceDisabled_ = false
 
-local function Cloud()
-    if forceDisabled_ then return nil end
-    if mockCloud_ ~= nil then return mockCloud_ end
-    return clientCloud
-end
-
-local function NicknameFn()
-    return GetUserNickname
-end
-
---- 权威时间：优先服务器时间（改系统时间无效），拿不到再退回本地时钟
----@return integer sec
----@return boolean authoritative
-local function Now()
-    local hostCommon = common
-    if hostCommon ~= nil and type(hostCommon.get_server_time) == "function" then
-        local ok, sec = pcall(hostCommon.get_server_time)
-        if ok and type(sec) == "number" and sec > 0 then
-            return math.floor(sec), true
-        end
-    end
-    return os.time(), false
-end
-
---- 当前赛季号（与 Ranked.SeasonInfo 同口径）
+--- 当前赛季号（与 Ranked.SeasonInfo 同口径，使用本地时钟）
 ---@return integer
 ---@return boolean authoritative
 function CloudRank.SeasonId()
-    local sec, auth = Now()
-    return Ranked.SeasonInfo(sec).seasonId, auth
+    return Ranked.SeasonInfo(os.time()).seasonId, false
 end
 
 ---@return string
@@ -86,13 +59,12 @@ end
 --- 云服务是否可用（已登录且 clientCloud 存在）
 ---@return boolean
 function CloudRank.Available()
-    local c = Cloud()
-    if c == nil then
+    if forceDisabled_ or clientCloud == nil then
         CloudRank.state.available = false
         CloudRank.state.userId = nil
         return false
     end
-    local uid = c.userId
+    local uid = clientCloud.userId
     if type(uid) ~= "number" or uid <= 0 then
         CloudRank.state.available = false
         CloudRank.state.userId = nil
@@ -113,7 +85,6 @@ end
 ---@param cb? fun(ok: boolean, info: any)
 function CloudRank.Push(cb)
     if not CloudRank.Available() then return Fail(cb, "unavailable") end
-    local c = Cloud()
     local d = Profile.Load()
     local nextRev = (tonumber(d.cloudRev) or 0) + 1
 
@@ -127,7 +98,7 @@ function CloudRank.Push(cb)
     local wins = math.floor(tonumber(d.rankedWins) or 0)
 
     local ok, err = pcall(function()
-        c:BatchSet()
+        clientCloud:BatchSet()
             :Set(KEY_PROFILE, snapshot)
             :SetInt(rpKey, points)
             :SetInt(rwKey, wins)
@@ -156,12 +127,11 @@ end
 ---@param cb? fun(ok: boolean, info: any)
 function CloudRank.Pull(cb)
     if not CloudRank.Available() then return Fail(cb, "unavailable") end
-    local c = Cloud()
     local rpKey = CloudRank.RankKey()
     local rwKey = CloudRank.WinsKey()
 
     local ok, err = pcall(function()
-        c:BatchGet()
+        clientCloud:BatchGet()
             :Key(KEY_PROFILE)
             :Key(rpKey)
             :Key(rwKey)
@@ -203,14 +173,13 @@ end
 ---@param cb? fun(ok: boolean, rows: table[], info: any)
 function CloudRank.FetchLeaderboard(count, cb)
     if not CloudRank.Available() then return Fail(cb, "unavailable") end
-    local c = Cloud()
     local rpKey = CloudRank.RankKey()
     local rwKey = CloudRank.WinsKey()
     local n = math.max(1, math.floor(tonumber(count) or 20))
-    local myId = c.userId
+    local myId = clientCloud.userId
 
     local ok, err = pcall(function()
-        c:GetRankList(rpKey, 0, n, {
+        clientCloud:GetRankList(rpKey, 0, n, {
             ok = function(rankList)
                 local rows, ids = {}, {}
                 for i, item in ipairs(rankList or {}) do
@@ -230,8 +199,7 @@ function CloudRank.FetchLeaderboard(count, cb)
                     if cb then cb(true, rows, { total = 0 }) end
                     return
                 end
-                local getNick = NicknameFn()
-                if getNick == nil then
+                if GetUserNickname == nil then
                     if cb then cb(true, rows, { total = #rows }) end
                     return
                 end
@@ -242,7 +210,7 @@ function CloudRank.FetchLeaderboard(count, cb)
                     if cb then cb(true, rows, { total = #rows }) end
                 end
                 pcall(function()
-                    getNick({
+                    GetUserNickname({
                         userIds = ids,
                         onSuccess = function(nicknames)
                             local map = {}
@@ -276,10 +244,9 @@ end
 ---@param cb? fun(ok: boolean, rank: integer|nil, score: number|nil)
 function CloudRank.FetchMyRank(cb)
     if not CloudRank.Available() then return Fail(cb, "unavailable") end
-    local c = Cloud()
     local rpKey = CloudRank.RankKey()
     local ok, err = pcall(function()
-        c:GetUserRank(c.userId, rpKey, {
+        clientCloud:GetUserRank(clientCloud.userId, rpKey, {
             ok = function(rank, scoreValue)
                 if cb then cb(true, rank, scoreValue) end
             end,
@@ -298,9 +265,8 @@ end
 ---@param cb? fun(ok: boolean, total: integer|nil)
 function CloudRank.FetchRankTotal(cb)
     if not CloudRank.Available() then return Fail(cb, "unavailable") end
-    local c = Cloud()
     local ok, err = pcall(function()
-        c:GetRankTotal(CloudRank.RankKey(), {
+        clientCloud:GetRankTotal(CloudRank.RankKey(), {
             ok = function(total)
                 if cb then cb(true, total) end
             end,
@@ -315,10 +281,9 @@ function CloudRank.FetchRankTotal(cb)
     if not ok then return Fail(cb, err) end
 end
 
--- 仅供验证脚本使用
+-- 仅供验证脚本使用：强制离线
 function CloudRank._SetCloud(mock, disable)
-    mockCloud_ = mock
-    forceDisabled_ = disable == true
+    forceDisabled_ = (disable == true) or (mock == nil)
 end
 
 CloudRank.KEY_PROFILE = KEY_PROFILE

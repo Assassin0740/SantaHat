@@ -40,7 +40,7 @@ end
 local function PointerOverUI()
     if not uiChecked_ then
         uiChecked_ = true
-        local ok, mod = pcall(function() return require("urhox-libs/UI") end)
+        local ok, mod = pcall(function() return require("urhox-libs.UI") end)
         uiLib_ = ok and mod or false
     end
     if not uiLib_ or uiLib_.FindWidgetAt == nil then return false end
