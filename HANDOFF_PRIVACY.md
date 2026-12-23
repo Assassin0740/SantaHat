@@ -13,6 +13,8 @@
 >
 > `assets/generators/gen_hats.py` 的 `GRID` 此前已重写为单像素黑描边（commit `85df233`）。`app save-changes` 必须在撤回审核后的 draft 窗口执行，且 `withdraw-review` 重试需换新的 `--idempotency-key`；`submit-review` 可直接带 `release_schedule.scheduled_exact` 一并提交定时档期。
 >
+> **好友房（2026-12-23 后续，待下一版本发布）**：服务端权威实现（不引入平台大厅 API / 不触发隐私限制码）：`Shared.lua` 新增 6 个 C→S 事件，`Server.lua` 管房号/席位/AI/模式/关卡与开局，`Client.lua` 暴露 `friendRoom`/`friendRoomList`/`friendRoomError`，`Menu.lua` 提供「好友房」入口与房号/模式/AI/房间列表 UI；邀请靠「4 位房号 + 房间列表」，排除排位。离线双端实测 24/24 + UI 11/11 PASS；真实远端测试服 `validate_friend_room.lua` 8/8 PASS、0 错误（命令：`taptap-maker preview validate --validate-test validate_friend_room.lua --network --validate-frames 3000 --validate-timeout 90 --validate-spike-threshold 500 --nosound --json`）。新 Spark `map_version 16` 隐私扫描 PASS（`state_analyzed`、`has_limitations=false`、`version_id 945037`、`report_key d9a450d55bebece2cdd36b0e125fb5238ad503f7bebc6411b9ff262f15514f68`）；因 `V-20261223-2` 仍在审且定时 12:00 上线，发布操作保持 `awaiting_confirmation:true`，未撤销在审版本。
+>
 > 已知非本次引入的验证失败：`validate_touch` 的 `touch_throw_ball`（`vx=-9.31`，HEAD 旧实现同样失败）、`validate_audio` 的 `audio_validation_silent`（HEAD 的 `Sfx` 静默开关本就恒 false）。
 
 ---
