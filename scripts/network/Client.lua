@@ -52,6 +52,10 @@ local recordWait_ = 0
 Client.matchStatus = nil
 ---@type table|nil 最近一次服务器推送的好友房状态（供 UI/验证读取）
 Client.friendRoom = nil
+---@type table|nil 最近一次服务器推送的可加入房间列表（供 UI/验证读取）
+Client.friendRoomList = nil
+---@type string|nil 最近一次好友房操作错误文案（供 UI/验证读取）
+Client.friendRoomError = nil
 
 ---@type table|nil 最近一次排位路由决策（config/Matchmaking.Policy.Decide，供验证读取）
 local clientDecision_ = nil
@@ -143,6 +147,8 @@ function Client.Start()
     recordWait_ = 0
     Client.matchStatus = nil
     Client.friendRoom = nil
+    Client.friendRoomList = nil
+    Client.friendRoomError = nil
     appearances_ = {}
 
     Hud.Init(nil, nil, nil, nil)
@@ -529,6 +535,7 @@ function Client.HandleMatchEvent(eventType, eventData)
     local name = MapStr(eventData, "Event", "")
     if name == "RoomState" then
         local code = MapStr(eventData, "Code", "")
+        Client.friendRoomError = nil
         if code == "" then
             Client.friendRoom = nil
             Menu.HideFriendRoom()
@@ -548,10 +555,12 @@ function Client.HandleMatchEvent(eventType, eventData)
         end
         return
     elseif name == "RoomList" then
-        Menu.ShowFriendRoomList(ParseRoomList(MapStr(eventData, "Rooms", "")))
+        Client.friendRoomList = ParseRoomList(MapStr(eventData, "Rooms", ""))
+        Menu.ShowFriendRoomList(Client.friendRoomList)
         return
     elseif name == "RoomError" then
-        Menu.ShowFriendRoomError(MapStr(eventData, "Message", "房间操作失败"))
+        Client.friendRoomError = MapStr(eventData, "Message", "房间操作失败")
+        Menu.ShowFriendRoomError(Client.friendRoomError)
         return
     elseif name == "MatchStart" then
         ApplyClientLevel(MapStr(eventData, "Mode", "team"))
