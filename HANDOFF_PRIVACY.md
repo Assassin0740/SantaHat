@@ -226,4 +226,14 @@
   - 当前扫描器指纹：`analyzer_version: "privacy-lua-v39"`、`rules_digest: "e5ece59715c31270e31d8215cc6a7f5939b0d77bf4085f6b5755b472937beacf"`（留档 `.tmp/cat/live/pscan_info_compare.json`、`scan_v18_internal.json`）。
   - 结论：平台在 19:25–23:04（北京时间）之间更新了扫描器/共享库解析规则并产生回归，导致连历史过审包重扫也失败。`limitations` 只下发机器码（OpenAPI `outputSchema` 明确不含上游自由文本），DC `/api/mini-app/v1/privacy-scan/info` 也只给同样字段。
 - 按官方 `material-handoff-resume.md` 要求：**不原样反复构建/重扫碰运气**；保留 `version_id`、`limitations`、`analyzer_version`、`rules_digest` 交平台维护者核查。
-- 影响范围核实：`V-20261223-2` 审核已通过、状态 `scheduled`（`release_time=1798084800` = 2026-12-24 12:00 UTC+8）；已生效隐私声明 `audit_id 42842`（`no_processing`）保持 `approved` 不受影响。注意：`version_id 945037` 当前最新 `info` 记录已被重扫覆盖为 partial（旧 `report_key d9a450d5...` 已留档）；若后续提审换包门禁要求绑定最新扫描报告，必须等平台扫描器修复后重新拿到 `state_analyzed` 的 `report_key`。若换包提审时间晚于 `2026-12-24 06:00 UTC+8`（档期前 6 小时），原定时档期 `1798084800` 将不可沿用，需先与用户确认新档期或改手动发布。Windows 放开 `region_flag_pc: 1→3` 按用户约定与换包提审一并执行（尚未执行）。
+- 影响范围核实：`V-20261223-2` 审核已通过、状态 `scheduled`（`release_time=1798084800` = 2026-12-24 12:00 UTC+8）；已生效隐私声明 `audit_id 42842`（`no_processing`）保持 `approved` 不受影响。注意：`version_id 945037` 当前最新 `info` 记录已被重扫覆盖为 partial（旧 `report_key d9a450d5...` 已留档）。若换包提审时间晚于 `2026-12-24 06:00 UTC+8`（档期前 6 小时），原定时档期 `1798084800` 将不可沿用。
+
+### 5.3 最终换包与 Windows 预约提审结果（2026-12-23 23:41 完成，经用户明确授权）
+
+- **关键验证结论**：隐私扫描 `lua_unresolved_module`（平台扫描器 `privacy-lua-v39` 异常）**不阻塞游戏提审**——因为「不处理个人信息」声明（`audit_id 42842`）早已 `approved` 且 `effective_state: no_processing` 独立生效，游戏 `precheck-review` / `submit-review` 不校验新包最新 `report_key`。
+- **工作台行为差异**：存在「定时上线（scheduled）」版本时调用工作台 `publish`（`target: "version"`，不带 `confirmOperationId`）会直接报 `TOOL_FAILED: 定时上线不能在本次发布里修改或撤销，请到开发者中心处理`；而退回草稿后调用工作台 `publish` 会**直接构建并自动提交审核**（`submitted: true`，保留草稿原 `release_time` 档期），无需 `confirmOperationId`。
+- 执行链路（均用 `taptap-cli.cmd`）：
+  1. `app cancel-pending-release`（`revision: 1561629`）取消原 Spark 15 定时待发 → 版本回可编辑态（`status` 显示 `rejected`、`last_event: schedule_cancelled`）。
+  2. 工作台 `publish` 构建成功 → 新包 **Spark `map_version = "22"`**（`version_id 948967`，`git_commit_sha: 568a327faabea4f4f3b8ab86ae165588fd92914a`，含完整 `lobby_runtime` 原生好友房），工作台自动将 `V-20261223-2` 提审并绑定 Spark 22（保留 `release_time=1798084800`）。新包隐私扫描仍为 `state_partial` / `lua_unresolved_module`（平台扫描器问题），但不影响提审。
+  3. 用户要求 Windows 预约一起上 → `app withdraw-review` 撤回回 `draft` → `app save-changes` 写入 `region_flag_pc`（`expected: 1, value: 3`）→ `app precheck-review`（带 `release_schedule: {"kind":"scheduled_exact","release_time":1798084800}`）返回 `blockers=[]`、`preaudit_status=passed`、`warnings=[]` → `app submit-review`（同 `release_schedule`）成功。
+- 最终回读状态：`V-20261223-2` `status = reviewing`（`audit_id = 1561629`），最新 `review_submitted` 日志 `release_time = 1798084800`（2026-12-24 12:00 UTC+8）；`current_bindings` = `package_id "22"`（slot `main`）；`region_flag_android = 3`、`region_flag_ios = 3`、`region_flag_pc = 3`、`app_platforms = ["MOBILE","PC_OFFICIAL"]`。定时复扫探针已删除。
