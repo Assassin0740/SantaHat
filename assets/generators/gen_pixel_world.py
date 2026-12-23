@@ -287,6 +287,83 @@ def build_backdrop():
     snow_hill(244, 8, 0.012, 2.2, (236, 245, 255), (198, 220, 248), (168, 196, 236))
     snow_hill(258, 5, 0.022, 1.1, (248, 252, 255), (216, 234, 252), (188, 212, 244))
 
+    # ================= 光影层次增强（月晕 / 窗口暖光 / 月光洒地 / 雪尘） =================
+    # 1) 月晕：围绕月亮的抖动冷光圈（越远越稀）
+    for y in range(my - 72, min(H, my + 72)):
+        for x in range(mx - 72, min(W, mx + 72)):
+            d = math.hypot(x - mx, y - my)
+            if mr + 10 < d <= mr + 36:
+                r0, g0, b0 = px[x, y]
+                k = (mr + 36 - d) / 26.0
+                if ((x * 3 + y * 5) % 9) / 9.0 < k * 0.6:
+                    px[x, y] = (min(255, r0 + 14), min(255, g0 + 18), min(255, b0 + 24))
+    # 2) 窗口暖光晕 + 雪地暖光泒（木屋灯光温暖照亮周围）
+    cabins = ((316, 236, 30, 22), (352, 232, 24, 18), (388, 238, 34, 24))
+    for (cx0, cy0, cw0, ch0) in cabins:
+        for i in range(0, cw0, 9):
+            wx = cx0 + 3 + i
+            if wx + 3 >= cx0 + cw0:
+                continue
+            cxw, cyw = wx + 2, cy0 - ch0 + 6
+            for y in range(cyw - 13, cyw + 14):
+                for x in range(cxw - 13, cxw + 14):
+                    if x < 0 or y < 0 or x >= W or y >= H:
+                        continue
+                    if wx <= x <= wx + 3 and cy0 - ch0 + 4 <= y <= cy0 - ch0 + 7:
+                        continue
+                    d = math.hypot((x - cxw) * 0.85, (y - cyw) * 1.0)
+                    if 4 < d <= 14:
+                        k = (14 - d) / 10.0
+                        if ((x + y * 2) % 8) / 8.0 < k * 0.85:
+                            r0, g0, b0 = px[x, y]
+                            px[x, y] = (min(255, int(r0 + 26 * k)), min(255, int(g0 + 14 * k)), max(0, int(b0 - 8 * k)))
+        # 屋檐下雪地暖光泒（只染白雪像素，保持冷暖对比）
+        for y in range(238, 252):
+            for x in range(cx0 - 10, cx0 + cw0 + 10):
+                if x < 0 or y < 0 or x >= W or y >= H:
+                    continue
+                r0, g0, b0 = px[x, y]
+                if r0 > 190 and g0 > 205 and b0 > 228:
+                    dxn = abs(x - (cx0 + cw0 * 0.5)) / (cw0 * 0.9 + 12.0)
+                    dyn = abs(y - 242) / 12.0
+                    if dxn * dxn + dyn * dyn <= 1.0 and (x + y) % 2 == 0:
+                        px[x, y] = (min(255, r0), min(255, int(g0 - 8)), max(0, int(b0 - 34)))
+    # 3) 雪坡月光提亮带（近景坡顶横向冷光高光）
+    for x in range(W):
+        if x % 3 == 0:
+            for y in range(236, 250):
+                r0, g0, b0 = px[x, y]
+                if r0 > 200 and g0 > 218 and b0 > 242 and y % 2 == 0:
+                    px[x, y] = (255, 255, 255)
+    # 4) 漂雪：前景雪氘（1px/2px 冷白点，上疏下密）
+    for _ in range(150):
+        x = rnd.randrange(0, W)
+        y = rnd.randrange(96, H - 6)
+        if rnd.random() < 0.62:
+            px[x, y] = (238, 246, 255)
+        else:
+            px[x, y] = (198, 220, 248)
+            if x + 1 < W and rnd.random() < 0.5:
+                px[x + 1, y] = (214, 232, 252)
+    # 5) 星空四角星芒（增加夜空层次）
+    for (sx, sy) in ((58, 28), (150, 62), (228, 22), (286, 86), (330, 40), (430, 110), (98, 118), (268, 132)):
+        px[sx, sy] = (255, 255, 255)
+        for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+            xx, yy = sx + dx, sy + dy
+            if 0 <= xx < W and 0 <= yy < H:
+                px[xx, yy] = (176, 206, 244)
+    # 6) 迂远山脊月光轮廓（凸显山体层次）
+    for x in range(W):
+        for y in range(88, 196):
+            r0, g0, b0 = px[x, y]
+            if g0 > 90 and b0 > 150 and (g0 - r0) > 18:
+                if y + 3 < H:
+                    r1, g1, b1 = px[x, y + 3]
+                else:
+                    r1 = g1 = b1 = 0
+                if g1 < g0 - 10 and (x + y) % 4 == 0:
+                    px[x, y] = (min(255, r0 + 16), min(255, g0 + 18), min(255, b0 + 16))
+
     # 前景雪地高光点（像素闪点）
     for _ in range(160):
         x = rnd.randrange(0, W)

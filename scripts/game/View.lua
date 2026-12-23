@@ -3396,22 +3396,26 @@ function View.DrawGuides(ents)
     local boxH = 38
     local boxX = math.floor(View.screenW * 0.5 - boxW * 0.5)
     local boxY = math.floor(insetTop + (introVisible and 118 or 72))
-    -- 像素风提示牌：直角 + 2px 深色内描边 + 无模糊硬投影 + 顶部一条高光带 + 方形阵营色块
-    PixelBox(ctx, boxX, boxY, boxW, boxH, { 236, 246, 255, 250 }, { 22, 46, 104, 255 },
-        { 8, 24, 64, 150 })
+    -- 像素风提示牌：雪夜深蓝底 + 2px 冰蓝描边 + 顶部积雪条 + 硬投影 + 方形阵营色块
+    PixelBox(ctx, boxX, boxY, boxW, boxH, { 16, 28, 62, 244 }, { 164, 212, 255, 255 },
+        { 4, 10, 28, 170 })
     nvgBeginPath(ctx)
     nvgRect(ctx, boxX + 2, boxY + 2, boxW - 4, 5)
-    nvgFillColor(ctx, nvgRGBA(255, 255, 255, 255))
+    nvgFillColor(ctx, nvgRGBA(232, 246, 255, 235))
+    nvgFill(ctx)
+    nvgBeginPath(ctx)
+    nvgRect(ctx, boxX + 2, boxY + 7, boxW - 4, 2)
+    nvgFillColor(ctx, nvgRGBA(98, 152, 230, 120))
     nvgFill(ctx)
     nvgBeginPath(ctx)
     nvgRect(ctx, boxX + 12, boxY + math.floor(boxH * 0.5) - 7, 14, 14)
-    nvgFillColor(ctx, nvgRGBA(22, 46, 104, 255))
+    nvgFillColor(ctx, nvgRGBA(232, 246, 255, 255))
     nvgFill(ctx)
     nvgBeginPath(ctx)
     nvgRect(ctx, boxX + 14, boxY + math.floor(boxH * 0.5) - 5, 10, 10)
     nvgFillColor(ctx, nvgRGBA(col[1], col[2], col[3], 255))
     nvgFill(ctx)
-    nvgFillColor(ctx, nvgRGBA(22, 46, 104, 250))
+    nvgFillColor(ctx, nvgRGBA(240, 248, 255, 252))
     nvgText(ctx, math.floor(View.screenW * 0.5) + 10, boxY + boxH * 0.5 + 1, hint, nil)
 
     -- 目标在屏幕内就不用画箭头

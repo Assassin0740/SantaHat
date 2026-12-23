@@ -103,8 +103,8 @@ function Standalone.Start(initialMode, fromClient)
     end
     -- 局内文字（头顶标记 / 飘字 / 引导提示）统一用像素字体，与菜单 HUD 的像素风一致；
     -- 像素字体加载失败时回退原来的 MiSans，绝不静默掉到引擎默认字体。
-    if not Util.CreateFont(nvg_, "sans", "Fonts/NanoPyongHanHei-Regular.ttf") then
-        Util.CreateFont(nvg_, "sans", "Fonts/MiSans-Regular.ttf")
+    if not Util.CreateFont(nvg_, "sans", "Fonts/FusionPixel12.ttf") then
+        Util.CreateFont(nvg_, "sans", "Fonts/NanoPyongHanHei-Regular.ttf")
     end
 
     -- 单机不需要同步：全部 LOCAL

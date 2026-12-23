@@ -85,7 +85,7 @@ local PIXEL_SHADOW_BADGE = {
 
 -- 九宫格边距 {上, 右, 下, 左}（源像素 = 目标基准像素）
 local BUTTON_SLICE = { 16, 16, 16, 16 }
-local CARD_SLICE = { 24, 24, 24, 24 }
+local CARD_SLICE = { 36, 36, 36, 36 }
 local BADGE_SLICE = { 12, 12, 12, 12 }
 local AVATAR_SLICE = { 16, 16, 16, 16 }
 local TAG_SLICE = { 10, 10, 10, 10 }
@@ -169,16 +169,28 @@ local CARD_STYLE = {
     shadow = PIXEL_SHADOW_CARD,
 }
 
--- 雪夜主题卡片（主界面 / 选角页）：深蓝 / 深红像素卡 9-slice + 冰蓝描边 + 角钉雪花点 + 4px 硬投影
+-- 雪夜主题卡片（主界面 / 选角页 / 商店）：96x96 深蓝 / 深红 / 暖金 9-slice 圣诞装饰卡 + 4px 硬投影
 local NIGHT_CARD_STYLES = {
     night = PX .. "card_night.png",
     blue  = PX .. "card_blue.png",
     red   = PX .. "card_red.png",
+    gold  = PX .. "card_gold.png",
 }
+
+-- 小号雪夜瓦片（48x48，九宫格边距 14）：BP 席位卡 / 底部工具条按钮
+local TILE_STYLES = {
+    blue   = PX .. "tile_blue.png",
+    red    = PX .. "tile_red.png",
+    night  = PX .. "tile_night.png",
+    gold   = PX .. "tile_gold.png",
+    green  = PX .. "tile_green.png",
+    purple = PX .. "tile_purple.png",
+}
+local TILE_SLICE = { 14, 14, 14, 14 }
 
 -- ----------------------------------------------------------------------------
 -- 主题（在 UI.Init 处传入 options.theme）
--- 字体 family "sans" 指向像素字体；normal / bold 同文件（该字体无粗体切）。
+-- 字体 family "sans" 指向像素字体（Fusion Pixel 12px，OFL 协议）；normal / bold 同文件（该字体无粗体切）。
 -- ----------------------------------------------------------------------------
 local function BuildTheme()
     return Theme.ExtendTheme(Theme.defaultTheme, {
@@ -186,8 +198,8 @@ local function BuildTheme()
             {
                 family = "sans",
                 weights = {
-                    normal = "Fonts/NanoPyongHanHei-Regular.ttf",
-                    bold = "Fonts/NanoPyongHanHei-Regular.ttf",
+                    normal = "Fonts/FusionPixel12.ttf",
+                    bold = "Fonts/FusionPixel12.ttf",
                 },
             },
         },
@@ -421,16 +433,72 @@ local function TagProps(kind, props)
     return props
 end
 
+--- 选角卡等卡片式按钮：把按钮背景切到雪夜装饰卡（gold=当前选中 / blue=未选），保留点击与三态逻辑
+---@param btn table
+---@param kind string "gold"|"blue"
+local function ApplyCardButton(btn, kind)
+    if btn == nil or btn.SetProp == nil then return end
+    local img = NIGHT_CARD_STYLES[kind] or NIGHT_CARD_STYLES.blue
+    btn:SetProp("backgroundColor", nil)
+    btn:SetProp("hoverBackgroundColor", nil)
+    btn:SetProp("pressedBackgroundColor", nil)
+    btn:SetProp("backgroundGradient", nil)
+    btn:SetProp("hoverBackgroundGradient", nil)
+    btn:SetProp("pressedBackgroundGradient", nil)
+    btn:SetProp("backgroundImage", img)
+    btn:SetProp("hoverBackgroundImage", img)
+    btn:SetProp("pressedBackgroundImage", img)
+    btn:SetProp("disabledBackgroundImage", img)
+    btn:SetProp("backgroundFit", "sliced")
+    btn:SetProp("backgroundSlice", CARD_SLICE)
+    btn:SetProp("borderWidth", 0)
+    btn:SetProp("borderColor", nil)
+    btn:SetProp("borderRadius", 0)
+    btn:SetProp("boxShadow", PIXEL_SHADOW_CARD)
+    btn:SetProp("pressedBoxShadow", false)
+    btn:SetProp("pressedPadding", nil)
+end
+
+--- 瓦片按钮：底部工具条等小按钮切到雪夜瓦片（48x48 九宫格），保留文字与点击三态
+---@param btn table
+---@param kind string "blue"|"red"|"night"|"gold"|"green"|"purple"
+local function ApplyTileButton(btn, kind)
+    if btn == nil or btn.SetProp == nil then return end
+    local img = TILE_STYLES[kind] or TILE_STYLES.night
+    btn:SetProp("backgroundColor", nil)
+    btn:SetProp("hoverBackgroundColor", nil)
+    btn:SetProp("pressedBackgroundColor", nil)
+    btn:SetProp("backgroundGradient", nil)
+    btn:SetProp("hoverBackgroundGradient", nil)
+    btn:SetProp("pressedBackgroundGradient", nil)
+    btn:SetProp("backgroundImage", img)
+    btn:SetProp("hoverBackgroundImage", img)
+    btn:SetProp("pressedBackgroundImage", img)
+    btn:SetProp("disabledBackgroundImage", img)
+    btn:SetProp("backgroundFit", "sliced")
+    btn:SetProp("backgroundSlice", TILE_SLICE)
+    btn:SetProp("borderWidth", 0)
+    btn:SetProp("borderColor", nil)
+    btn:SetProp("borderRadius", 0)
+    btn:SetProp("boxShadow", PIXEL_SHADOW_BUTTON)
+    btn:SetProp("pressedBoxShadow", false)
+    btn:SetProp("pressedPadding", PRESSED_PADDING)
+end
+
 return {
     TONES = TONES,
     TONE_ALIAS = TONE_ALIAS,
     PICK_TONES = PICK_TONES,
     CARD_STYLE = CARD_STYLE,
+    TILE_STYLES = TILE_STYLES,
+    TILE_SLICE = TILE_SLICE,
     PIXEL_SHADOW_BUTTON = PIXEL_SHADOW_BUTTON,
     PIXEL_SHADOW_CARD = PIXEL_SHADOW_CARD,
     BuildTheme = BuildTheme,
     SmoothButton = SmoothButton,
     ApplyToneToButton = ApplyToneToButton,
+    ApplyCardButton = ApplyCardButton,
+    ApplyTileButton = ApplyTileButton,
     CardPanel = CardPanel,
     NightCardPanel = NightCardPanel,
     ApplyAvatarBox = ApplyAvatarBox,

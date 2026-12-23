@@ -250,76 +250,338 @@ def build_button(tone, state):
 
 
 # ---------------------------------------------------------------------------
-# 卡片（暖白冰卡）：64x64，九宫格边距 24
+# 卡片与雪夜主题卡：96x96，九宫格边距 36（更宽的角区用于圣诞像素装饰）
+# 规则：深墨外描边 2px -> rim 1px -> 顶部高光/积雪 -> 内框线 -> 平涂底
+#       角区：顶部积雪 + 冰凌 + 冬青叶/红浆果 + 金色四角星 + 雪堆；中央拉伸区保持平涂
 # ---------------------------------------------------------------------------
-CARD_SIZE = 64
-CARD_SLICE = 24
+CARD_SIZE = 96
+CARD_SLICE = 36
+CARD_RADIUS = 6
+
+_ORNAMENT = {
+    'holly_d': (14, 88, 56), 'holly_m': (38, 160, 96), 'holly_l': (136, 228, 160),
+    'berry_d': (152, 20, 54), 'berry': (238, 56, 86), 'berry_hi': (255, 190, 202),
+    'gold_d': (164, 92, 16), 'gold': (255, 206, 78), 'gold_hi': (255, 246, 196),
+    'white': (255, 255, 255),
+}
+
+STAR7 = [
+    "...gg...",
+    "..gGGg..",
+    ".gGHHGg.",
+    "gGHWWHGg",
+    "gGHWWHGg",
+    ".gGHHGg.",
+    "..gGGg..",
+    "...gg...",
+]
 
 
-def build_card():
+def _raster_poly(pts, size):
+    """整数多边形像素集合（无抗锯齿）。"""
+    from PIL import ImageDraw
+    m = Image.new('L', (size, size), 0)
+    ImageDraw.Draw(m).polygon(pts, fill=255)
+    px = m.load()
+    return set((x, y) for y in range(size) for x in range(size) if px[x, y] > 0)
+
+
+def _paint_sprites(px, w, h, body, local, grid, ox, oy, flip_x=False, flip_y=False, colors=None):
+    """把 36x36 的局部装饰层按角镜像贴到卡片上（仅 body 内像素）。"""
+    cols = colors or {}
+    for (name, pix) in grid.items():
+        col = cols.get(name)
+        if col is None:
+            continue
+        for (x, y) in pix:
+            dx = (36 - 1 - x) if flip_x else x
+            dy = (36 - 1 - y) if flip_y else y
+            gx, gy = ox + dx, oy + dy
+            if 0 <= gx < w and 0 <= gy < h and body[gy][gx]:
+                px[gx, gy] = (col[0], col[1], col[2], 255)
+
+
+def _decor_layers():
+    """构建 36x36 西北角装饰的若干图层（按名字存像素集合，绘制顺序由调用方控制）。"""
+    O = _ORNAMENT
+    snow = set()
+    snow_sh = set()
+    # 顶部雪檐（角部加厚，中央位置另由 build 绘制整条雪线）
+    for y, x0, x1 in ((3, 3, 35), (4, 4, 34), (5, 5, 31), (6, 6, 27), (7, 7, 22), (8, 8, 17), (9, 9, 13), (10, 11, 11)):
+        for x in range(x0, x1 + 1):
+            snow.add((x, y))
+    for (x, ln) in ((7, 4), (12, 3), (16, 5), (21, 2), (25, 4), (29, 3)):
+        for k in range(ln):
+            snow.add((x, 6 + k))
+        snow_sh.add((x, 6 + ln))
+    # 雪檐下阴影
+    for (x, y) in list(snow):
+        for (dx, dy) in ((0, 1), (1, 1)):
+            q = (x + dx, y + dy)
+            if 0 <= q[0] < 36 and 0 <= q[1] < 36 and q not in snow:
+                snow_sh.add(q)
+    # 冬青叶（两片尖叶，沿对角线展开）
+    leafA = _raster_poly([(9, 19), (12, 15), (19, 11), (27, 9), (34, 9), (31, 14), (26, 18), (19, 21), (13, 23), (10, 22)], 36)
+    leafB = _raster_poly([(9, 20), (12, 18), (18, 20), (25, 23), (33, 28), (30, 32), (23, 32), (16, 29), (11, 24)], 36)
+    holly_edge, holly_fill, holly_hi = set(), set(), set()
+    for leaf, axis in ((leafA, [(10, 20), (33, 10)]), (leafB, [(10, 21), (32, 30)])):
+        for (x, y) in leaf:
+            nb = sum(1 for ddx, ddy in ((1, 0), (-1, 0), (0, 1), (0, -1)) if (x + ddx, y + ddy) not in leaf)
+            if nb:
+                holly_edge.add((x, y))
+            else:
+                holly_fill.add((x, y))
+        # 叶脉高光：沿主轴附近
+        (x0, y0), (x1, y1) = axis
+        for t in range(1, 12):
+            xx = x0 + (x1 - x0) * t / 12.0
+            yy = y0 + (y1 - y0) * t / 12.0
+            for dy in (-1, 0):
+                q = (int(round(xx)), int(round(yy)) + dy)
+                if q in leaf and q not in holly_edge:
+                    holly_hi.add(q)
+    # 浆果三颗（4x4 切角圆果 + 高光）
+    berries = set()
+    berry_hi = set()
+    for (bx, by) in ((10, 24), (16, 28), (22, 24)):
+        for dx, dy in ((1, 0), (2, 0), (0, 1), (3, 1), (0, 2), (3, 2), (1, 3), (2, 3),
+                       (1, 1), (2, 1), (1, 2), (2, 2)):
+            berries.add((bx + dx, by + dy))
+        berry_hi.add((bx + 1, by + 1))
+        berry_hi.add((bx + 1, by + 2))
+    # 金色四角星（8x8 像素星）
+    star = set()
+    star_hi = set()
+    star_d = set()
+    for gy, line in enumerate(STAR7):
+        for gx, ch in enumerate(line):
+            if ch == '.':
+                continue
+            q = (26 + gx, 26 + gy)
+            if ch == 'g':
+                star_d.add(q)
+            elif ch == 'G':
+                star.add(q)
+            else:
+                star_hi.add(q)
+    layers = {
+        'snow': snow, 'snow_sh': snow_sh,
+        'holly_edge': holly_edge, 'holly_fill': holly_fill, 'holly_hi': holly_hi,
+        'berry': berries, 'berry_hi': berry_hi,
+        'gold_d': star_d, 'gold': star, 'gold_hi': star_hi,
+    }
+    return layers
+
+
+_DECOR = _decor_layers()
+# 绘制顺序：雪 -> 冬青 -> 浆果 -> 金星
+_DRAW_ORDER = ('holly_edge', 'holly_fill', 'holly_hi', 'berry', 'berry_hi',
+               'gold_d', 'gold', 'gold_hi', 'snow', 'snow_sh')
+
+
+def _card_paint(px, w, h, p, body, up, down, left, right, upS, leftS):
+    """通用卡片底：墨边 + rim + 高光 + 内框线 + 平涂/阴影带。"""
+    for y in range(h):
+        for x in range(w):
+            if not body[y][x]:
+                continue
+            du, dd, dl, dr = up[y][x], down[y][x], left[y][x], right[y][x]
+            if du == 0:
+                col = p['hi']
+            elif du == 1:
+                col = _mix(p['hi'], p['fill'], 0.55)
+            elif dd == 0:
+                col = p['shade2']
+            elif dd == 1:
+                col = p['shade1']
+            elif dl == 0:
+                col = p['side']
+            elif dr == 0:
+                col = p['shade1']
+            elif du == 6 or dl == 6 or dd == 6 or dr == 6:
+                col = p['frame'] if (du == 6 or dl == 6) else p['shade2']
+            elif du == 7 or dl == 7:
+                col = _mix(p['fill'], p['hi'], 0.35)
+            else:
+                col = p['fill']
+            setpx(px, x, y, col)
+
+
+def _card_ornament(px, w, h, p, body):
+    """叠加 96px 卡片装饰：整条顶部积雪 + 四角圣诞装饰（冬青/浆果/金星/雪堆）。"""
+    O = _ORNAMENT
+    snow = p.get('snow', (232, 244, 255))
+    snow_sh = p.get('snow_sh', (158, 198, 240))
+    cols = {
+        'holly_edge': O['holly_d'], 'holly_fill': O['holly_m'], 'holly_hi': O['holly_l'],
+        'berry': O['berry'], 'berry_hi': O['berry_hi'],
+        'gold_d': O['gold_d'], 'gold': O['gold'], 'gold_hi': O['gold_hi'],
+        'snow': snow, 'snow_sh': snow_sh,
+    }
+    for name in _DRAW_ORDER:
+        _paint_sprites(px, w, h, body, None, {name: _DECOR[name]}, 0, 0, False, False, cols)
+    # 右上角：水平镜像（仅雪与金星的镜像；冬青镜像后在右上角也自然）
+    _paint_sprites(px, w, h, body, None, _DECOR, w - 36, 0, True, False, cols)
+    # 左下 / 右下：垂直镜像（雪堆在底角，金星在下角；冬青翻转过来像垂枝）
+    _paint_sprites(px, w, h, body, None, {k: _DECOR[k] for k in ('snow', 'snow_sh', 'gold_d', 'gold', 'gold_hi')}, 0, h - 36, False, True, cols)
+    _paint_sprites(px, w, h, body, None, {k: _DECOR[k] for k in ('snow', 'snow_sh', 'gold_d', 'gold', 'gold_hi')}, w - 36, h - 36, True, True, cols)
+    # 底边中央雪线（横向纯色，拉伸安全）
+    for x in range(w):
+        for y in range(h - 1, -1, -1):
+            if body[y][x]:
+                px[x, y] = (snow_sh[0], snow_sh[1], snow_sh[2], 255)
+                # 上一行若是 body 也刷成雪
+                if y - 1 >= 0 and body[y - 1][x]:
+                    px[x, y - 1] = (snow[0], snow[1], snow[2], 255)
+                break
+
+
+def build_decor_card(pal, r=CARD_RADIUS):
     w = h = CARD_SIZE
     img = Image.new('RGBA', (w, h), (0, 0, 0, 0))
     px = img.load()
-    r = 4
-    ink = (20, 26, 62)
-    rim = (58, 118, 232)
-    rim_hi = (150, 196, 255)
-    fill = (248, 251, 255)
-    hi = (255, 255, 255)
-    side = (232, 243, 255)
-    shade1 = (214, 232, 252)
-    shade2 = (188, 212, 246)
-    hair = (196, 220, 250)
-    stud = (74, 134, 238)
-    stud_hi = (168, 206, 255)
-
     sil = make_mask(w, h, r, 0)
-    e1 = erode_n(sil, w, h, 1)
     e2 = erode_n(sil, w, h, 2)
     e3 = erode_n(sil, w, h, 3)
     body = e3
     up, down, left, right = edge_dirs(body, w, h)
     upS, downS, leftS, rightS = edge_dirs(sil, w, h)
-
     for y in range(h):
         for x in range(w):
             if not sil[y][x]:
                 continue
             if not e2[y][x]:
-                setpx(px, x, y, ink)
+                setpx(px, x, y, pal['ink'])
+                continue
+            if not body[y][x]:
+                lit = (upS[y][x] <= 3 or leftS[y][x] <= 3)
+                setpx(px, x, y, pal['rim_hi'] if lit else pal['rim'])
+    _card_paint(px, w, h, pal, body, up, down, left, right, upS, leftS)
+    # 整条顶部积雪（九宫格横向拉伸仍为同色横线）
+    for x in range(w):
+        for y in range(h):
+            if body[y][x]:
+                if y <= 4:
+                    px[x, y] = ((pal.get('snow') or (232, 244, 255))[0], (pal.get('snow') or (232, 244, 255))[1], (pal.get('snow') or (232, 244, 255))[2], 255)
+                break
+    _card_ornament(px, w, h, pal, body)
+    return img
+
+
+CREAM_PAL = {
+    'ink': (36, 20, 28), 'rim': (176, 38, 54), 'rim_hi': (255, 190, 146),
+    'fill': (252, 246, 232), 'side': (244, 232, 208), 'hi': (255, 255, 246),
+    'shade1': (236, 218, 186), 'shade2': (202, 172, 136), 'frame': (210, 146, 106),
+    'stud': (198, 52, 62), 'stud_hi': (255, 222, 204),
+    'snow': (246, 252, 255), 'snow_sh': (176, 206, 236),
+}
+
+
+def build_card():
+    """暖白圣诞卡片（96x96，九宫格边距 36）：奶油底 + 红描边 + 冬青/浆果/金星/积雪。"""
+    return build_decor_card(CREAM_PAL)
+
+
+# ---------------------------------------------------------------------------
+# 小号雪夜卡片（BP 席位卡 / 小面板）：48x48，九宫格边距 14
+# 深色底 + 顶部积雪线 + 角部铆钉/雪点 + 硬投影由容器设置
+# ---------------------------------------------------------------------------
+TILE_SIZE = 48
+TILE_SLICE = 14
+
+TILE_PALETTES = {
+    'blue': {
+        'ink': (6, 10, 28), 'rim': (44, 112, 236), 'rim_hi': (146, 206, 255),
+        'fill': (26, 48, 104), 'side': (20, 38, 86), 'hi': (86, 142, 238),
+        'shade1': (16, 32, 76), 'shade2': (8, 18, 48), 'frame': (54, 92, 184),
+        'stud': (190, 226, 255), 'stud_hi': (245, 252, 255),
+        'snow': (232, 246, 255), 'snow_sh': (150, 190, 236),
+    },
+    'red': {
+        'ink': (12, 8, 26), 'rim': (166, 56, 100), 'rim_hi': (255, 162, 188),
+        'fill': (66, 30, 66), 'side': (52, 22, 54), 'hi': (140, 74, 120),
+        'shade1': (46, 18, 48), 'shade2': (28, 10, 32), 'frame': (116, 52, 96),
+        'stud': (255, 214, 150), 'stud_hi': (255, 248, 220),
+        'snow': (255, 234, 242), 'snow_sh': (220, 154, 182),
+    },
+    'night': {
+        'ink': (6, 10, 28), 'rim': (72, 120, 220), 'rim_hi': (168, 218, 255),
+        'fill': (24, 36, 78), 'side': (18, 28, 62), 'hi': (74, 112, 188),
+        'shade1': (16, 26, 58), 'shade2': (10, 16, 40), 'frame': (52, 80, 148),
+        'stud': (255, 206, 96), 'stud_hi': (255, 244, 190),
+        'snow': (234, 246, 255), 'snow_sh': (156, 194, 238),
+    },
+    'gold': {
+        'ink': (44, 20, 8), 'rim': (176, 96, 18), 'rim_hi': (255, 234, 160),
+        'fill': (255, 190, 58), 'side': (236, 152, 32), 'hi': (255, 238, 160),
+        'shade1': (226, 142, 30), 'shade2': (168, 92, 14), 'frame': (206, 120, 24),
+        'stud': (136, 62, 8), 'stud_hi': (255, 250, 214),
+        'snow': (255, 252, 238), 'snow_sh': (238, 204, 142),
+    },
+    'green': {
+        'ink': (8, 20, 14), 'rim': (30, 120, 64), 'rim_hi': (150, 236, 170),
+        'fill': (28, 78, 46), 'side': (20, 60, 36), 'hi': (76, 170, 104),
+        'shade1': (18, 56, 34), 'shade2': (10, 34, 20), 'frame': (46, 110, 72),
+        'stud': (214, 255, 220), 'stud_hi': (245, 255, 246),
+        'snow': (236, 255, 240), 'snow_sh': (150, 224, 176),
+    },
+    'purple': {
+        'ink': (18, 10, 34), 'rim': (76, 52, 170), 'rim_hi': (196, 176, 255),
+        'fill': (56, 40, 126), 'side': (44, 30, 100), 'hi': (124, 100, 218),
+        'shade1': (34, 24, 84), 'shade2': (22, 14, 54), 'frame': (78, 62, 150),
+        'stud': (232, 220, 255), 'stud_hi': (250, 246, 255),
+        'snow': (240, 238, 255), 'snow_sh': (184, 174, 240),
+    },
+}
+
+
+def build_tile(kind):
+    p = TILE_PALETTES[kind]
+    w = h = TILE_SIZE
+    img = Image.new('RGBA', (w, h), (0, 0, 0, 0))
+    px = img.load()
+    r = 4
+    sil = make_mask(w, h, r, 0)
+    e2 = erode_n(sil, w, h, 2)
+    e3 = erode_n(sil, w, h, 3)
+    body = e3
+    up, down, left, right = edge_dirs(body, w, h)
+    upS, downS, leftS, rightS = edge_dirs(sil, w, h)
+    for y in range(h):
+        for x in range(w):
+            if not sil[y][x]:
+                continue
+            if not e2[y][x]:
+                setpx(px, x, y, p['ink'])
                 continue
             if not body[y][x]:
                 lit = (upS[y][x] <= 2 or leftS[y][x] <= 2)
-                setpx(px, x, y, rim_hi if lit else rim)
+                setpx(px, x, y, p['rim_hi'] if lit else p['rim'])
                 continue
             du, dd, dl, dr = up[y][x], down[y][x], left[y][x], right[y][x]
-            col = fill
             if du == 0:
-                col = hi
+                col = p['snow']
+            elif du == 1:
+                col = p['snow_sh'] if (x < 10 or x >= w - 10) else p['hi']
             elif dd == 0:
-                col = shade2
+                col = p['shade2']
             elif dd == 1:
-                col = shade1
+                col = p['shade1']
             elif dl == 0:
-                col = side
+                col = p['side']
             elif dr == 0:
-                col = shade1
-            elif du == 2 or dd == 2 or dl == 2 or dr == 2:
-                col = hair
+                col = p['shade1']
+            else:
+                col = p['fill']
             setpx(px, x, y, col)
-
-    # 四角 2x2 蓝色钉 + 1px 高光（位于发丝线拐角，九宫格角内）
-    for (cx, cy, hx, hy) in (
-        (5, 5, 5, 5),                 # 左上
-        (w - 7, 5, w - 7, 5),         # 右上
-        (5, h - 7, 5, h - 7),         # 左下
-        (w - 7, h - 7, w - 7, h - 7), # 右下
-    ):
-        setpx(px, cx, cy, stud)
-        setpx(px, cx + 1, cy, stud)
-        setpx(px, cx, cy + 1, stud)
-        setpx(px, cx + 1, cy + 1, stud)
-        setpx(px, hx, hy, stud_hi)
+    # \u56db\u89d2 2x2 \u94c6\u9489\uff08\u4f4d\u4e8e 14px \u89d2\u5207\u7247\u5185\uff09
+    for (cx, cy) in ((5, 5), (w - 7, 5), (5, h - 7), (w - 7, h - 7)):
+        setpx(px, cx, cy, p['stud']); setpx(px, cx + 1, cy, p['stud'])
+        setpx(px, cx, cy + 1, p['stud']); setpx(px, cx + 1, cy + 1, p['stud'])
+        setpx(px, cx, cy, p['stud_hi'])
+    # \u89d2\u90e8\u96ea\u70b9
+    for (sx, sy) in ((9, 4), (10, 5), (w - 10, 4), (w - 11, 5), (5, 9), (w - 6, 9), (9, h - 5), (w - 10, h - 5)):
+        setpx(px, sx, sy, p['snow'])
     return img
 
 
@@ -663,86 +925,51 @@ def build_heart(full):
 
 
 # ---------------------------------------------------------------------------
-# 雪夜主题卡片（主界面 / 选角页）：64x64，九宫格边距 24（深蓝/深红底 + 冰蓝描边 + 角钉 + 角部雪花点）
+# 雪夜主题卡片（主界面 / 选角页 / 商店）：96x96，九宫格边距 36
+# 深蓝/深红/暖金底 + 冰蓝或暖金描边 + 内框线 + 圣诞角落装饰
 # ---------------------------------------------------------------------------
 CARD_PALETTES = {
     'night': {
-        'ink': (6, 10, 28), 'rim': (72, 120, 220), 'rim_hi': (150, 206, 255),
-        'fill': (24, 34, 72), 'side': (18, 28, 60), 'hi': (64, 98, 168),
-        'shade1': (16, 24, 54), 'shade2': (10, 16, 38), 'frame': (46, 70, 130),
-        'stud': (255, 206, 96), 'stud_hi': (255, 244, 190), 'snow': (214, 240, 255),
+        'ink': (6, 10, 28), 'rim': (72, 120, 220), 'rim_hi': (168, 218, 255),
+        'fill': (24, 36, 78), 'side': (18, 28, 62), 'hi': (74, 112, 188),
+        'shade1': (16, 26, 58), 'shade2': (10, 16, 40), 'frame': (52, 80, 148),
+        'stud': (255, 206, 96), 'stud_hi': (255, 244, 190),
+        'snow': (234, 246, 255), 'snow_sh': (156, 194, 238),
     },
     'blue': {
-        'ink': (6, 10, 28), 'rim': (40, 104, 230), 'rim_hi': (128, 192, 255),
-        'fill': (20, 40, 92), 'side': (16, 32, 78), 'hi': (72, 128, 230),
-        'shade1': (14, 28, 68), 'shade2': (8, 18, 48), 'frame': (44, 78, 162),
-        'stud': (190, 226, 255), 'stud_hi': (245, 252, 255), 'snow': (224, 244, 255),
+        'ink': (6, 10, 28), 'rim': (40, 104, 230), 'rim_hi': (140, 200, 255),
+        'fill': (20, 42, 98), 'side': (16, 34, 82), 'hi': (78, 134, 238),
+        'shade1': (14, 30, 72), 'shade2': (8, 18, 50), 'frame': (48, 86, 178),
+        'stud': (190, 226, 255), 'stud_hi': (245, 252, 255),
+        'snow': (236, 247, 255), 'snow_sh': (156, 194, 238),
     },
     'red': {
-        'ink': (12, 8, 26), 'rim': (160, 54, 96), 'rim_hi': (255, 150, 176),
-        'fill': (56, 24, 56), 'side': (44, 18, 46), 'hi': (124, 64, 104),
-        'shade1': (40, 16, 42), 'shade2': (26, 10, 30), 'frame': (104, 46, 86),
-        'stud': (255, 214, 150), 'stud_hi': (255, 248, 220), 'snow': (255, 226, 236),
+        'ink': (12, 8, 26), 'rim': (160, 54, 96), 'rim_hi': (255, 158, 184),
+        'fill': (60, 26, 60), 'side': (48, 20, 50), 'hi': (132, 68, 112),
+        'shade1': (42, 18, 46), 'shade2': (28, 10, 32), 'frame': (112, 50, 92),
+        'stud': (255, 214, 150), 'stud_hi': (255, 248, 220),
+        'snow': (255, 236, 244), 'snow_sh': (224, 158, 186),
+    },
+    'gold': {
+        'ink': (44, 20, 8), 'rim': (176, 96, 18), 'rim_hi': (255, 234, 160),
+        'fill': (255, 190, 58), 'side': (236, 152, 32), 'hi': (255, 238, 160),
+        'shade1': (226, 142, 30), 'shade2': (168, 92, 14), 'frame': (206, 120, 24),
+        'stud': (136, 62, 8), 'stud_hi': (255, 250, 214),
+        'snow': (255, 252, 238), 'snow_sh': (238, 204, 142),
     },
 }
 
 
 def build_card_night(pal_key):
     p = CARD_PALETTES[pal_key]
-    w = h = CARD_SIZE
-    img = Image.new('RGBA', (w, h), (0, 0, 0, 0))
+    img = build_decor_card(p, r=CARD_RADIUS)
     px = img.load()
-    r = 5
-    sil = make_mask(w, h, r, 0)
-    e2 = erode_n(sil, w, h, 2)
-    e3 = erode_n(sil, w, h, 3)
-    body = e3
-    up, down, left, right = edge_dirs(body, w, h)
-    upS, downS, leftS, rightS = edge_dirs(sil, w, h)
-    for y in range(h):
-        for x in range(w):
-            if not sil[y][x]:
-                continue
-            if not e2[y][x]:
-                setpx(px, x, y, p['ink'])
-                continue
-            if not body[y][x]:
-                lit = (upS[y][x] <= 3 or leftS[y][x] <= 3)
-                setpx(px, x, y, p['rim_hi'] if lit else p['rim'])
-                continue
-            du, dd, dl, dr = up[y][x], down[y][x], left[y][x], right[y][x]
-            if du == 0:
-                col = p['hi']
-            elif du == 1:
-                col = _mix(p['hi'], p['fill'], 0.55)
-            elif dd == 0:
-                col = p['shade2']
-            elif dd == 1:
-                col = p['shade1']
-            elif dl == 0:
-                col = p['side']
-            elif dr == 0:
-                col = p['shade1']
-            elif du == 3 or dl == 3 or dd == 3 or dr == 3:
-                col = p['frame'] if (du == 3 or dl == 3) else p['shade1']
-            else:
-                col = p['fill']
-            setpx(px, x, y, col)
-    # 四角 2x2 钉 + 高光
-    for (cx, cy) in ((7, 7), (w - 9, 7), (7, h - 9), (w - 9, h - 9)):
-        setpx(px, cx, cy, p['stud']); setpx(px, cx + 1, cy, p['stud'])
-        setpx(px, cx, cy + 1, p['stud']); setpx(px, cx + 1, cy + 1, p['stud'])
+    # 四角铆钉高光（保留像素铆钉元素）
+    for (cx, cy) in ((6, 6), (CARD_SIZE - 8, 6), (6, CARD_SIZE - 8), (CARD_SIZE - 8, CARD_SIZE - 8)):
+        setpx(px, cx, cy, p['stud'])
+        setpx(px, cx + 1, cy, p['stud'])
+        setpx(px, cx, cy + 1, p['stud'])
         setpx(px, cx, cy, p['stud_hi'])
-    # 角部像素雪花点（只落在 24px 角切片内，中央拉伸不会重复）
-    snow = p['snow']
-    for (sx, sy) in (
-        (13, 12), (12, 13), (14, 13), (13, 14), (16, 9), (10, 17),
-        (w - 14, 12), (w - 15, 13), (w - 13, 13), (w - 14, 14), (w - 17, 9), (w - 11, 17),
-        (13, h - 13), (12, h - 14), (14, h - 14), (13, h - 15), (9, h - 18), (17, h - 10),
-        (w - 14, h - 13), (w - 15, h - 14), (w - 13, h - 14), (w - 14, h - 15),
-        (w - 10, h - 18), (w - 18, h - 10),
-    ):
-        setpx(px, sx, sy, snow)
     return img
 
 
@@ -761,7 +988,9 @@ def generate():
         made.append(save(build_button(DISABLED, 'disabled'), UI_DIR, 'btn_%s_disabled.png' % key))
 
     made.append(save(build_card(), UI_DIR, 'card_light.png'))
-    for key in ('night', 'blue', 'red'):
+    for k in ('blue', 'red', 'night', 'gold', 'green', 'purple'):
+        made.append(save(build_tile(k), UI_DIR, 'tile_%s.png' % k))
+    for key in ('night', 'blue', 'red', 'gold'):
         made.append(save(build_card_night(key), UI_DIR, 'card_%s.png' % key))
     made.append(save(build_badge(TONES['gold']), UI_DIR, 'badge_gold.png'))
     made.append(save(build_badge(TONES['blue']), UI_DIR, 'badge_blue.png'))

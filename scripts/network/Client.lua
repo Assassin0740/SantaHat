@@ -102,8 +102,8 @@ function Client.Start()
         return
     end
     -- 局内文字统一用像素字体（与菜单/HUD 一致）；加载失败回退 MiSans
-    if not Util.CreateFont(nvg_, "sans", "Fonts/NanoPyongHanHei-Regular.ttf") then
-        Util.CreateFont(nvg_, "sans", "Fonts/MiSans-Regular.ttf")
+    if not Util.CreateFont(nvg_, "sans", "Fonts/FusionPixel12.ttf") then
+        Util.CreateFont(nvg_, "sans", "Fonts/NanoPyongHanHei-Regular.ttf")
     end
 
     -- 客户端不建物理：只拿静态几何用于渲染

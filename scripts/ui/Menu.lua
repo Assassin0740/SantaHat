@@ -1367,15 +1367,15 @@ end
 local function ApplyPickCardTone(card, isSelected)
     if card == nil then return end
     local tone = isSelected and BTN_TONES.gold or BTN_TONES.blue
-    ApplyToneToButton(card.btn, tone)
+    require("config.UiSkin").ApplyCardButton(card.btn, isSelected and "gold" or "blue")
     if isSelected then
         card.nameLabel:SetFontColor({ 104, 44, 0, 255 })
         card.roleLabel:SetFontColor({ 132, 66, 4, 255 })
         card.traitLabel:SetFontColor({ 148, 86, 20, 255 })
     else
-        card.nameLabel:SetFontColor({ 255, 255, 255, 255 })
-        card.roleLabel:SetFontColor({ 232, 246, 255, 255 })
-        card.traitLabel:SetFontColor({ 220, 240, 255, 255 })
+        card.nameLabel:SetFontColor({ 248, 252, 255, 255 })
+        card.roleLabel:SetFontColor({ 188, 222, 255, 255 })
+        card.traitLabel:SetFontColor({ 158, 194, 240, 255 })
     end
 end
 
@@ -1411,7 +1411,7 @@ local function SlotCard(index)
         text = "",
         fontSize = 15,
         fontWeight = "bold",
-        fontColor = BROWN_DARK,
+        fontColor = { 248, 252, 255, 255 },
         textAlign = "left",
         whiteSpace = "nowrap",
     }
@@ -1419,10 +1419,11 @@ local function SlotCard(index)
         text = "",
         fontSize = 12,
         fontWeight = "bold",
-        fontColor = BROWN_SOFT,
+        fontColor = { 184, 214, 250, 255 },
         textAlign = "left",
         whiteSpace = "nowrap",
     }
+    local slotTile = require("config.UiSkin")
     local card = UI.Panel {
         id = "bpSlot" .. index,
         flexDirection = "row",
@@ -1431,9 +1432,9 @@ local function SlotCard(index)
         height = 62,
         paddingHorizontal = 8,
         borderRadius = 0,
-        borderWidth = 2,
-        borderColor = PICK_TONES[1].rim,
-        backgroundColor = PICK_TONES[1].cardFill,
+        backgroundImage = (camp == "blue") and slotTile.TILE_STYLES.blue or slotTile.TILE_STYLES.red,
+        backgroundFit = "sliced",
+        backgroundSlice = slotTile.TILE_SLICE,
         boxShadow = PICK_TONES[1].shadow,
         children = {
             avatarBox,
@@ -1505,14 +1506,15 @@ local function TeamGroup(camp, titleText, indices)
         fontSize = 14,
         fontWeight = "bold",
         fontColor = isBlue and { 140, 210, 255, 255 } or { 255, 164, 180, 255 },
-        textAlign = "left",
+        textAlign = "center",
+        paddingTop = 6,
         paddingHorizontal = 4,
     }
     local slotContainer = UI.Panel {
         id = "bpSlots_" .. camp,
         flexDirection = "column",
         gap = 6,
-        paddingTop = 32,
+        paddingTop = 26,
         alignItems = "stretch",
     }
     for _, idx in ipairs(indices) do
@@ -1557,9 +1559,11 @@ local function RefreshBP()
         slot.toneKey = tone.key
         slot.nameLabel:SetText(c.displayName)
         slot.roleLabel:SetText(c.role)
-        slot.nameLabel:SetFontColor(tone.text)
-        slot.card:SetProp("borderColor", tone.rim)
-        slot.card:SetProp("backgroundColor", tone.cardFill)
+        slot.nameLabel:SetFontColor({ 248, 252, 255, 255 })
+        slot.roleLabel:SetFontColor((slot.camp == "blue") and { 164, 212, 255, 255 } or { 255, 190, 204, 255 })
+        slot.card:SetProp("backgroundImage", (slot.camp == "blue") and require("config.UiSkin").TILE_STYLES.blue or require("config.UiSkin").TILE_STYLES.red)
+        slot.card:SetProp("backgroundFit", "sliced")
+        slot.card:SetProp("backgroundSlice", require("config.UiSkin").TILE_SLICE)
         slot.card:SetProp("boxShadow", tone.shadow)
         slot.card:SetProp("backgroundGradient", nil)
         slot.avatarBox:SetProp("backgroundColor", tone.avatarFill)
@@ -1961,6 +1965,12 @@ function Menu.Build()
     if difficultyButton_ ~= nil then footerChildren[#footerChildren + 1] = difficultyButton_ end
     footerChildren[#footerChildren + 1] = modeButton_
     footerChildren[#footerChildren + 1] = confirmButton_
+    -- 底部按钮统一换成雪夜瓦片（与整页像素卡片同套框架：顶部积雪 / 四角铆钉 / 墨线描边）
+    local footerSkin = require("config.UiSkin")
+    footerSkin.ApplyTileButton(backButton_, "blue")
+    if difficultyButton_ ~= nil then footerSkin.ApplyTileButton(difficultyButton_, "green") end
+    footerSkin.ApplyTileButton(modeButton_, "blue")
+    footerSkin.ApplyTileButton(confirmButton_, "gold")
     local bpFooterRow_ = UI.Panel {
         id = "bpFooter",
         flexShrink = 0,
@@ -2069,11 +2079,9 @@ function Menu.Build()
         width = "100%",
         height = "100%",
         pointerEvents = "auto",
-        backgroundGradient = {
-            direction = "to-bottom",
-            from = { 10, 24, 58, 255 },
-            to = { 22, 44, 94, 255 },
-        },
+        backgroundColor = { 10, 18, 44, 255 },
+        backgroundImage = Settings.Textures.BackdropPixel,
+        backgroundFit = "cover",
         children = { bpCard_ },
     }
 
@@ -3261,7 +3269,7 @@ function Menu.Build()
         text = Text.shopTitle,
         fontSize = 28,
         fontWeight = "bold",
-        fontColor = BROWN_DARK,
+        fontColor = { 172, 30, 52, 255 },
         textAlign = "left",
         whiteSpace = "nowrap",
     }
@@ -4004,7 +4012,7 @@ end
 ---@param availH number 扣除安全区后的可用高
 ---@return table
 local function ShopDensityConfig(compact, isMobile, vw, vh, availW, availH)
-    local pad = compact and 10 or 18
+    local pad = compact and 12 or 26
     local gap = compact and 6 or 10
     local headerH = compact and 42 or 52
     local tabH = compact and 44 or 50
@@ -4019,7 +4027,7 @@ local function ShopDensityConfig(compact, isMobile, vw, vh, availW, availH)
     if pageH < 120 then pageH = 120 end
 
     -- 角色商店：4 列卡片；立绘大小按「一屏可见 4 列 × 2 行」反推（手机矮屏保底后靠上下滚动）
-    local gridGap = compact and 8 or 12
+    local gridGap = compact and 6 or 12
     local cardPad = compact and 8 or 10
     local nameFont = compact and 14 or 18
     local roleFont = compact and 9 or 11
@@ -4348,9 +4356,9 @@ function Menu._BPPickGridConfig(compact, innerW, vh, availH)
     end
     local rows = math.ceil(n / cols)
     if itemW > maxItemW then itemW = maxItemW end
-    local minH = compact and 88 or 118
+    local minH = compact and 88 or 128
     local maxH = compact and 132 or 214
-    local itemH = compact and 96 or 128
+    local itemH = compact and 100 or 152
     if type(availH) == "number" and availH > 0 then
         local fit = math.floor((availH - 20 - (rows - 1) * rowGap) / rows)
         if fit > itemH then itemH = fit end
@@ -4368,10 +4376,10 @@ function Menu._BPPickGridConfig(compact, innerW, vh, availH)
         cfg.padV, cfg.padH = 3, 3
         cfg.contentGap = 2
     else
-        cfg.avatar = math.max(36, math.min(64, math.floor(math.min(itemW * 0.45, itemH * 0.36))))
-        cfg.nameFont, cfg.roleFont, cfg.traitFont = 15, 11, 9
-        cfg.padV, cfg.padH = 5, 5
-        cfg.contentGap = 2
+        cfg.avatar = math.max(36, math.min(68, math.floor(math.min(itemW * 0.46, itemH * 0.38))))
+        cfg.nameFont, cfg.roleFont, cfg.traitFont = 16, 11, 10
+        cfg.padV, cfg.padH = 7, 6
+        cfg.contentGap = 4
     end
     return cfg
 end
@@ -4477,7 +4485,14 @@ ApplyDensity = function()
             local root = box and box.teamRoot
             if root ~= nil then
                 root:SetProp("width", teamW)
-                root:SetProp("padding", teamPad)
+                root:SetProp("paddingLeft", teamPad)
+                root:SetProp("paddingRight", teamPad)
+                root:SetProp("paddingBottom", teamPad)
+                root:SetProp("paddingTop", compact and 18 or 24)
+            end
+            local teamLabel = bpTeamLabels_[camp]
+            if teamLabel ~= nil then
+                teamLabel:SetProp("fontSize", compact and 12 or 14)
             end
         end
         local centerW = cardInnerW - teamW * 2 - bodyGap * 2
@@ -4536,9 +4551,9 @@ ApplyDensity = function()
     compactApplied_ = compact
 
     -- 主界面：顶部玩家信息 / 中央半透明主卡 / 底部悬浮快捷坞
-    homeCard_:SetProp("paddingVertical", compact and 6 or 20)
+    homeCard_:SetProp("paddingVertical", compact and 4 or 20)
     homeCard_:SetProp("paddingHorizontal", compact and 16 or 24)
-    homeCard_:SetProp("gap", compact and 4 or 12)
+    homeCard_:SetProp("gap", compact and 3 or 12)
     homeCard_:SetProp("borderRadius", 0)
     if Menu._ui.splashLogo then
         Menu._ui.splashLogo:SetProp("width", compact and 300 or 520)
@@ -4576,7 +4591,7 @@ ApplyDensity = function()
         local box = bpSlotGroups_[camp]
         if box then
             box:SetProp("gap", compact and 3 or 6)
-            box:SetProp("paddingTop", compact and 26 or 32)
+            box:SetProp("paddingTop", 26)
         end
         local lbl = bpTeamLabels_[camp]
         if lbl then SetLabelFont(lbl, compact and 12 or 14) end

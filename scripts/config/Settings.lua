@@ -738,10 +738,10 @@ Settings.IntroFx = {
 Settings.MobileFit = {
     -- BP 选角面板：四边内边距（基准像素兜底值；实际 = 安全区 insets + 兜底内边距）
     BpPanel = {
-        PaddingTop = 12,
-        PaddingRight = 16,
-        PaddingBottom = 14,
-        PaddingLeft = 16,
+        PaddingTop = 26,
+        PaddingRight = 24,
+        PaddingBottom = 20,
+        PaddingLeft = 24,
     },
 
     -- 虚拟摇杆 / 按键：相对屏幕内侧边缘的锚点偏移（基准像素；安全区 insets 再向内侧叠加）

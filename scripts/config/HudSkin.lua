@@ -4,14 +4,14 @@
 --
 -- 字体说明：family "sans" 与共享 UI.Init 主题保持一致；HUD 侧不改主题，
 -- 只在 Hud.lua 里按此表取字体与配色。若主题注册表中缺省 "sans"，
--- Hud.lua 会兜底把 Fonts/NanoPyongHanHei-Regular.ttf 登记到该 family。
+-- Hud.lua 会兜底把 Fonts/FusionPixel12.ttf 登记到该 family。
 -- ============================================================================
 
 local HudSkin = {}
 
--- 字体（主题 fonts 声明 family "sans" -> Fonts/NanoPyongHanHei-Regular.ttf）
+-- 字体（主题 fonts 声明 family "sans" -> Fonts/FusionPixel12.ttf，Fusion Pixel 12px 像素体）
 HudSkin.fontFamily = "sans"
-HudSkin.fontPath = "Fonts/NanoPyongHanHei-Regular.ttf"
+HudSkin.fontPath = "Fonts/FusionPixel12.ttf"
 
 -- PixelForge 配色 token {r, g, b, a}
 HudSkin.color = {
