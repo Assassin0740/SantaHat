@@ -8,7 +8,7 @@ local Util = require("core.Util")
 local Viewport = require("core.Viewport")
 local SafeArea = require("core.SafeArea")
 
-local VirtualControls = {}
+local VirtualControls = require("urhox-libs/UI/VirtualControls")
 
 local Input = {}
 
