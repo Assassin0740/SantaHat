@@ -64,10 +64,12 @@ Standalone.onTick = function(dt)
         Check("help_visible", Menu.IsHelpVisible() == true, "visible=" .. tostring(Menu.IsHelpVisible()))
         Check("help_buttons", hs.page == 1 and hs.pageCount == 3 and hs.prevVisible == false
             and hs.nextText == Text.helpNext and hs.okButtonText == Text.gotIt
-            and hs.nextIsTutorial == false,
-            string.format("page=%s/%s prevVis=%s next=%s ok=%s", tostring(hs.page),
-                tostring(hs.pageCount), tostring(hs.prevVisible), tostring(hs.nextText),
-                tostring(hs.okButtonText)))
+            and hs.nextIsTutorial == false
+            and hs.okButtonVisible == false and hs.okRowVisible == false
+            and hs.tutorialRequired == true,
+            string.format("page=%s/%s prevVis=%s next=%s ok=%s okVis=%s",
+                tostring(hs.page), tostring(hs.pageCount), tostring(hs.prevVisible),
+                tostring(hs.nextText), tostring(hs.okButtonText), tostring(hs.okButtonVisible)))
         Check("help_no_middle_dot",
             not HasDot(hs.goalText) and not HasDot(hs.pageTitle) and not HasDot(hs.prevText)
             and not HasDot(hs.nextText) and not HasDot(hs.pageIndicatorText)
@@ -93,8 +95,10 @@ Standalone.onTick = function(dt)
         local sim = Standalone.GetSim()
         local me = Standalone.GetLocalPlayer()
         local ts = Tutorial.GetState()
-        Check("start_tutorial_click", clicked == true and Menu.IsHelpVisible() == false,
-            string.format("clicked=%s helpVis=%s", tostring(clicked), tostring(Menu.IsHelpVisible())))
+        Check("start_tutorial_click", clicked == true and Menu.IsHelpVisible() == false
+            and Profile.Get().tutorialSeen == true,
+            string.format("clicked=%s helpVis=%s tutorialSeen=%s", tostring(clicked),
+                tostring(Menu.IsHelpVisible()), tostring(Profile.Get().tutorialSeen)))
         Check("tutorial_match_state", sim ~= nil and sim.state == sim.STATE.Countdown
             and sim.tutorial == true and sim.mode == "team",
             string.format("state=%s tutorial=%s mode=%s", tostring(sim and sim.state),

@@ -427,14 +427,16 @@ Standalone.onTick = function(dt)
         local duelOk = Menu.GetMode() == "duel" and Standalone.GetMode() == "duel"
         Menu.ToggleMode()
         local hs = Menu.GetHomeState()
+        local selId = nil
+        for _, b in ipairs(hs.modeButtons or {}) do
+            if b.selected then selId = b.id end
+        end
         Check("menu_mode_cycle_brawl", duelOk and Menu.GetMode() == "brawl"
-            and Standalone.GetMode() == "brawl"
-            and hs.startText == Text.startBrawlButton
-            and string.find(tostring(hs.modeTag), "乱斗", 1, true) ~= nil
+            and Standalone.GetMode() == "brawl" and selId == "brawl"
             and Menu.IsDifficultyVisible() == true and Menu.IsModeHintVisible() == false,
-            string.format("mode=%s game=%s start=%s tag=%s",
-                tostring(Menu.GetMode()), tostring(Standalone.GetMode()),
-                tostring(hs.startText), tostring(hs.modeTag)))
+            string.format("mode=%s game=%s selected=%s diff=%s hint=%s",
+                tostring(Menu.GetMode()), tostring(Standalone.GetMode()), tostring(selId),
+                tostring(Menu.IsDifficultyVisible()), tostring(Menu.IsModeHintVisible())))
         if #(M.TeamSpawns or {}) == 0 then
             P("WARN missing BrawlMap.TeamSpawns")
         end

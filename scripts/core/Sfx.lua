@@ -1,6 +1,8 @@
 -- ============================================================================
 -- Sfx.lua — 游戏音效 / 背景音乐
--- 核心 4 个原素材与 3 首 BGM 来自 戳你泡泡一(KickBubble) / 戳你泡泡二(Split Mask)；
+-- 核心 4 个原素材与 2 首 BGM 来自 戳你泡泡一(KickBubble) / 戳你泡泡二(Split Mask)：
+--   bgm_menu（菜单）+ bgm_battle（原获胜曲裁剪首尾静音后，作为对战与结算共用的循环曲）；
+--   原 150BPM 对战胜负分轨已取消，结算不再切歌，音乐无缝连续循环。
 -- 其余缺失场景音效取自 Kenney CC0 素材包（interface-sounds / impact-sounds /
 -- digital-audio / rpg-audio），并统一叠入戳你泡泡 pop/slash 纹理、统一 44.1kHz 单声道
 -- 与 -3dBFS 峰值规格，听感与原有泡泡音效保持同一套轻快卡通风格。
@@ -89,15 +91,15 @@ end
 
 local MUSIC_REGISTRY = {
     menu   = { name = "bgm_menu",   path = "audio/bgm_menu.mp3" },
+    -- 对战/结算共用一首：原获胜曲裁掉首尾静音，按 16 小节（29.538s）无缝循环
     battle = { name = "bgm_battle", path = "audio/bgm_battle.mp3" },
-    over   = { name = "bgm_over",   path = "audio/bgm_over.mp3" },
 }
 
 local STATE_TRACK = {
     [0] = "menu",
     [1] = "battle",
     [2] = "battle",
-    [3] = "over",
+    [3] = "battle",   -- 结算沿用对战曲，不切歌
 }
 
 -- ----------------------------------------------------------------------------
@@ -307,7 +309,7 @@ function Sfx.Play(name, opts)
     end
 end
 
---- 切换背景音乐曲目（"menu" | "battle" | "over" | nil）；音乐关闭时只记录目标曲目
+--- 切换背景音乐曲目（"menu" | "battle" | nil）；音乐关闭时只记录目标曲目
 ---@param track string|nil
 function Sfx.PlayMusic(track)
     if track ~= nil and MUSIC_REGISTRY[track] == nil then track = nil end
@@ -315,7 +317,7 @@ function Sfx.PlayMusic(track)
     SyncMusic()
 end
 
---- 按对局状态切换 BGM：0 选角/菜单 → menu；1/2 倒计时/对局 → battle；3 结算 → over
+--- 按对局状态切换 BGM：0 选角/菜单 → menu；1/2 倒计时/对局 → battle；3 结算仍为 battle（连续循环不切歌）
 ---@param state integer
 function Sfx.OnState(state)
     Sfx.PlayMusic(STATE_TRACK[state] or "menu")

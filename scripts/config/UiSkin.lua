@@ -17,6 +17,59 @@
 local UI = require("urhox-libs/UI")
 local Theme = require("urhox-libs/UI/Core/Theme")
 
+-- 九宫格拼缝修复：线上 urhox-libs 的 9-slice 把切片画成 9 个独立矩形，相邻边各有 50% 抗锯齿覆盖，
+-- 拼缝处会透出父容器底色形成 1~2px 亮线（蓝卡上尤其明显）。这里覆盖 Widget.RenderSlicedImage，
+-- 让非最右/最下侧的切片向右下多铺 1 个基准像素（图案映射不变，不拉伸内容），由后画的相邻切片覆盖接缝。
+do
+    local ok, Widget = pcall(require, "urhox-libs/UI/Core/Widget")
+    if ok and Widget and Widget.RenderSlicedImage and not Widget.RenderSlicedImageSeamPatch then
+        Widget.RenderSlicedImageSeamPatch = true
+        function Widget:RenderSlicedImage(nvg, imgHandle, imgW, imgH, l, slice, radius, tint, opacity)
+            local top, right, bottom, left = slice[1] or 0, slice[2] or 0, slice[3] or 0, slice[4] or 0
+            local srcTop, srcRight, srcBottom, srcLeft = top, right, bottom, left
+            local x, y, w, h = l.x, l.y, l.w, l.h
+            local centerW = w - left - right
+            local centerH = h - top - bottom
+            local srcCenterW = imgW - srcLeft - srcRight
+            local srcCenterH = imgH - srcTop - srcBottom
+            opacity = opacity ~= nil and opacity or 1
+            local tintColor = tint and nvgRGBA(tint[1], tint[2], tint[3],
+                math.floor((tint[4] or 255) * opacity)) or nil
+
+            local function drawSlice(dx, dy, dw, dh, sx, sy, sw, sh)
+                if dw <= 0 or dh <= 0 or sw <= 0 or sh <= 0 then return end
+                local scaleX = dw / sw
+                local scaleY = dh / sh
+                local ox = dx - sx * scaleX
+                local oy = dy - sy * scaleY
+                local imgPaint
+                if tintColor then
+                    imgPaint = nvgImagePatternTinted(nvg, ox, oy, imgW * scaleX, imgH * scaleY, 0, imgHandle, tintColor)
+                else
+                    imgPaint = nvgImagePattern(nvg, ox, oy, imgW * scaleX, imgH * scaleY, 0, imgHandle, opacity)
+                end
+                local extW = (dx + dw < x + w - 0.01) and math.min(1, x + w - dx - dw) or 0
+                local extH = (dy + dh < y + h - 0.01) and math.min(1, y + h - dy - dh) or 0
+                nvgBeginPath(nvg)
+                nvgRect(nvg, dx, dy, dw + extW, dh + extH)
+                nvgFillPaint(nvg, imgPaint)
+                nvgFill(nvg)
+            end
+
+            drawSlice(x, y, left, top, 0, 0, srcLeft, srcTop)
+            drawSlice(x + left, y, centerW, top, srcLeft, 0, srcCenterW, srcTop)
+            drawSlice(x + left + centerW, y, right, top, imgW - srcRight, 0, srcRight, srcTop)
+            drawSlice(x, y + top, left, centerH, 0, srcTop, srcLeft, srcCenterH)
+            drawSlice(x + left, y + top, centerW, centerH, srcLeft, srcTop, srcCenterW, srcCenterH)
+            drawSlice(x + left + centerW, y + top, right, centerH, imgW - srcRight, srcTop, srcRight, srcCenterH)
+            drawSlice(x, y + top + centerH, left, bottom, 0, imgH - srcBottom, srcLeft, srcBottom)
+            drawSlice(x + left, y + top + centerH, centerW, bottom, srcLeft, imgH - srcBottom, srcCenterW, srcBottom)
+            drawSlice(x + left + centerW, y + top + centerH, right, bottom,
+                imgW - srcRight, imgH - srcBottom, srcRight, srcBottom)
+        end
+    end
+end
+
 local PX = "image/ui/px/"
 
 -- 硬投影（无模糊）：按钮 3px，卡片 4px，徽章 3px
@@ -114,6 +167,13 @@ local CARD_STYLE = {
     borderWidth = 0,
     radius = 0,
     shadow = PIXEL_SHADOW_CARD,
+}
+
+-- 雪夜主题卡片（主界面 / 选角页）：深蓝 / 深红像素卡 9-slice + 冰蓝描边 + 角钉雪花点 + 4px 硬投影
+local NIGHT_CARD_STYLES = {
+    night = PX .. "card_night.png",
+    blue  = PX .. "card_blue.png",
+    red   = PX .. "card_red.png",
 }
 
 -- ----------------------------------------------------------------------------
@@ -283,6 +343,26 @@ local function CardPanel(props)
     return props
 end
 
+--- 雪夜主题卡片 props：深色像素卡 9-slice（主界面主卡 / 选角页整页 / 蓝红队伍面板）
+---@param kind string "night"|"blue"|"red"
+---@param props table?
+---@return table
+local function NightCardPanel(kind, props)
+    props = props or {}
+    props.backgroundColor = nil
+    props.backgroundGradient = nil
+    props.backgroundImage = NIGHT_CARD_STYLES[kind] or NIGHT_CARD_STYLES.night
+    props.backgroundFit = "sliced"
+    props.backgroundSlice = CARD_SLICE
+    props.borderRadius = 0
+    props.borderWidth = 0
+    props.borderColor = nil
+    props.boxShadow = {
+        { x = 4, y = 4, blur = 0, spread = 0, color = { 4, 8, 24, 200 } },
+    }
+    return props
+end
+
 --- 像素风头像底座 props：冰蓝 9-slice 头像框（外墨线 + 高光 + 角部雪点）
 ---@param props table
 ---@param boxSize number
@@ -352,6 +432,7 @@ return {
     SmoothButton = SmoothButton,
     ApplyToneToButton = ApplyToneToButton,
     CardPanel = CardPanel,
+    NightCardPanel = NightCardPanel,
     ApplyAvatarBox = ApplyAvatarBox,
     BadgeProps = BadgeProps,
     TagProps = TagProps,

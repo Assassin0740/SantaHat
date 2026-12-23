@@ -475,13 +475,17 @@ def build_tag(tone):
 
 
 # ---------------------------------------------------------------------------
-# HUD 面板：36x36，九宫格边距 12（粗描边 + 内高光 + 底部阴影带 + 角钉）
+# HUD 面板：48x48，九宫格边距 16（粗描边 + 内高光 + 底部阴影带 + 内框线 + 角钉）
 # ---------------------------------------------------------------------------
-PANEL_SIZE = 36
-PANEL_SLICE = 12
+PANEL_SIZE = 48
+PANEL_SLICE = 16
 
 
-def build_panel(t, r=4, stud=None):
+def _mix(a, b, k):
+    return tuple(int(round(a[i] * (1 - k) + b[i] * k)) for i in range(3))
+
+
+def build_panel(t, r=6, stud=None):
     w = h = PANEL_SIZE
     img = Image.new('RGBA', (w, h), (0, 0, 0, 0))
     px = img.load()
@@ -490,6 +494,11 @@ def build_panel(t, r=4, stud=None):
     e3 = erode_n(sil, w, h, 3)
     body = e3
     up, down, left, right = edge_dirs(body, w, h)
+    upS, downS, leftS, rightS = edge_dirs(sil, w, h)
+    fill = t.get('surface', t['fill'])
+    frame_hi = _mix(fill, t['hi'], 0.45)
+    frame_lo = _mix(fill, t['deep'], 0.55)
+    rim_top = _mix(t['rim'], t['hi'], 0.45)
     for y in range(h):
         for x in range(w):
             if not sil[y][x]:
@@ -498,27 +507,40 @@ def build_panel(t, r=4, stud=None):
                 setpx(px, x, y, t['ink'])
                 continue
             if not body[y][x]:
-                setpx(px, x, y, t['rim'])
+                lit = (upS[y][x] <= 3 or leftS[y][x] <= 3)
+                setpx(px, x, y, rim_top if lit else t['rim'])
                 continue
             du, dd, dl, dr = up[y][x], down[y][x], left[y][x], right[y][x]
             if du == 0:
                 col = t['hi']
+            elif du == 1:
+                col = rim_top
             elif dd == 0:
                 col = t['deep']
             elif dd <= 2:
                 col = t['shade']
-            elif dl == 0 and du <= 2:
-                col = t['hi'] if du <= 1 else t['fill']
-            elif dr == 0 and dd <= 2:
+            elif dl == 0:
+                col = t['hi'] if du <= 3 else t['fill']
+            elif dr == 0:
                 col = t['shade']
-            elif dl == 0 or dr == 0:
-                col = t['fill']
+            elif du == 3 or dl == 3:
+                col = frame_hi
+            elif dd == 3 or dr == 3:
+                col = frame_lo
             else:
-                col = t['surface'] if 'surface' in t else t['fill']
+                col = fill
             setpx(px, x, y, col)
     if stud is not None:
-        for (cx, cy) in ((5, 5), (w - 6, 5), (5, h - 6), (w - 6, h - 6)):
+        stud_hi = _mix(stud, (255, 255, 255), 0.55)
+        for (cx, cy) in ((7, 7), (w - 9, 7), (7, h - 9), (w - 9, h - 9)):
             setpx(px, cx, cy, stud)
+            setpx(px, cx + 1, cy, stud)
+            setpx(px, cx, cy + 1, stud)
+            setpx(px, cx + 1, cy + 1, stud)
+            setpx(px, cx, cy, stud_hi)
+        # 顶部两角各落 2 粒像素雪点（位于 16px 角切片内，拉伸不重复）
+        for (sx, sy) in ((11, 6), (12, 9), (w - 12, 6), (w - 13, 9)):
+            setpx(px, sx, sy, (232, 244, 255))
     return img
 
 
@@ -641,6 +663,90 @@ def build_heart(full):
 
 
 # ---------------------------------------------------------------------------
+# 雪夜主题卡片（主界面 / 选角页）：64x64，九宫格边距 24（深蓝/深红底 + 冰蓝描边 + 角钉 + 角部雪花点）
+# ---------------------------------------------------------------------------
+CARD_PALETTES = {
+    'night': {
+        'ink': (6, 10, 28), 'rim': (72, 120, 220), 'rim_hi': (150, 206, 255),
+        'fill': (24, 34, 72), 'side': (18, 28, 60), 'hi': (64, 98, 168),
+        'shade1': (16, 24, 54), 'shade2': (10, 16, 38), 'frame': (46, 70, 130),
+        'stud': (255, 206, 96), 'stud_hi': (255, 244, 190), 'snow': (214, 240, 255),
+    },
+    'blue': {
+        'ink': (6, 10, 28), 'rim': (40, 104, 230), 'rim_hi': (128, 192, 255),
+        'fill': (20, 40, 92), 'side': (16, 32, 78), 'hi': (72, 128, 230),
+        'shade1': (14, 28, 68), 'shade2': (8, 18, 48), 'frame': (44, 78, 162),
+        'stud': (190, 226, 255), 'stud_hi': (245, 252, 255), 'snow': (224, 244, 255),
+    },
+    'red': {
+        'ink': (12, 8, 26), 'rim': (160, 54, 96), 'rim_hi': (255, 150, 176),
+        'fill': (56, 24, 56), 'side': (44, 18, 46), 'hi': (124, 64, 104),
+        'shade1': (40, 16, 42), 'shade2': (26, 10, 30), 'frame': (104, 46, 86),
+        'stud': (255, 214, 150), 'stud_hi': (255, 248, 220), 'snow': (255, 226, 236),
+    },
+}
+
+
+def build_card_night(pal_key):
+    p = CARD_PALETTES[pal_key]
+    w = h = CARD_SIZE
+    img = Image.new('RGBA', (w, h), (0, 0, 0, 0))
+    px = img.load()
+    r = 5
+    sil = make_mask(w, h, r, 0)
+    e2 = erode_n(sil, w, h, 2)
+    e3 = erode_n(sil, w, h, 3)
+    body = e3
+    up, down, left, right = edge_dirs(body, w, h)
+    upS, downS, leftS, rightS = edge_dirs(sil, w, h)
+    for y in range(h):
+        for x in range(w):
+            if not sil[y][x]:
+                continue
+            if not e2[y][x]:
+                setpx(px, x, y, p['ink'])
+                continue
+            if not body[y][x]:
+                lit = (upS[y][x] <= 3 or leftS[y][x] <= 3)
+                setpx(px, x, y, p['rim_hi'] if lit else p['rim'])
+                continue
+            du, dd, dl, dr = up[y][x], down[y][x], left[y][x], right[y][x]
+            if du == 0:
+                col = p['hi']
+            elif du == 1:
+                col = _mix(p['hi'], p['fill'], 0.55)
+            elif dd == 0:
+                col = p['shade2']
+            elif dd == 1:
+                col = p['shade1']
+            elif dl == 0:
+                col = p['side']
+            elif dr == 0:
+                col = p['shade1']
+            elif du == 3 or dl == 3 or dd == 3 or dr == 3:
+                col = p['frame'] if (du == 3 or dl == 3) else p['shade1']
+            else:
+                col = p['fill']
+            setpx(px, x, y, col)
+    # 四角 2x2 钉 + 高光
+    for (cx, cy) in ((7, 7), (w - 9, 7), (7, h - 9), (w - 9, h - 9)):
+        setpx(px, cx, cy, p['stud']); setpx(px, cx + 1, cy, p['stud'])
+        setpx(px, cx, cy + 1, p['stud']); setpx(px, cx + 1, cy + 1, p['stud'])
+        setpx(px, cx, cy, p['stud_hi'])
+    # 角部像素雪花点（只落在 24px 角切片内，中央拉伸不会重复）
+    snow = p['snow']
+    for (sx, sy) in (
+        (13, 12), (12, 13), (14, 13), (13, 14), (16, 9), (10, 17),
+        (w - 14, 12), (w - 15, 13), (w - 13, 13), (w - 14, 14), (w - 17, 9), (w - 11, 17),
+        (13, h - 13), (12, h - 14), (14, h - 14), (13, h - 15), (9, h - 18), (17, h - 10),
+        (w - 14, h - 13), (w - 15, h - 14), (w - 13, h - 14), (w - 14, h - 15),
+        (w - 10, h - 18), (w - 18, h - 10),
+    ):
+        setpx(px, sx, sy, snow)
+    return img
+
+
+# ---------------------------------------------------------------------------
 # 生成全部资源
 # ---------------------------------------------------------------------------
 
@@ -655,6 +761,8 @@ def generate():
         made.append(save(build_button(DISABLED, 'disabled'), UI_DIR, 'btn_%s_disabled.png' % key))
 
     made.append(save(build_card(), UI_DIR, 'card_light.png'))
+    for key in ('night', 'blue', 'red'):
+        made.append(save(build_card_night(key), UI_DIR, 'card_%s.png' % key))
     made.append(save(build_badge(TONES['gold']), UI_DIR, 'badge_gold.png'))
     made.append(save(build_badge(TONES['blue']), UI_DIR, 'badge_blue.png'))
     made.append(save(build_avatar_box(), UI_DIR, 'avatar_box.png'))
@@ -663,7 +771,7 @@ def generate():
 
     for key, pal in HUD_PALETTES.items():
         stud = (150, 196, 255) if key in ('dark', 'surface') else (255, 250, 220)
-        made.append(save(build_panel(pal, r=4, stud=stud), HUD_DIR, 'panel_%s.png' % key))
+        made.append(save(build_panel(pal, r=6, stud=stud), HUD_DIR, 'panel_%s.png' % key))
     made.append(save(build_heart(True), HUD_DIR, 'heart_full.png'))
     made.append(save(build_heart(False), HUD_DIR, 'heart_empty.png'))
     # 旧的 16x16 血格同步换成像素爱心（保留文件名兼容旧引用）

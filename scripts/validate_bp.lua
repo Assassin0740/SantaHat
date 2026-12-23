@@ -2,7 +2,7 @@
 -- validate_bp.lua — 精简主界面 + BP 选角（只选不Ban）流程验证 + 截图
 -- 覆盖：
 --   1) 启动落在精简主界面：BP 选角面板隐藏，只有主按钮与次级入口
---   2) 点「开始游戏」→ 进入 BP 选角（不直接开局）：不Ban只选、双方 3v3 席位、4 张选角卡
+--   2) 点「选角与模式」/ ClickStart → 进入 BP 选角（不直接开局）：不Ban只选、双方 3v3 席位、4 张选角卡
 --   3) 你自己的席位是蓝方 1 号位：顶部「▼ 你」箭头可见，其余席位无箭头
 --   4) 可重复选角：同一角色多次被选时，每次出现颜色（tone）都不同
 --   5) 切换角色（PickChar）：你的席位跟随变化并重算重复配色
@@ -83,11 +83,21 @@ local function RunFlow()
         and hs.backdropImage == nil and type(hs.scrimAlpha) == "number" and hs.scrimAlpha < 128,
         string.format("attract=%s active=%s bg=%s scrim=%s", tostring(sim.attract),
             tostring(Standalone.IsAttractActive()), tostring(hs.backdropImage), tostring(hs.scrimAlpha)))
-    -- 球球大作战风主界面信息：大号开始按钮 / 模式标签 / 当前角色 / 右上角金币 / 底部 5 个快捷入口
-    Check("home_ui_info", hs.startText == "开始游戏" and type(hs.modeTag) == "string" and hs.modeTag ~= ""
-        and type(hs.charText) == "string" and hs.charText ~= "" and hs.coinsText ~= nil and hs.dockCount == 5,
-        string.format("start=%s mode=%s char=%s coins=%s dock=%d", tostring(hs.startText),
-            tostring(hs.modeTag), tostring(hs.charText), tostring(hs.coinsText), hs.dockCount))
+    -- 球球大作战风主界面信息：中央 4 个模式按钮从上到下（乱斗/单挑/AI 对战/排位赛）、当前模式高亮、当前角色、右上角金币、底部 5 个快捷入口
+    local mb = hs.modeButtons or {}
+    Check("home_ui_info", hs.modeCount == 4
+        and mb[1] ~= nil and mb[1].id == "brawl" and mb[1].text == "乱斗"
+        and mb[2] ~= nil and mb[2].id == "duel" and mb[2].text == "单挑"
+        and mb[3] ~= nil and mb[3].id == "solo" and mb[3].text == "AI 对战"
+        and mb[4] ~= nil and mb[4].id == "ranked" and mb[4].text == "排位赛"
+        and mb[3].selected == true and mb[3].visible == true
+        and type(hs.charText) == "string" and hs.charText ~= "" and hs.coinsText ~= nil and hs.dockCount == 5
+        and hs.dockTexts ~= nil and hs.dockTexts[3] == "排行榜",
+        string.format("modes=%d [1]=%s/%s [4]=%s/%s sel=%s char=%s coins=%s dock=%d dock3=%s",
+            hs.modeCount or 0, tostring(mb[1] and mb[1].id), tostring(mb[1] and mb[1].text),
+            tostring(mb[4] and mb[4].id), tostring(mb[4] and mb[4].text),
+            tostring(mb[3] and mb[3].selected), tostring(hs.charText),
+            tostring(hs.coinsText), hs.dockCount, tostring(hs.dockTexts and hs.dockTexts[3])))
     Check("home_bp_hidden", st.bpVisible == false and st.pickCount == #Settings.CharacterOrder,
         "bpVisible=" .. tostring(st.bpVisible) .. " pickCards=" .. tostring(st.pickCount))
 

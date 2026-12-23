@@ -1,6 +1,6 @@
--- validate_menu_prog.lua — 主界面排位按钮 / 等级徽章目视与状态验证
+-- validate_menu_prog.lua — 主界面模式按钮高亮 / 等级徽章目视与状态验证
 local Standalone = require("network.Standalone")
-local Settings = require("config.Settings")
+local Text = require("config.Text")
 local Profile = require("core.Profile")
 local Menu = require("ui.Menu")
 
@@ -16,9 +16,21 @@ Profile.ResetProgress()
 Profile.ResetRanked()
 Menu.SetMode("ranked")
 local hs = Menu.GetHomeState()
-Check("mode_tag_ranked", type(hs.modeTag) == "string" and hs.modeTag:find("排位") ~= nil, tostring(hs.modeTag))
-Check("start_text_ranked", hs.startText == "开始排位", tostring(hs.startText))
+local function SelectedId(h)
+    for _, b in ipairs(h.modeButtons or {}) do
+        if b.selected then return b.id end
+    end
+    return nil
+end
+Check("home_ranked_selected", SelectedId(hs) == "ranked",
+    string.format("selected=%s mode=%s", tostring(SelectedId(hs)), tostring(Menu.GetMode())))
+Check("mode_button_ranked", Menu.ModeText() == Text.modeButtonRanked,
+    string.format("modeButton=%s start=%s", tostring(Menu.ModeText()), tostring(Menu.StartText())))
+Check("start_text_ranked", Menu.StartText() == Text.startRankedButton, tostring(Menu.StartText()))
 Check("dock_has_rank", hs.dockCount >= 5, "dockCount=" .. tostring(hs.dockCount))
 Check("level_badge", Profile.GetLevel() == 1, "lvl=" .. Profile.GetLevel())
 Menu.SetMode("solo")
+hs = Menu.GetHomeState()
+Check("home_solo_selected_again", SelectedId(hs) == "solo",
+    tostring(SelectedId(hs)))
 print(string.format("[MENUP] RESULT pass=%d fail=%d", pass, fail))

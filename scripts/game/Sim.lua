@@ -1349,6 +1349,13 @@ function Sim:SyncPlayers()
             p.sync.down = p.isDown
             n:SetVar(Settings.VARS.Down, Variant(p.isDown))
         end
+        -- 倒地剩余复活秒数（0.05s 粒度）：单机/服务器写节点 Var，联机客户端 HUD 与雪人头顶倒计时读取
+        local respawnT = p.isDown and math.max(0, p.respawnTimer or 0) or 0
+        local respawnQ = math.floor(respawnT * 20 + 0.5) / 20
+        if p.sync.respawnT ~= respawnQ then
+            p.sync.respawnT = respawnQ
+            n:SetVar(V.RespawnT, Variant(respawnQ))
+        end
         local hpNow = math.max(0, p.hp or Settings.Health.MaxHP)
         if p.sync.hp ~= hpNow then
             p.sync.hp = hpNow

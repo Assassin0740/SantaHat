@@ -21,6 +21,7 @@ local Hud = {}
 
 Hud.sim = nil
 Hud.localPlayer = nil
+Hud.localNode = nil      -- 联机客户端本地玩家节点（每帧由 Client.Render 传入，读 Hp/Down/RespawnT/Invuln Vars）
 Hud.matchNode = nil
 Hud.onStart = nil
 Hud.onRestart = nil
@@ -255,6 +256,7 @@ end
 function Hud.Init(sim, localPlayer, onStart, onRestart)
     Hud.sim = sim
     Hud.localPlayer = localPlayer
+    Hud.localNode = nil
     Hud.onStart = onStart
     Hud.onRestart = onRestart
     Hud.selectedChar = "lazi"
@@ -288,6 +290,12 @@ function Hud.SetLocalPlayer(p)
     Hud.localPlayer = p
 end
 
+--- 联机客户端：每帧传入本地玩家节点（HUD 读 Hp/Down/RespawnT/Invuln Vars 画左上生命与复活倒计时）
+---@param node Node|nil
+function Hud.SetLocalNode(node)
+    Hud.localNode = node
+end
+
 ---@param rec table|nil
 function Hud.SetRecord(rec)
     Hud.record = rec
@@ -311,6 +319,7 @@ end
 function Hud.Shutdown()
     Hud.sim = nil
     Hud.localPlayer = nil
+    Hud.localNode = nil
     Hud.matchNode = nil
     Hud.record = nil
     Hud.notice = nil
@@ -544,6 +553,61 @@ local function ReadState()
     }
 end
 
+--- 本地玩家生命 / 倒地 / 无敌状态快照（HUD 与验证共用；纯读，不改规则）
+--- 单机：读 Hud.localPlayer 权威字段；联机客户端：读本地玩家节点同步 Vars（Hp/Down/RespawnT/Invuln）
+---@return table { hp, hpMax, down, respawn, invuln, invulnOn, has }
+function Hud.GetLocalStatus()
+    local H = Settings.Health
+    local out = {
+        hp = H.MaxHP, hpMax = H.MaxHP,
+        down = false, respawn = 0, invuln = 0, invulnOn = false, has = false,
+    }
+    local p = Hud.localPlayer
+    if p ~= nil then
+        out.has = true
+        out.hp = math.max(0, math.min(H.MaxHP, p.hp or 0))
+        out.down = p.isDown == true
+        out.respawn = out.down and math.max(0, p.respawnTimer or 0) or 0
+        out.invuln = (not out.down) and math.max(0, p.invulnTimer or 0) or 0
+        out.invulnOn = out.invuln > 0
+        return out
+    end
+
+    local n = Hud.localNode
+    if n ~= nil then
+        out.has = true
+        local function num(name, default)
+            local ok, v = pcall(function() return n:GetVar(name) end)
+            return ok and Util.VariantNum(v, default) or default
+        end
+        local function bool(name, default)
+            local ok, v = pcall(function() return n:GetVar(name) end)
+            return ok and Util.VariantBool(v, default) or default
+        end
+        out.hp = math.max(0, math.min(H.MaxHP, num(Settings.VARS.Hp, H.MaxHP)))
+        out.down = bool(Settings.VARS.Down, false)
+        out.respawn = out.down and math.max(0, num(Settings.VARS.RespawnT, 0)) or 0
+        out.invulnOn = (not out.down) and bool("Invuln", false) or false
+        return out
+    end
+
+    -- 兜底：只同步到 Stats 行时至少把血量读出来
+    local myId = Hud.viewerId
+    if myId ~= nil and myId > 0 and Hud.matchNode ~= nil then
+        local ok, s = pcall(function() return Util.VariantStr(Hud.matchNode:GetVar("Stats"), "") end)
+        if ok then
+            for _, r in ipairs(Hud.ParseStats(s)) do
+                if r.id == myId then
+                    out.has = true
+                    out.hp = math.max(0, math.min(H.MaxHP, r.hp or 0))
+                    break
+                end
+            end
+        end
+    end
+    return out
+end
+
 -- ----------------------------------------------------------------------------
 -- 绘制
 -- ----------------------------------------------------------------------------
@@ -701,11 +765,12 @@ function Hud.Draw(ctx, w, h)
     local st = ReadState()
     -- w/h 为基准像素；安全区按同一套换算（高 DPR 时物理刘海边距 ÷ scale）
     Hud.insets = SafeArea.Logical(w, h, Viewport.scale)
+    local status = Hud.GetLocalStatus()
 
     -- 选角/主界面（state 0）不画对局顶栏：主界面背景为全屏演示对局 + 悬浮 UI，顶栏会与主界面元素重叠
     -- （单机在 Standalone.Render 里整体跳过 Hud.Draw；联机客户端始终调用 Hud.Draw，这里按状态隐藏顶栏）
     if st.state ~= 0 then
-        Hud.DrawTopBar(ctx, w, st)
+        Hud.DrawTopBar(ctx, w, st, status)
     end
 
     if st.state == 1 then
@@ -714,6 +779,11 @@ function Hud.Draw(ctx, w, h)
         Hud.DrawGameOver(ctx, w, h, st)
     elseif st.state == 2 and st.elapsed < 9 then
         Hud.DrawIntroHint(ctx, w, h, st.elapsed)
+    end
+
+    -- 本地玩家倒地：屏幕中央上方显示复活倒计时面板（雪人头顶另有世界空间倒计时）
+    if st.state == 2 and status.down then
+        Hud.DrawRespawn(ctx, w, h, status)
     end
 
     -- 新手教程关卡：世界目标指示（金色标记 / 靶心 / 敌方帽 / 己方基地）+ 顶部步骤提示
@@ -912,10 +982,167 @@ function Hud.DrawNotice(ctx, w, h)
     nvgText(ctx, cx, cy - 1, text, nil)
 end
 
+--- 左上角本地玩家生命面板：标题行（生命/无敌/复活中 + 血量/倒计时）+ 爱心行 + 倒地复活进度条
+---@param ctx NVGContextWrapper
+---@param ins table 安全区边距
+---@param status table Hud.GetLocalStatus 返回值
+local function DrawHpPanel(ctx, ins, status)
+    local H = Settings.Health
+    local hpMax = math.max(1, H.MaxHP)
+    local hp = math.max(0, math.min(hpMax, status.hp or hpMax))
+    local down = status.down == true
+    local invulnT = status.invuln or 0
+    local invuln = invulnT > 0 or status.invulnOn == true
+    local hs = Skin.hpSize or 20
+    local gap = Skin.hpGap or 4
+    local padX, padY = 10, 7
+    local rowH = 16
+    local barH = 8
+    local heartsW = hpMax * hs + (hpMax - 1) * gap
+    local pw = heartsW + padX * 2
+    local ph = padY + rowH + 4 + hs + padY + (down and (6 + barH) or 0)
+    local hx, hy = ins.left + 12, ins.top + 50
+    PixelPanel(ctx, hx, hy, pw, ph, "surface",
+        Skin.color.surface, Skin.color.border, Skin.shadowBtn)
+
+    UseFont(ctx)
+    nvgFontSize(ctx, Skin.fontSize.hp or 15)
+    nvgTextAlign(ctx, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE)
+    local rowCy = hy + padY + rowH * 0.5
+
+    local label, value, labelCol, valueCol
+    if down then
+        local t = math.max(0, math.ceil(math.max(0, status.respawn or 0) * 10) / 10)
+        label = Text.hudRespawnLabel
+        value = string.format(Text.hudRespawnSecondsFormat, t)
+        labelCol = { 255, 132, 140 }
+        valueCol = { 255, 217, 77 }
+    elseif invuln then
+        if invulnT > 0 then
+            label = string.format(Text.hudInvulnSecondsFormat,
+                math.max(0, math.ceil(invulnT * 10) / 10))
+        else
+            label = Text.hudInvulnLabel
+        end
+        value = string.format(Text.hudHpFormat, hp, hpMax)
+        labelCol = { 128, 210, 255 }
+        valueCol = { 128, 210, 255 }
+    else
+        label = Text.hudHpLabel
+        value = string.format(Text.hudHpFormat, hp, hpMax)
+        labelCol = { 186, 196, 232 }
+        if hp > 0 and hp <= (Settings.Hurt.LowHp or 1) then
+            local pulse = 0.5 + 0.5 * math.sin(Hud.time * 9.0)
+            labelCol = { 255, 150, 156 }
+            valueCol = { 255, math.floor(96 + 60 * pulse), math.floor(104 + 50 * pulse) }
+        else
+            valueCol = { Skin.color.text[1], Skin.color.text[2], Skin.color.text[3] }
+        end
+    end
+    nvgFillColor(ctx, nvgRGBA(labelCol[1], labelCol[2], labelCol[3], 255))
+    nvgText(ctx, hx + padX, rowCy + 1, label, nil)
+    nvgTextAlign(ctx, NVG_ALIGN_RIGHT | NVG_ALIGN_MIDDLE)
+    nvgFillColor(ctx, nvgRGBA(valueCol[1], valueCol[2], valueCol[3], 255))
+    nvgText(ctx, hx + pw - padX, rowCy + 1, value, nil)
+
+    -- 爱心行：满血红心 / 空槽深色空心；倒地时全空
+    local heartsY = hy + padY + rowH + 4
+    local filled = down and 0 or hp
+    for i = 1, hpMax do
+        local img = HudImage(ctx, i <= filled and "heart" or "heartEmpty")
+        if img ~= nil and img >= 0 then
+            local ix = hx + padX + (i - 1) * (hs + gap)
+            nvgBeginPath(ctx)
+            nvgRect(ctx, ix, heartsY, hs, hs)
+            nvgFillPaint(ctx, nvgImagePattern(ctx, ix, heartsY, hs, hs, 0, img, 1))
+            nvgFill(ctx)
+        end
+    end
+
+    -- 倒地：爱心下方进度条显示复活进度（填满即在己方基地满血复活）
+    if down then
+        local bx, by = hx + padX, heartsY + hs + 6
+        local bw = heartsW
+        local frac = Util.Clamp01(1 - math.max(0, status.respawn or 0)
+            / math.max(0.001, H.RespawnDelay))
+        nvgBeginPath(ctx)
+        nvgRect(ctx, bx, by, bw, barH)
+        nvgFillColor(ctx, nvgRGBA(10, 20, 50, 240))
+        nvgFill(ctx)
+        local fw = math.floor((bw - 4) * frac + 0.5)
+        if fw > 0 then
+            nvgBeginPath(ctx)
+            nvgRect(ctx, bx + 2, by + 2, fw, barH - 4)
+            nvgFillColor(ctx, nvgRGBA(255, 217, 77, 255))
+            nvgFill(ctx)
+        end
+        nvgBeginPath(ctx)
+        nvgRect(ctx, bx, by, bw, barH)
+        nvgStrokeWidth(ctx, 2)
+        nvgStrokeColor(ctx, nvgRGBA(255, 226, 130, 210))
+        nvgStroke(ctx)
+    end
+end
+
+--- 本地玩家倒地：屏幕上方中央显示复活倒计时面板（进度条 + 剩余秒数 + 说明）
+---@param ctx NVGContextWrapper
+---@param w integer
+---@param h integer
+---@param status table Hud.GetLocalStatus 返回值
+function Hud.DrawRespawn(ctx, w, h, status)
+    if status == nil or not status.down then return end
+    local H = Settings.Health
+    local ins = Hud.insets or { left = 0, top = 0, right = 0, bottom = 0 }
+    local cx = ins.left + (w - ins.left - ins.right) * 0.5
+    local cy = ins.top + (h - ins.top - ins.bottom) * 0.34
+    local pw, ph = math.min(404, w - 32), 96
+    local px, py = math.floor(cx - pw * 0.5), math.floor(cy - ph * 0.5)
+
+    PixelPanel(ctx, px, py, pw, ph, "surface",
+        Skin.color.surface, Skin.color.danger, Skin.shadowCard)
+
+    local t = math.max(0, status.respawn or 0)
+    local tShow = math.max(0, math.ceil(t * 10) / 10)
+
+    UseFont(ctx)
+    nvgFontSize(ctx, 21)
+    nvgTextAlign(ctx, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE)
+    OutlineText(ctx, px + 18, py + 30, Text.hudDownTitle, { 255, 112, 122 }, { 62, 10, 22 }, 3)
+    nvgTextAlign(ctx, NVG_ALIGN_RIGHT | NVG_ALIGN_MIDDLE)
+    OutlineText(ctx, px + pw - 18, py + 30,
+        string.format(Text.hudDownCountdownFormat, tShow), { 255, 217, 77 }, { 62, 32, 4 }, 3)
+
+    local bx, by = px + 18, py + 49
+    local bw, bh = pw - 36, 12
+    nvgBeginPath(ctx)
+    nvgRect(ctx, bx, by, bw, bh)
+    nvgFillColor(ctx, nvgRGBA(10, 20, 50, 245))
+    nvgFill(ctx)
+    local frac = Util.Clamp01(1 - t / math.max(0.001, H.RespawnDelay))
+    local fw = math.floor((bw - 4) * frac + 0.5)
+    if fw > 0 then
+        nvgBeginPath(ctx)
+        nvgRect(ctx, bx + 2, by + 2, fw, bh - 4)
+        nvgFillColor(ctx, nvgRGBA(255, 217, 77, 255))
+        nvgFill(ctx)
+    end
+    nvgBeginPath(ctx)
+    nvgRect(ctx, bx, by, bw, bh)
+    nvgStrokeWidth(ctx, 2)
+    nvgStrokeColor(ctx, nvgRGBA(255, 226, 130, 215))
+    nvgStroke(ctx)
+
+    nvgFontSize(ctx, 13)
+    nvgTextAlign(ctx, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE)
+    nvgFillColor(ctx, nvgRGBA(176, 186, 222, 255))
+    nvgText(ctx, cx, py + 79, Text.hudDownSub, nil)
+end
+
 ---@param ctx NVGContextWrapper
 ---@param w integer
 ---@param st table
-function Hud.DrawTopBar(ctx, w, st)
+---@param status? table Hud.GetLocalStatus 返回值（缺省现取）
+function Hud.DrawTopBar(ctx, w, st, status)
     local ins = Hud.insets or { left = 0, top = 0, right = 0, bottom = 0 }
     local cx = ins.left + (w - ins.left - ins.right) * 0.5
     local pulse = Util.Clamp01(Hud.pulse / 0.35)
@@ -982,36 +1209,8 @@ function Hud.DrawTopBar(ctx, w, st)
         nvgText(ctx, timerX + timerW * 0.5, by + bh * 0.5, text, nil)
     end
 
-    -- 本地玩家生命：按 MaxHP 画 20x20 像素爱心（装在左上小面板里；满血红心 / 空槽深色空心）
-    do
-        local hpMax = Settings.Health.MaxHP
-        local myIdHp = Hud.localPlayer and Hud.localPlayer.id or Hud.viewerId
-        local hpNow = Hud.localPlayer and (Hud.localPlayer.hp or 0) or hpMax
-        if myIdHp and myIdHp > 0 and st.rows then
-            for _, r in ipairs(st.rows) do
-                if r.id == myIdHp then hpNow = r.hp or 0; break end
-            end
-        end
-        local hs = Skin.hpSize or 20
-        local gap = Skin.hpGap or 5
-        local padX, padY = 8, 6
-        local pw = hpMax * hs + (hpMax - 1) * gap + padX * 2
-        local ph = hs + padY * 2
-        local hx, hy = ins.left + 12, ins.top + 50
-        PixelPanel(ctx, hx, hy, pw, ph, "surface",
-            Skin.color.surface, Skin.color.border, Skin.shadowBtn)
-        for i = 1, hpMax do
-            local img = HudImage(ctx, i <= hpNow and "heart" or "heartEmpty")
-            if img ~= nil and img >= 0 then
-                local ix = hx + padX + (i - 1) * (hs + gap)
-                local iy = hy + padY
-                nvgBeginPath(ctx)
-                nvgRect(ctx, ix, iy, hs, hs)
-                nvgFillPaint(ctx, nvgImagePattern(ctx, ix, iy, hs, hs, 0, img, 1))
-                nvgFill(ctx)
-            end
-        end
-    end
+    -- 本地玩家生命面板（左上角）：标题行 + 爱心行，倒地时显示复活倒计时与进度条
+    DrawHpPanel(ctx, ins, status or Hud.GetLocalStatus())
 end
 
 ---@param ctx NVGContextWrapper

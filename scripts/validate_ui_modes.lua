@@ -59,15 +59,21 @@ Standalone.onTick = function(dt)
         Check("mode_hint_hidden_solo", Menu.IsModeHintVisible() == false)
         Check("coins_zero_ui", Menu.GetCoinsShown() == 0, "coins=" .. tostring(Menu.GetCoinsShown()))
 
-        -- 2) 模式四档循环：solo → duel（单挑 1v1）→ brawl（乱斗 3v3）→ online → solo
+        -- 2) 模式四档循环：solo → duel（单挑）→ brawl（乱斗）→ online → solo
+        local function SelectedId(h)
+            for _, b in ipairs(h.modeButtons or {}) do
+                if b.selected then return b.id end
+            end
+            return nil
+        end
         Menu.ToggleMode()
         local hs = Menu.GetHomeState()
         Check("toggle_duel", Menu.GetMode() == "duel" and Standalone.GetMode() == "duel"
             and Menu.IsDifficultyVisible() == true and Menu.IsModeHintVisible() == false
-            and hs.startText == "开始单挑" and string.find(tostring(hs.modeTag), "单挑 1v1", 1, true) ~= nil,
-            string.format("menu=%s game=%s diff=%s start=%s tag=%s", tostring(Menu.GetMode()),
+            and SelectedId(hs) == "duel",
+            string.format("menu=%s game=%s diff=%s sel=%s", tostring(Menu.GetMode()),
                 tostring(Standalone.GetMode()), tostring(Menu.IsDifficultyVisible()),
-                tostring(hs.startText), tostring(hs.modeTag)))
+                tostring(SelectedId(hs))))
         -- 单挑选角页只显示双方 1 号位（蓝 1 你 / 红 1 对手）
         Menu.EnterBP()
         local bp = Menu.GetBPState()
@@ -81,15 +87,15 @@ Standalone.onTick = function(dt)
                 tostring(bp.slots[4] and bp.slots[4].visible)))
         Menu.BackToHome()
 
-        -- 乱斗 3v3：只切 UI 说明；难度按钮保留、模式提示不显示、选角页显示全部 6 席
+        -- 乱斗：只切 UI 说明；难度按钮保留、模式提示不显示、选角页显示全部 6 席
         Menu.ToggleMode()
         hs = Menu.GetHomeState()
         Check("toggle_brawl", Menu.GetMode() == "brawl" and Standalone.GetMode() == "brawl"
             and Menu.IsDifficultyVisible() == true and Menu.IsModeHintVisible() == false
-            and hs.startText == "开始乱斗" and string.find(tostring(hs.modeTag), "乱斗", 1, true) ~= nil,
-            string.format("menu=%s game=%s diff=%s start=%s tag=%s", tostring(Menu.GetMode()),
+            and SelectedId(hs) == "brawl",
+            string.format("menu=%s game=%s diff=%s sel=%s", tostring(Menu.GetMode()),
                 tostring(Standalone.GetMode()), tostring(Menu.IsDifficultyVisible()),
-                tostring(hs.startText), tostring(hs.modeTag)))
+                tostring(SelectedId(hs))))
         Menu.EnterBP()
         bp = Menu.GetBPState()
         Check("brawl_bp_six_slots", bp.screen == "bp" and bp.visibleSlotCount == 6,

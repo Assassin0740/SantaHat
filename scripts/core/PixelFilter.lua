@@ -47,6 +47,41 @@ function PixelFilter.Install()
         return orig(ctx, path, resolved)
     end
     PixelFilter.installed = true
+    PixelFilter.InstallImageRetry()
+    return true
+end
+
+--- 运行时 UI 图片缓存补丁：线上 urhox-libs 的 ImageCache 会把首次加载失败（贴图尚未下载完成）
+--- 永久缓存为 handle 0，之后即使资源就绪也永远不显示。这里包一层 Get：失败后按 0.25s 冷却清除
+--- 失败缓存并重试，让弱网 / 边下边玩场景下的 UI 贴图能自动恢复。
+---@return boolean
+function PixelFilter.InstallImageRetry()
+    if PixelFilter.retryInstalled then return true end
+    local ok, ImageCache = pcall(require, "urhox-libs/UI/Core/ImageCache")
+    if not ok or type(ImageCache) ~= "table" or type(ImageCache.Get) ~= "function"
+        or type(ImageCache.Release) ~= "function" then
+        return false
+    end
+    local origGet = ImageCache.Get
+    local retryAt = {}
+    ImageCache.Get = function(path)
+        if type(path) ~= "string" or path == "" then return 0 end
+        local now = os.clock()
+        local waitUntil = retryAt[path]
+        if waitUntil ~= nil and now < waitUntil then
+            return 0
+        end
+        local handle = origGet(path)
+        if handle == nil or handle == 0 then
+            retryAt[path] = now + 0.25
+            ImageCache.Release(path)
+            return 0
+        end
+        retryAt[path] = nil
+        return handle
+    end
+    ImageCache.GetRetryPatched = true
+    PixelFilter.retryInstalled = true
     return true
 end
 
@@ -57,5 +92,6 @@ function PixelFilter.GetAppliedFlags(path)
 end
 
 PixelFilter.Install()
+PixelFilter.InstallImageRetry()
 
 return PixelFilter

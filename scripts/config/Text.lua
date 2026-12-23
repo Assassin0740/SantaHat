@@ -39,25 +39,32 @@ local Text = {}
 
 -- 标题 / 菜单
 Text.gameTitle = "圣诞帽大作战"
-Text.subtitle = "3v3 抢帽对战，90 秒，基地里帽子多的一方获胜"
+Text.subtitle = "抢帽对战，90 秒，基地里帽子多的一方获胜"
 Text.controlsShort = "移动 WASD，跳跃 空格，蓄力投掷 鼠标左键"
 Text.controlsShortMobile = "左下摇杆移动，跳跃键，右侧摇杆瞄准，雪球键蓄力投掷"
 Text.helpTitle = "3 秒上手"
 Text.helpButton = "玩法说明"
-Text.startButton = "开始游戏"
+Text.startButton = "AI 对战"
+Text.homePickEntryButton = "选角与模式"
+Text.homeModeBtnBrawl = "乱斗"
+Text.homeModeBtnDuel = "单挑"
+Text.homeModeBtnSolo = "AI 对战"
+Text.homeModeBtnRanked = "排位赛"
+Text.homeModeTitle = "选择模式"
+Text.leaderboardButton = "排行榜"
 -- 主界面（球球大作战风：实时 AI 演示对局铺满背景，玩家信息/大按钮/快捷坞悬浮其上）
 Text.homeNickname = "雪帽小将"
 Text.homeCharFormat = "当前角色：%s"
 Text.homeModeSoloFormat = "人机对战（AI %s）"
-Text.homeModeOnline = "联机匹配（真人优先）"
+Text.homeModeOnline = "联机匹配"
 Text.homeModeRankedFormat = "排位赛（%s，%d 分）"
 Text.homeModeDuel = "单挑 1v1，60 秒，每方 4 帽"
 Text.homeSubtitleDuel = "1v1 单挑，60 秒，基地里帽子多的一方获胜"
 Text.modeButtonDuel = "模式：单挑 1v1"
 Text.startDuelButton = "开始单挑"
-Text.homeModeBrawl = "乱斗 3v3，180 秒，找帽戴帽"
-Text.homeSubtitleBrawl = "3v3 乱斗，180 秒，场上找帽戴上，被打掉 1 顶，时间到佩戴帽多的一方获胜"
-Text.modeButtonBrawl = "模式：乱斗 3v3"
+Text.homeModeBrawl = "乱斗，180 秒，找帽戴帽"
+Text.homeSubtitleBrawl = "乱斗，180 秒，场上找帽戴上，被打掉 1 顶，时间到佩戴帽多的一方获胜"
+Text.modeButtonBrawl = "模式：乱斗"
 Text.startBrawlButton = "开始乱斗"
 Text.gotIt = "知道了"
 Text.pauseButton = "暂停"
@@ -105,8 +112,13 @@ Text.modeHelpLinesOnline = {
     "局域网联机：当前平台不提供局域网直连入口，联机对战通过平台联机入口在线匹配。",
     "联机对局不提供本地暂停（避免卡住其他玩家）；结算后可再来一局或返回换角色。",
 }
+Text.modeHelpLinesRanked = {
+    "排位赛（当前）：按段位积分匹配对战，胜利加排位分，赛季结束按最终段位发放结算奖励。",
+    "当前在线人数较少或段位较低时，优先安排本地 AI 对战（不计排位分）；钻石及以上段位强制联机匹配。",
+    "当前为单机启动：联机排位需从 TapTap 制造的联机入口进入游戏。",
+}
 Text.modeHelpClose = "知道了"
-Text.startMatchButton = "开始匹配（真人优先）"
+Text.startMatchButton = "开始匹配"
 Text.startRankedButton = "开始排位"
 Text.rankButton = "排位赛"
 Text.rankedResultFormat = "段位：%s（%+d 分）%s"
@@ -261,6 +273,17 @@ Text.bannerSudden = "加时：金帽"
 Text.introHint = "抢对面的帽子 → 背回己方基地入库 → 90 秒帽子多者胜"
 Text.introHintBrawl = "找悬空的帽子戴上 → 被打会掉 1 顶 → 180 秒佩戴帽子多者胜"
 Text.suddenPrefix = "加时 "
+-- 局内生命 / 倒地复活 HUD
+Text.hudHpLabel = "生命"
+Text.hudHpFormat = "%d/%d"
+Text.hudRespawnLabel = "复活中"
+Text.hudRespawnSecondsFormat = "%.1fs"
+Text.hudInvulnLabel = "无敌"
+Text.hudInvulnSecondsFormat = "无敌 %.1fs"
+Text.hudDownTitle = "倒地了！"
+Text.hudDownCountdownFormat = "%.1f 秒后复活"
+Text.hudDownSub = "帽子已掉在原地 · 将在己方基地满血复活"
+Text.hudRespawnWorldFormat = "复活 %.1fs"
 Text.reasonClean = "获胜原因：清空对手基地全部帽子"
 Text.reasonSudden = "获胜原因：加时赛抢到金帽并入库"
 Text.reasonScore = "获胜原因：90 秒结束，基地帽子更多"

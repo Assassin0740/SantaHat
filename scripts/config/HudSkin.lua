@@ -46,8 +46,8 @@ HudSkin.color = {
 
 -- 描边宽度（px）：2px 深色内描边（回退平涂用）
 HudSkin.borderWidth = 2
--- 九宫格面板切片边距（px）：panel_*.png 为 36x36，四角 12x12 固定、边与中央拉伸
-HudSkin.panelSlice = 12
+-- 九宫格面板切片边距（px）：panel_*.png 为 48x48，四角 16x16 固定、边与中央拉伸
+HudSkin.panelSlice = 16
 -- 生命爱心（20x20 像素爱心，2px 逻辑格）
 HudSkin.hpSize = 20
 HudSkin.hpGap = 5

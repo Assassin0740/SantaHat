@@ -121,6 +121,11 @@ Standalone.onTick = function(dt)
         local sim = Standalone.GetSim()
         Check("sim_selecting", sim ~= nil and sim.state == sim.STATE.Selecting)
         CheckDesktop("desktop")
+        local stInit = Menu.GetHelpState()
+        Check("ok_hidden_first_time", stInit.okButtonVisible == false and stInit.okRowVisible == false
+            and stInit.tutorialRequired == true and stInit.okButtonText == Text.gotIt,
+            string.format("okVis=%s rowVis=%s required=%s", tostring(stInit.okButtonVisible),
+                tostring(stInit.okRowVisible), tostring(stInit.tutorialRequired)))
 
         -- 分页翻页：1 → 2 → 3（最后一页主按钮变成「新手教程」），上一页可回退
         local st0 = Menu.GetHelpState()
@@ -214,6 +219,21 @@ Standalone.onTick = function(dt)
         Check("paged_hold_last", st.page == 3 and st.nextIsTutorial == true
             and st.nextText == Text.helpTutorialButton and st.okButtonText == Text.gotIt,
             string.format("page=%s next=%s", tostring(st.page), tostring(st.nextText)))
+        Check("ok_still_hidden_first_time", st.okButtonVisible == false and st.tutorialRequired == true,
+            string.format("okVis=%s required=%s", tostring(st.okButtonVisible), tostring(st.tutorialRequired)))
+        -- 加入过一次新手教程后（tutorialSeen = true）「知道了」才出现可点；未进教程时隐藏
+        Profile.SetTutorialSeen(true)
+        Menu.RefreshHelpOkButton()
+        local stSeen = Menu.GetHelpState()
+        Check("ok_unlocked_after_tutorial", stSeen.okButtonVisible == true and stSeen.okRowVisible == true
+            and stSeen.tutorialRequired == false and stSeen.okButtonText == Text.gotIt,
+            string.format("okVis=%s rowVis=%s required=%s", tostring(stSeen.okButtonVisible),
+                tostring(stSeen.okRowVisible), tostring(stSeen.tutorialRequired)))
+        Profile.SetTutorialSeen(false)
+        Menu.RefreshHelpOkButton()
+        local stBack = Menu.GetHelpState()
+        Check("ok_hidden_first_time_again", stBack.okButtonVisible == false
+            and stBack.tutorialRequired == true, tostring(stBack.okButtonVisible))
         print(string.format("[HELP] RESULT pass=%d fail=%d", pass, fail))
         phase = "done"
     end

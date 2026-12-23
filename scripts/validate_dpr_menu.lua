@@ -73,6 +73,30 @@ local function Report()
         string.format("top=%s right=%s bottom=%s", tostring(lay.pauseTop),
             tostring(lay.pauseRight), tostring(lay.overBottom)))
     Check("select_visible", Menu.IsHelpVisible() == false, "help closed before screenshot")
+    -- BP 选角：全屏铺满 + 中间 5 列英雄卡网格（紧凑视口 10 角色 5×2）+ 底部按钮不出屏
+    local vw, vh = Viewport.Refresh()
+    local st = Menu.GetBPState()
+    local card = UI.FindById("bpCard")
+    local body = UI.FindById("bpBodyRow")
+    local footer = UI.FindById("bpFooter")
+    local scroll = UI.FindById("bpPickScroll")
+    if card and body and footer and scroll then
+        local cl, bl = card:GetAbsoluteLayout(), body:GetAbsoluteLayout()
+        local fl, sl = footer:GetAbsoluteLayout(), scroll:GetAbsoluteLayout()
+        P(string.format("BPLAYOUT vp=%.1fx%.1f card=%.1f,%.1f %.1fx%.1f body=%.1f,%.1f %.1fx%.1f footer=%.1f,%.1f %.1fx%.1f scroll=%.1f,%.1f %.1fx%.1f pick=%dx%d item=%dx%d gridH=%d scrollH=%.1f",
+            vw, vh, cl.x, cl.y, cl.w, cl.h, bl.x, bl.y, bl.w, bl.h, fl.x, fl.y, fl.w, fl.h,
+            sl.x, sl.y, sl.w, sl.h, st.pickCols or 0, st.pickRows or 0, st.pickItemW or 0,
+            st.pickItemH or 0, st.pickGridH or 0, st.pickScrollH or 0))
+        Check("bp_fullscreen_card", cl.x >= -1 and cl.y >= -1
+            and cl.x + cl.w <= vw + 1 and cl.y + cl.h <= vh + 1,
+            string.format("card=%.1f,%.1f %.1fx%.1f vp=%.1fx%.1f", cl.x, cl.y, cl.w, cl.h, vw, vh))
+        Check("bp_footer_visible", fl.y >= 0 and fl.y + fl.h <= vh + 1,
+            string.format("footer=%.1f,%.1f %.1fx%.1f vp=%.1f", fl.y, fl.x, fl.w, fl.h, vh))
+        Check("bp_pick_grid", st.pickCols == 5 and st.pickRows == 2
+            and st.pickItemW >= 80 and st.pickItemH >= 88 and st.pickHorizontal == false,
+            string.format("cols=%d rows=%d item=%dx%d", st.pickCols or 0, st.pickRows or 0,
+                st.pickItemW or 0, st.pickItemH or 0))
+    end
     P("RESULT pass=%d fail=%d", pass, fail)
 end
 

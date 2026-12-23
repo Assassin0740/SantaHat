@@ -716,6 +716,7 @@ function Client.Render()
     if myNode ~= nil then
         View.DrawTrajectory(myNode)
     end
+    Hud.SetLocalNode(myNode)
 
     Hud.Draw(nvg_, w, h)
     nvgEndFrame(nvg_)

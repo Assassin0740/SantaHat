@@ -1,6 +1,7 @@
 -- ============================================================================
 -- validate_audio.lua — 音效/音乐注册表、默认开关、音乐状态切换验证（验证模式自动静默）
--- 覆盖：默认开声开音乐（audioRev=3）、菜单/Sfx/Profile 三处开关一致、BGM 曲目随状态切换、
+-- 覆盖：默认开声开音乐（audioRev=3）、菜单/Sfx/Profile 三处开关一致、BGM 曲目随状态切换
+--       （菜单→menu；对战/结算共用 battle 一首，结算不切歌）、
 --       核心/新增对局/UI 音效均已注册、静音/音乐开关往返恢复。
 -- ============================================================================
 
@@ -56,20 +57,20 @@ Standalone.onTick = function(dt)
             tostring(Menu.IsMuted()), tostring(Sfx.IsMuted()),
             tostring(Menu.GetMusicOn()), tostring(Sfx.IsMusicEnabled())))
 
-    -- 音乐曲目随对局状态切换：0 菜单 / 1-2 对战 / 3 结算
+    -- 音乐曲目随对局状态切换：0 菜单 → menu；1/2 对战 → battle；3 结算仍为 battle（不切歌，连续循环）
     Check("music_track_menu", Sfx.GetMusicTrack() == "menu", tostring(Sfx.GetMusicTrack()))
     Sfx.OnState(1)
     local battleTrack = Sfx.GetMusicTrack()
     Sfx.OnState(2)
     local battleTrack2 = Sfx.GetMusicTrack()
     Sfx.OnState(3)
-    local overTrack = Sfx.GetMusicTrack()
+    local resultTrack = Sfx.GetMusicTrack()
     Sfx.OnState(0)
     local menuTrack = Sfx.GetMusicTrack()
     Check("music_track_states",
-        battleTrack == "battle" and battleTrack2 == "battle" and overTrack == "over" and menuTrack == "menu",
+        battleTrack == "battle" and battleTrack2 == "battle" and resultTrack == "battle" and menuTrack == "menu",
         string.format("%s/%s/%s/%s", tostring(battleTrack), tostring(battleTrack2),
-            tostring(overTrack), tostring(menuTrack)))
+            tostring(resultTrack), tostring(menuTrack)))
 
     -- 注册表：核心 4 个原素材 + 15 个对局音效 + 11 个 UI 音效
     local missingGameplay = {}

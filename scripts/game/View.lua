@@ -4,6 +4,7 @@
 -- ============================================================================
 
 local Settings = require("config.Settings")
+local Text = require("config.Text")
 local Util = require("core.Util")
 local Viewport = require("core.Viewport")
 local SafeArea = require("core.SafeArea")
@@ -1358,32 +1359,8 @@ function View.DrawBackground()
     local ctx = View.ctx
     local w, h = View.screenW, View.screenH
     local b = World.Level().Backdrop
-    local P = Settings.Parallax
-    local sky = (P ~= nil and P.layers ~= nil and P.layers[1] ~= nil) and P.layers[1] or nil
-    -- 分层视差背景：最远层（天空/月亮）就绪才走新链路；任一层缺失即跳过该层，不黑屏
-    if sky ~= nil and SpriteCache.IsReady(sky.path) and SpriteCache.WorldSize[sky.path] ~= nil then
-        for idx, layer in ipairs(P.layers) do
-            View.DrawParallaxLayer(layer)
-            -- 动态极光：夹在天空层之后、远山之前，山体会挡住极光下缘。
-            -- SkyFx 只吃 env 传参，不依赖 View/Settings 全局；贴图未就绪时自己跳过。
-            if idx == 1 then
-                SkyFx.DrawAurora(ctx, {
-                    screenW = w,
-                    screenH = h,
-                    ppu = View.ppu,
-                    cameraX = View.cameraX,
-                    time = View.time,
-                    toScreenX = View.ToScreenX,
-                    toScreenY = View.ToScreenY,
-                })
-            end
-        end
-        if P.under ~= nil then
-            View.DrawParallaxLayer(P.under)
-        end
-        return
-    end
-    -- 旧回退链：BackdropPixel → BackdropWinter → 天空渐变（贴图未就绪不黑屏）
+    -- 统一像素雪夜画风：整幅 480x270 像素画最近邻铺满（与前景硬边像素角色 / 地面 / 像素 UI 同一语言），
+    -- 不再使用平滑渐变矢量分层背景（渐变与硬边前景衔接生硬）。贴图未就绪时回退冬夜渐变。
     local path = Settings.Textures.BackdropPixel
     if not (SpriteCache.IsReady(path) and SpriteCache.WorldSize[path] ~= nil) then
         path = Settings.Textures.BackdropWinter
@@ -2473,24 +2450,149 @@ end
 -- ============================================================================
 -- 受击积雪表现（纯绘制层，不改规则）：被雪球打中 → 身上积雪逐层变多 → 满身雪变成雪人
 -- 全部按角色 32x32 源像素格（u = 角色一格在屏幕上的像素）绘制，保持像素块硬边。
+-- 雪块由椭圆雪团叠加成 4 档（0.2 / 0.4 / 0.6 / 0.8 积雪比例），模块加载时预生成像素掩码：
+-- 每档统一外轮廓深蓝描边 + 下沿冷蓝阴影 + 白色雪面 + 顶沿高光，避免多块雪团之间出现内部描边。
 -- ============================================================================
--- { 格x, 格y, 格宽, 格高, 至少需要多少积雪比例(0..1) }
-local SNOW_CLUMPS = {
-    { 10, 3.0, 6, 2.0, 0.20 },   -- 头顶
-    { 6, 12.5, 4, 3.0, 0.20 },   -- 左肩
-    { 21, 14.5, 3, 4.0, 0.20 },  -- 右胸
-    { 19, 25.0, 4, 2.0, 0.20 },  -- 右脚
-    { 10, 5.2, 4, 2.0, 0.50 },   -- 额头
-    { 17, 6.5, 4, 3.0, 0.50 },   -- 头右
-    { 13, 12.0, 5, 4.0, 0.50 },  -- 胸口
-    { 7, 16.5, 4, 5.0, 0.50 },   -- 左侧身
-    { 19, 19.5, 4, 4.0, 0.50 },  -- 右腰
-    { 12, 22.0, 5, 3.0, 0.50 },  -- 腿
-    { 10, 9.5, 4, 2.0, 0.80 },   -- 满档补缝（更高血量上限时用）
-    { 15, 17.5, 4, 4.0, 0.80 },
-    { 21, 11.0, 2, 3.0, 0.80 },
-    { 8, 22.0, 4, 2.0, 0.80 },
+-- { 中心x, 中心y, 半径x, 半径y, 至少需要多少积雪比例(0..1) }（坐标在 32x32 角色源像素格内）
+local SNOW_BLOBS = {
+    -- 0.20（掉 1 格血）：头顶斜雪帽 + 左肩 + 右胸小撮 + 左脚面 + 零星雪屑
+    { 11.0,  8.3, 4.4, 1.9, 0.20 },
+    { 20.4,  7.2, 3.5, 1.4, 0.20 },
+    {  8.3, 16.4, 1.9, 2.8, 0.20 },
+    { 22.7, 15.2, 1.9, 2.5, 0.20 },
+    { 12.0, 28.3, 1.8, 1.2, 0.20 },
+    { 21.8, 20.1, 1.1, 1.3, 0.20 },
+    { 10.7, 24.7, 1.0, 1.2, 0.20 },
+    -- 0.40（掉 2 格血）：雪帽盖过额顶 + 两侧垂边冰凌 + 肩背成片 + 右脚背
+    { 14.8,  8.0, 5.3, 2.3, 0.40 },
+    { 21.2,  8.4, 3.9, 2.1, 0.40 },
+    {  9.0, 10.7, 1.5, 2.3, 0.40 },
+    { 10.2, 10.9, 1.0, 1.6, 0.40 },
+    { 19.2, 10.3, 0.9, 1.4, 0.40 },
+    {  9.3, 20.2, 2.4, 3.0, 0.40 },
+    { 12.7, 13.5, 2.8, 2.2, 0.40 },
+    { 21.4, 21.0, 2.3, 2.8, 0.40 },
+    { 20.6, 29.2, 2.2, 1.6, 0.40 },
+    -- 0.60（掉 3 格血）：宽雪帽 + 两侧冰凌垂边 + 胸腹大片 + 左右腿
+    { 16.0,  8.8, 8.4, 2.6, 0.60 },
+    { 10.2, 11.3, 3.0, 2.3, 0.60 },
+    { 22.6, 10.9, 2.9, 2.4, 0.60 },
+    {  8.1, 12.4, 1.3, 1.8, 0.60 },
+    {  9.6, 12.9, 1.0, 1.8, 0.60 },
+    { 14.6, 11.1, 1.0, 1.3, 0.60 },
+    { 20.0, 12.5, 1.1, 1.7, 0.60 },
+    { 16.0, 15.4, 4.4, 3.3, 0.60 },
+    { 10.5, 22.9, 2.8, 3.1, 0.60 },
+    { 20.5, 24.4, 2.8, 2.8, 0.60 },
+    { 14.8, 27.7, 2.5, 2.2, 0.60 },
+    -- 0.80（掉 4 格血）：近乎雪人，只露胸腹一块底色与脚底
+    { 15.8, 19.1, 6.1, 4.1, 0.80 },
+    { 12.0, 25.6, 3.1, 2.5, 0.80 },
+    { 20.4, 27.1, 3.1, 2.5, 0.80 },
+    { 23.2, 12.9, 1.6, 2.2, 0.80 },
+    {  8.0, 12.6, 1.5, 2.0, 0.80 },
+    {  8.6, 15.6, 1.7, 2.2, 0.80 },
+    { 23.3, 17.4, 1.5, 2.3, 0.80 },
+    { 15.8, 25.3, 3.8, 2.2, 0.80 },
 }
+
+local SNOW_TIERS = { 0.20, 0.40, 0.60, 0.80 }
+local SNOW_GRID = 32
+
+--- 预生成某一档积雪的像素分组（{ outline, deep, mid, base, hi }，每组为 {x, y, ...} 扁平表）
+---@param tier number
+---@return table
+local function BuildSnowMask(tier)
+    local active = {}
+    for y = 0, SNOW_GRID - 1 do
+        active[y] = {}
+        for x = 0, SNOW_GRID - 1 do active[y][x] = false end
+    end
+    for _, b in ipairs(SNOW_BLOBS) do
+        if tier + 1e-6 >= b[5] then
+            local cx, cy, rx, ry = b[1], b[2], b[3], b[4]
+            local x0 = math.max(0, math.floor(cx - rx - 1))
+            local x1 = math.min(SNOW_GRID - 1, math.ceil(cx + rx + 1))
+            local y0 = math.max(0, math.floor(cy - ry - 1))
+            local y1 = math.min(SNOW_GRID - 1, math.ceil(cy + ry + 1))
+            for y = y0, y1 do
+                for x = x0, x1 do
+                    local dx = (x + 0.5 - cx) / rx
+                    local dy = (y + 0.5 - cy) / ry
+                    if dx * dx + dy * dy <= 1.0 then active[y][x] = true end
+                end
+            end
+        end
+    end
+    local function inGrid(x, y)
+        return x >= 0 and x < SNOW_GRID and y >= 0 and y < SNOW_GRID and active[y][x]
+    end
+    local outline, deep, mid, base, hi, frost = {}, {}, {}, {}, {}, {}
+    for y = 0, SNOW_GRID - 1 do
+        for x = 0, SNOW_GRID - 1 do
+            if active[y][x] then
+                local below = inGrid(x, y + 1)
+                local above = inGrid(x, y - 1)
+                local below2 = inGrid(x, y + 2)
+                local right = inGrid(x + 1, y)
+                -- 洞口/断崖边：外沿 1 格画深蓝描边
+                if not inGrid(x - 1, y) or not inGrid(x + 1, y) or not above or not below then
+                    if not inGrid(x - 1, y) then outline[#outline + 1] = x - 0.32; outline[#outline + 1] = y - 0.32 end
+                    if not inGrid(x + 1, y) then outline[#outline + 1] = x + 1 - 0.32; outline[#outline + 1] = y - 0.32 end
+                    if not above then outline[#outline + 1] = x - 0.32; outline[#outline + 1] = y - 1 - 0.32 end
+                    if not below then outline[#outline + 1] = x - 0.32; outline[#outline + 1] = y + 1 - 0.32 end
+                end
+                if not below then
+                    deep[#deep + 1] = x; deep[#deep + 1] = y
+                elseif not below2 then
+                    mid[#mid + 1] = x; mid[#mid + 1] = y
+                elseif not right then
+                    mid[#mid + 1] = x; mid[#mid + 1] = y
+                elseif (x * 7 + y * 13) % 19 == 0 then
+                    -- 雪面细碎冰晶颗粒（低对比冷蓝点，避免大片纯白太平）
+                    frost[#frost + 1] = x; frost[#frost + 1] = y
+                elseif not above then
+                    hi[#hi + 1] = x; hi[#hi + 1] = y
+                else
+                    base[#base + 1] = x; base[#base + 1] = y
+                end
+            end
+        end
+    end
+    -- 顶沿高光也保留在白色雪面上（above 外侧那一格）
+    for y = 0, SNOW_GRID - 1 do
+        for x = 0, SNOW_GRID - 1 do
+            if active[y][x] and not inGrid(x, y - 1) then
+                hi[#hi + 1] = x; hi[#hi + 1] = y
+            end
+        end
+    end
+    return { outline = outline, deep = deep, mid = mid, base = base, hi = hi, frost = frost }
+end
+
+local SNOW_MASKS = {}
+for i, tier in ipairs(SNOW_TIERS) do SNOW_MASKS[i] = BuildSnowMask(tier) end
+
+--- 按扁平像素表批量绘制一个颜色组（单 path 多矩形，减少 NanoVG 状态切换）
+---@param ctx any
+---@param x0 number
+---@param y0 number
+---@param u number
+---@param list table
+---@param r number
+---@param g number
+---@param b number
+---@param a number
+local function FillSnowPixels(ctx, x0, y0, u, list, r, g, b, a)
+    if #list == 0 then return end
+    nvgBeginPath(ctx)
+    local sz = u + 0.5
+    for i = 1, #list, 2 do
+        nvgRect(ctx, x0 + list[i] * u, y0 + list[i + 1] * u, sz, sz)
+    end
+    nvgFillColor(ctx, nvgRGBA(r, g, b, a))
+    nvgFill(ctx)
+end
 
 ---@param ctx any
 ---@param sx number 角色屏幕中心 x
@@ -2499,38 +2601,38 @@ local SNOW_CLUMPS = {
 ---@param snow number 积雪比例 0..1
 local function DrawSnowCover(ctx, sx, sy, u, snow)
     if snow <= 0.01 then return end
-    local x0, y0 = sx - 16 * u, sy - 16 * u
-    -- 先画所有雪块的深蓝像素描边（合并轮廓），再画白雪与阴影，避免雪块之间出现内部描边
-    nvgBeginPath(ctx)
-    for _, c in ipairs(SNOW_CLUMPS) do
-        if snow >= c[5] then
-            nvgRect(ctx, x0 + (c[1] - 0.32) * u, y0 + (c[2] - 0.32) * u,
-                (c[3] + 0.64) * u + 0.5, (c[4] + 0.64) * u + 0.5)
-        end
+    local idx = 0
+    for i, tier in ipairs(SNOW_TIERS) do
+        if snow + 1e-6 >= tier then idx = i end
     end
-    nvgFillColor(ctx, nvgRGBA(26, 44, 84, 175))
-    nvgFill(ctx)
-    for _, c in ipairs(SNOW_CLUMPS) do
-        if snow >= c[5] then
-            local gx, gy, gw, gh = c[1], c[2], c[3], c[4]
+    if idx == 0 then return end
+    local m = SNOW_MASKS[idx]
+    local x0, y0 = sx - 16 * u, sy - 16 * u
+    FillSnowPixels(ctx, x0, y0, u, m.outline, 22, 36, 74, 220)
+    FillSnowPixels(ctx, x0, y0, u, m.deep, 150, 192, 240, 255)
+    FillSnowPixels(ctx, x0, y0, u, m.mid, 198, 224, 252, 255)
+    FillSnowPixels(ctx, x0, y0, u, m.base, 241, 248, 255, 255)
+    FillSnowPixels(ctx, x0, y0, u, m.frost, 214, 234, 255, 255)
+    FillSnowPixels(ctx, x0, y0, u, m.hi, 255, 255, 255, 255)
+    -- 高阶积雪上点缀像素冰晶闪光（沿源像素格对齐的十字小星，两颗错相闪烁；不抢角色主体）
+    if idx >= 2 then
+        local glints = { { 11, 9 }, { 21, 12 } }
+        for k, sp in ipairs(glints) do
+            local a = math.floor(110 + 135 * (0.5 + 0.5 * math.sin(View.time * 4.2 + k * 2.4)))
+            local gx, gy = sp[1], sp[2]
+            local px, py = x0 + gx * u, y0 + gy * u
+            local sz = u + 0.5
             nvgBeginPath(ctx)
-            nvgRect(ctx, x0 + gx * u, y0 + gy * u, gw * u + 0.5, gh * u + 0.5)
-            nvgFillColor(ctx, nvgRGBA(247, 252, 255, 255))
+            nvgRect(ctx, px - u, py, sz, sz)
+            nvgRect(ctx, px + u, py, sz, sz)
+            nvgRect(ctx, px, py - u, sz, sz)
+            nvgRect(ctx, px, py + u, sz, sz)
+            nvgFillColor(ctx, nvgRGBA(210, 240, 255, a))
             nvgFill(ctx)
-            -- 下沿浅蓝阴影
-            local sh = math.min(0.55, gh * 0.45)
             nvgBeginPath(ctx)
-            nvgRect(ctx, x0 + gx * u, y0 + (gy + gh - sh) * u, gw * u + 0.5, sh * u + 0.5)
-            nvgFillColor(ctx, nvgRGBA(194, 222, 252, 235))
+            nvgRect(ctx, px, py, sz, sz)
+            nvgFillColor(ctx, nvgRGBA(255, 255, 255, math.floor(a * 0.95)))
             nvgFill(ctx)
-            -- 顶部小高光
-            if gw >= 3 then
-                nvgBeginPath(ctx)
-                nvgRect(ctx, x0 + (gx + 0.5) * u, y0 + (gy + 0.35) * u,
-                    math.min(1.4, gw * 0.4) * u, 0.4 * u)
-                nvgFillColor(ctx, nvgRGBA(255, 255, 255, 255))
-                nvgFill(ctx)
-            end
         end
     end
 end
@@ -2630,6 +2732,164 @@ local function DrawSnowman(ctx, sx, sy, u, facing)
     end
     R(3.3, 15.9, 1.4, 1.2, TR, TG, TB)
     R(27.3, 15.9, 1.4, 1.2, TR, TG, TB)
+end
+
+--- 8 向深色描边文字（世界/头顶 HUD 小字用；与 Hud.lua 的 OutlineText 同风格但独立实现）
+---@param ctx any
+---@param x number
+---@param y number
+---@param text string
+---@param fill table {r,g,b,a?}
+---@param outline table {r,g,b,a?}
+---@param thick number
+local function DrawOutlinedText(ctx, x, y, text, fill, outline, thick)
+    thick = thick or 2
+    nvgFillColor(ctx, nvgRGBA(outline[1], outline[2], outline[3], outline[4] or 255))
+    for _, d in ipairs({
+        { -thick, 0 }, { thick, 0 }, { 0, -thick }, { 0, thick },
+        { -thick * 0.75, -thick * 0.75 }, { thick * 0.75, -thick * 0.75 },
+        { -thick * 0.75, thick * 0.75 }, { thick * 0.75, thick * 0.75 },
+    }) do
+        nvgText(ctx, x + d[1], y + d[2], text, nil)
+    end
+    nvgFillColor(ctx, nvgRGBA(fill[1], fill[2], fill[3], fill[4] or 255))
+    nvgText(ctx, x, y, text, nil)
+end
+
+--- 玩家头顶生命条：5 格像素血格（红色血格 + 深蓝空槽；外框按自己金 / 蓝方天蓝 / 红方亮红）
+---@param ctx any
+---@param sx number 玩家屏幕 x
+---@param bottomY number 血条外框底边屏幕 y
+---@param hp number 当前生命
+---@param hpMax number 最大生命
+---@param camp number 阵营（蓝 / 红）
+---@param isMe boolean 是否本地玩家
+local function DrawHeadHpBar(ctx, sx, bottomY, hp, hpMax, camp, isMe)
+    hpMax = math.max(1, math.floor(hpMax or 5))
+    hp = math.max(0, math.min(hpMax, math.floor(hp or 0)))
+    local cellW, cellH, gap, pad = 11, 7, 1, 2
+    local innerW = hpMax * cellW + (hpMax - 1) * gap
+    local innerH = cellH
+    local bw, bh = innerW + pad * 2, innerH + pad * 2
+    local bx = math.floor(sx - bw * 0.5 + 0.5)
+    local by = math.floor(bottomY - bh + 0.5)
+    local rim
+    if isMe then rim = { 255, 217, 77, 250 }
+    elseif camp == Settings.Camp.Blue then rim = { 86, 176, 255, 245 }
+    else rim = { 255, 96, 112, 245 } end
+    -- 1px 深色外描边 + 2px 阵营/自己色框 + 深色底槽
+    nvgBeginPath(ctx)
+    nvgRect(ctx, bx - 3, by - 3, bw + 6, bh + 6)
+    nvgFillColor(ctx, nvgRGBA(10, 12, 30, 200))
+    nvgFill(ctx)
+    nvgBeginPath(ctx)
+    nvgRect(ctx, bx - 2, by - 2, bw + 4, bh + 4)
+    nvgFillColor(ctx, nvgRGBA(rim[1], rim[2], rim[3], rim[4]))
+    nvgFill(ctx)
+    nvgBeginPath(ctx)
+    nvgRect(ctx, bx, by, bw, bh)
+    nvgFillColor(ctx, nvgRGBA(16, 22, 48, 248))
+    nvgFill(ctx)
+    local low = hp > 0 and hp <= 1
+    local pulse = 0.5 + 0.5 * math.sin(View.time * 9.0)
+    for i = 1, hpMax do
+        local cx = bx + pad + (i - 1) * (cellW + gap)
+        local cy = by + pad
+        if i <= hp then
+            local fr, fg, fb = 255, 92, 108
+            if low then
+                fr = 255
+                fg = math.floor(96 + 74 * pulse)
+                fb = math.floor(106 + 62 * pulse)
+            end
+            nvgBeginPath(ctx)
+            nvgRect(ctx, cx, cy, cellW, cellH)
+            nvgFillColor(ctx, nvgRGBA(fr, fg, fb, 255))
+            nvgFill(ctx)
+            nvgBeginPath(ctx)
+            nvgRect(ctx, cx, cy, cellW, 2)
+            nvgFillColor(ctx, nvgRGBA(255, 202, 208, 245))
+            nvgFill(ctx)
+            nvgBeginPath(ctx)
+            nvgRect(ctx, cx, cy + cellH - 1, cellW, 1)
+            nvgFillColor(ctx, nvgRGBA(188, 40, 66, 245))
+            nvgFill(ctx)
+        else
+            nvgBeginPath(ctx)
+            nvgRect(ctx, cx, cy, cellW, cellH)
+            nvgFillColor(ctx, nvgRGBA(42, 48, 90, 255))
+            nvgFill(ctx)
+            nvgBeginPath(ctx)
+            nvgRect(ctx, cx, cy, cellW, 1)
+            nvgFillColor(ctx, nvgRGBA(62, 70, 116, 255))
+            nvgFill(ctx)
+        end
+    end
+    -- 血量数字（深色粗描边 + 暖白字；剩 1 格血脉冲发红）
+    nvgFontSize(ctx, 12)
+    nvgFontFace(ctx, "sans")
+    nvgTextAlign(ctx, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE)
+    local txt = string.format("%d/%d", hp, hpMax)
+    local tr, tg, tb = 255, 246, 238
+    if low then
+        tr = 255
+        tg = math.floor(170 + 60 * pulse)
+        tb = math.floor(150 + 50 * pulse)
+    end
+    DrawOutlinedText(ctx, bx + bw + 6, by + bh * 0.5 + 1, txt,
+        { tr, tg, tb }, { 12, 12, 34 }, 2)
+end
+
+--- 倒地雪人头顶：复活倒计时牌（剩余秒数 + 进度细条）
+---@param ctx any
+---@param sx number
+---@param bottomY number 牌底边屏幕 y
+---@param rt number 剩余复活秒数
+---@param isMe boolean
+local function DrawHeadRespawn(ctx, sx, bottomY, rt, isMe)
+    rt = math.max(0, rt or 0)
+    local txt = string.format(Text.hudRespawnWorldFormat, math.max(0, math.ceil(rt * 10) / 10))
+    nvgFontSize(ctx, 13)
+    nvgFontFace(ctx, "sans")
+    nvgTextAlign(ctx, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE)
+    local tw = nvgTextBounds(ctx, 0, 0, txt, nil) or (#txt * 13)
+    local bw, bh = math.floor(tw + 18), 24
+    local bx = math.floor(sx - bw * 0.5 + 0.5)
+    local by = math.floor(bottomY - bh + 0.5)
+    nvgBeginPath(ctx)
+    nvgRect(ctx, bx + 2, by + 2, bw, bh)
+    nvgFillColor(ctx, nvgRGBA(10, 10, 26, 160))
+    nvgFill(ctx)
+    nvgBeginPath(ctx)
+    nvgRect(ctx, bx, by, bw, bh)
+    nvgFillColor(ctx, nvgRGBA(24, 26, 60, 245))
+    nvgFill(ctx)
+    nvgBeginPath(ctx)
+    nvgRect(ctx, bx, by, bw, bh)
+    nvgStrokeWidth(ctx, 2)
+    if isMe then
+        nvgStrokeColor(ctx, nvgRGBA(255, 217, 77, 240))
+    else
+        nvgStrokeColor(ctx, nvgRGBA(184, 196, 240, 220))
+    end
+    nvgStroke(ctx)
+    local trackW = bw - 8
+    local frac = Util.Clamp01(1 - rt / math.max(0.001, Settings.Health.RespawnDelay))
+    nvgBeginPath(ctx)
+    nvgRect(ctx, bx + 4, by + bh - 6, trackW, 3)
+    nvgFillColor(ctx, nvgRGBA(10, 18, 42, 235))
+    nvgFill(ctx)
+    local fw = math.floor(trackW * frac + 0.5)
+    if fw > 0 then
+        nvgBeginPath(ctx)
+        nvgRect(ctx, bx + 4, by + bh - 6, fw, 3)
+        nvgFillColor(ctx, nvgRGBA(255, 217, 77, 250))
+        nvgFill(ctx)
+    end
+    nvgFontSize(ctx, 13)
+    nvgTextAlign(ctx, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE)
+    nvgFillColor(ctx, nvgRGBA(255, 242, 210, 255))
+    nvgText(ctx, sx, by + 9, txt)
 end
 
 ---@param ents table
@@ -2759,6 +3019,15 @@ function View.DrawPlayers(ents)
         end
         -- 头顶标记：自己标「你」，AI 标小字，其他真人标箭头
         local headY = sy - sheet.WorldSize * 0.5 * View.ppu - 10 - hatLift
+        -- 头顶生命条（自己 + 队友 + 对手都画）；倒地雪人头顶改为复活倒计时牌。
+        -- 仅正式对局（Playing）显示：主界面/选角背景演示与开局入场演出保持画面干净。
+        if View.inPlay then
+            if downed then
+                DrawHeadRespawn(ctx, sx, headY - 42, GetNum(n, Settings.VARS.RespawnT, 0), isMe)
+            else
+                DrawHeadHpBar(ctx, sx, headY - 42, hpNow, maxHp, camp, isMe)
+            end
+        end
         if isMe then
             nvgFontSize(ctx, 15)
             nvgFontFace(ctx, "sans")
@@ -2857,10 +3126,10 @@ function View.DrawPlayers(ents)
             nvgStrokeColor(ctx, nvgRGBA(255, 226, 130, 210))
             nvgStroke(ctx)
 
-            -- 蓄力满：头顶冒颗像素金星提示「可以扔了」
+            -- 蓄力满：蓄力条右侧冒颗像素金星提示「可以扔了」（避开头顶生命条）
             if ratio >= 0.999 then
                 local tw = 0.5 + 0.5 * math.sin(View.time * 10)
-                DrawFxStar(sx, by - 13, 16 + tw * 10, { 255, 226, 110 }, math.floor(150 + 100 * tw),
+                DrawFxStar(sx + 36, by + 4, 16 + tw * 10, { 255, 226, 110 }, math.floor(150 + 100 * tw),
                     math.floor(View.time * 2.5) * (math.pi * 0.5))
             end
         end

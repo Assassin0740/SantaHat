@@ -2,7 +2,8 @@
 """gen_pixel_logo.py — 像素风标题 LOGO「圣诞帽大作战」（纯像素格绘制，无抗锯齿/无平滑渐变）。
 
 做法：用游戏内像素字体 NanoPyongHanHei 在原生小字号栅格化成位图点阵，再按整数倍放大成
-硬边像素格；描边 / 高光 / 明暗色带 / 立体投影 / 像素圣诞帽 / 像素雪花全部按「格」绘制。
+硬边像素格；描边 / 高光 / 明暗色带 / 立体投影 / 像素雪花全部按「格」绘制；
+标题上方直接叠放游戏内实机圣诞帽精灵 assets/image/game/Hat.png（最近邻 5 倍放大）。
 输出：assets/image/ui/logo_title.png
 
 用法（工程根目录）：python assets/generators/gen_pixel_logo.py
@@ -30,36 +31,9 @@ RED_DARK = (176, 28, 52, 255)
 BRIM = (255, 255, 255, 255)
 BRIM_SHADE = (204, 226, 250, 255)
 
-# 像素圣诞帽（含自身 1 格深蓝描边）：白绒球在右上，红帽身斜垂，白绒檐在左下
-HAT = [
-    "..................kk......",
-    ".................kkkk.....",
-    "................kwwwwk....",
-    "...............kwwwwwwk...",
-    "..............kwwwwwwwwk..",
-    "..............kkkrrrkkkk..",
-    ".............kllrrrrk.....",
-    "............kllrrrrrk.....",
-    "...........kllrrrrrrrk....",
-    "..........kllrrrrrrrdk....",
-    ".........kllrrrrrrrrdk....",
-    "........kllrrrrrrrrdk.....",
-    ".......kllrrrrrrrrdk......",
-    "......kllrrrrrrrrdk.......",
-    ".....kllrrrrrrrrdk........",
-    "....kllrrrrrrrrdk.........",
-    "...kkllrrrrrrrdkk.........",
-    "..kwwwwrrrrrddkk..........",
-    ".kwwwwwwwkkkk.............",
-    "kwwwwwwwwwwk..............",
-    "kswwwwwwwwwsk.............",
-    ".kssssssssssk.............",
-    "..kkkkkkkkkkk.............",
-]
-HAT_COLORS = {
-    'k': OUTLINE, 'r': RED, 'l': RED_LIGHT, 'd': RED_DARK,
-    'w': BRIM, 's': BRIM_SHADE,
-}
+# 标题上方的圣诞帽：直接使用游戏内实机精灵（assets/image/game/Hat.png），最近邻放大
+HAT_PATH = os.path.join(ROOT, 'assets', 'image', 'game', 'Hat.png')
+HAT_SCALE = 5
 
 # 像素十字雪花（7x7）
 STAR = [
@@ -133,16 +107,8 @@ def build_logo():
             if grid[y][x]:
                 text_grid[pad_t + y][pad_l + x] = 1
 
-    # 帽子戴在「帽」字上方（第 3 个字），帽檐贴着字顶不遮字
-    hat_x = pad_l + 30
-    hat_y = pad_t - len(HAT) + 1
-    solid = [[text_grid[y][x] for x in range(W)] for y in range(H)]
-    for y, row in enumerate(HAT):
-        for x, ch in enumerate(row):
-            if ch != '.' and 0 <= hat_x + x < W and 0 <= hat_y + y < H:
-                solid[hat_y + y][hat_x + x] = 1
-    # 文字本体占格不加外描边（自身已有字形），只给文字+帽子整体外沿补 1 格描边
-    rim = dilate(solid, W, H, 1)
+    # 文字本体占格不加外描边（自身已有字形），只给文字整体外沿补 1 格描边
+    rim = dilate(text_grid, W, H, 1)
     for y in range(H):
         for x in range(W):
             if text_grid[y][x]:
@@ -152,14 +118,14 @@ def build_logo():
     # 右下 1 格硬投影
     for y in range(H):
         for x in range(W):
-            if y >= 1 and x >= 1 and rim[y - 1][x - 1] and not rim[y][x] and not solid[y][x]:
+            if y >= 1 and x >= 1 and rim[y - 1][x - 1] and not rim[y][x] and not text_grid[y][x]:
                 canvas[y][x] = SHADOW
     for y in range(H):
         for x in range(W):
             if rim[y][x]:
                 c = OUTLINE
-                if (y > 0 and not rim[y - 1][x] and not solid[y - 1][x]) or \
-                   (x > 0 and not rim[y][x - 1] and not solid[y][x - 1]):
+                if (y > 0 and not rim[y - 1][x] and not text_grid[y - 1][x]) or \
+                   (x > 0 and not rim[y][x - 1] and not text_grid[y][x - 1]):
                     c = OUTLINE_HI
                 canvas[y][x] = c
 
@@ -189,8 +155,6 @@ def build_logo():
                     c = CREAM
             canvas[y][x] = c
 
-    blit(canvas, HAT, HAT_COLORS, hat_x, hat_y)
-
     # 像素雪花：右上 / 右侧 / 左下 / 右下
     stars = [(W - 10, 2, True), (W - 9, pad_t + th - 7, False),
              (2, pad_t + 3, False), (W - 4, pad_t + th - 2, False)]
@@ -208,6 +172,17 @@ def build_logo():
             for dy in range(CELL):
                 for dx in range(CELL):
                     px[x * CELL + dx, y * CELL + dy] = c
+
+    # 抬头：游戏内实机圣诞帽精灵（最近邻放大）戴在「帽」字正上方，帽底贴着字顶
+    hat = Image.open(HAT_PATH).convert('RGBA')
+    hat = hat.resize((hat.width * HAT_SCALE, hat.height * HAT_SCALE), Image.NEAREST)
+    hat_cx = (pad_l + 2.5 * 16) * CELL          # 「帽」字（第 3 个字）中心
+    hat_left = int(round(hat_cx - hat.width / 2))
+    hat_top = pad_t * CELL + 2 - hat.height     # 帽底略压字顶 2px
+    if hat_top < 0:
+        raise SystemExit('hat too tall for logo padding: top=%d' % hat_top)
+    out.alpha_composite(hat, (hat_left, hat_top))
+
     path = os.path.join(OUT_DIR, 'logo_title.png')
     out.save(path, optimize=True)
     ensure_meta(path)
