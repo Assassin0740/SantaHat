@@ -6,7 +6,7 @@
     "id": "577590453"
   },
   "entry": "main.lua",
-  "version": "1.0.15",
+  "version": "1.0.16",
   "taptap_publish": {
     "category": "casual",
     "screen_orientation": "landscape",
@@ -15,10 +15,11 @@
     "app_id": 1186940,
     "miniapp_id": "tapmcakpiegaspeh8a",
     "description": "《圣诞帽大作战》是一款像素风抢帽子小游戏：在飘雪的夜晚，带上你的角色冲进对方基地，把圣诞帽背回己方雪屋！游戏有乱斗、单挑、AI 对战、排位赛等多种模式，一局约 90 秒，节奏轻松又刺激。10 位原创像素角色可以自由搭配，还有实时多人对战和天梯排行等你来挑战。",
-    "trial_note": "大家好，我是白坠工作室的开发者。因为喜欢玩游戏，也想把脑子里的点子真的做出来，就有了《圣诞帽大作战》。从角色、像素画到玩法都是一点点摸索出来的，希望你也能在雪地里抢到满满的圣诞帽，玩得开心！发现 bug 或者有好建议，欢迎在评论区告诉我。"
+    "trial_note": "大家好，我是白坠工作室的开发者。因为喜欢玩游戏，也想把脑子里的点子真的做出来，就有了《圣诞帽大作战》。从角色、像素画到玩法都是一点点摸索出来的，希望你也能在雪地里抢到满满的圣诞帽，玩得开心！发现 bug 或者有好建议，欢迎在评论区告诉我。",
+    "trailer_video_id": 6316458
   },
   "metadata": {
-    "updated_at": "2026-12-23T11:24:40.664Z"
+    "updated_at": "2026-12-23T15:03:15.100Z"
   },
   "assets": {
     "icon_url": "https://img-tc.tapimg.com/market/images/7d35d1b82de080c700c4e8da2439073e.png",
@@ -37,7 +38,7 @@
     "source_screenshots": [
       "_uploads/27f3feeb1afc25a7b8b86d4a1ea893f7499a807bc4ea0344666060070f5fdd3d.png"
     ],
-    "promotional_image_url": "https://img-tc.tapimg.com/market/images/dcf41421c9f029e6430e1a26bb7c803d.png",
+    "promotional_image_url": "https://img-tc.tapimg.com/market/images/c45482d44f2f8b8bee554a87280de755.png",
     "cover_horizontal_url": "https://img-tc.tapimg.com/market/images/08a0a9a5e81baadc7e1dbfd6888c7658.jpg",
     "cover_vertical_url": "https://img-tc.tapimg.com/market/images/02ee419f344b60ff018318e59bc3dd37.png",
     "square_promotional_image_url": "https://img-tc.tapimg.com/market/images/896e3bcf9cacbd82f795d085094d48d5.png"
