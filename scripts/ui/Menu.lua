@@ -15,7 +15,7 @@ local SafeArea = require("core.SafeArea")
 local Viewport = require("core.Viewport")
 require("core.PixelFilter")   -- 像素贴图最近邻过滤补丁（立绘/键帽/摇杆等 UI 贴图清晰）
 
-local UI = require("urhox-libs.UI")
+local UI = require("urhox-libs/UI")
 
 -- 深海军蓝文字（在亮白/亮蓝卡片上都清晰）
 local BROWN_DARK = { 20, 42, 96, 255 }

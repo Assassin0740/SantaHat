@@ -15,7 +15,7 @@ local Ranked = require("game.Ranked")
 local Shared = require("network.Shared")
 local Matchmaking = require("network.Matchmaking")
 local Policy = require("config.Matchmaking")
-local PlayerSessions = require("urhox-libs.Network.PlayerSessions")
+local PlayerSessions = require("urhox-libs/Network/PlayerSessions")
 
 local serverCloudStub = nil
 local Server = {}

@@ -1,7 +1,6 @@
 {
   "$schema": "../schemas/settings.schema.json",
   "sources": {
-    "urhox-libs": {"tag": "1.1"},
     "engine": {
       "tag": "stable"
     },
