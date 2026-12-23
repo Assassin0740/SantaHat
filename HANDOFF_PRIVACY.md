@@ -7,7 +7,7 @@
 >
 > **发布与素材（2026-12-23 终版）**：`V-20261223-2`（revision `1561629`）已提审（`audit_id 1561629`，reviewing），定时上线 `scheduled_exact` = `1798084800`（2026-12-24 12:00 UTC+8），发布状态保持预约（Android/iOS `region_flag=3` 预约、Windows `1` 敬请期待）；预检 `blockers=[]`、`preaudit_status=passed`、无 warnings。素材统一为 24px 逻辑像素格（Lazi 与帽子同粒度，帽子由 `Hat.png` 38 格降采样到 24 格 + 自动 1px 描边），生成脚本 `.tmp/cat/store/assets/gen/compose_icon_final.py`（不入库）：
 > - `icon` `https://img-tc.tapimg.com/market/images/7d35d1b82de080c700c4e8da2439073e.png`（1024×1024，78923）
-> - `banner_4` 横版宣传图 `https://img-tc.tapimg.com/market/images/dcf41421c9f029e6430e1a26bb7c803d.png`（1920×1080，180027）
+> - `banner_4` 横版宣传图（最新搓雪球版，见下方「搓雪球对打横版封面」段）`https://img-tc.tapimg.com/market/images/c45482d44f2f8b8bee554a87280de755.png`（1920×1080，118940）
 > - `square_promo_image` 1:1 宣传图 `https://img-tc.tapimg.com/market/images/896e3bcf9cacbd82f795d085094d48d5.png`（1440×1440，88094）
 > - `cover_vertical` 竖版封面 `https://img-tc.tapimg.com/market/images/02ee419f344b60ff018318e59bc3dd37.png`（800×1200，59677）
 >
@@ -16,6 +16,8 @@
 > **好友房（2026-12-23 后续，随本版本提交）**：服务端权威实现（不引入平台大厅 API / 不触发隐私限制码）：`Shared.lua` 新增 6 个 C→S 事件，`Server.lua` 管房号/席位/AI/模式/关卡与开局，`Client.lua` 暴露 `friendRoom`/`friendRoomList`/`friendRoomError`，`Menu.lua` 提供「好友房」入口与房号/模式/AI/房间列表 UI；邀请靠「4 位房号 + 房间列表」，排除排位。离线双端实测 24/24 + UI 11/11 PASS；真实远端测试服 `validate_friend_room.lua` 8/8 PASS、0 错误（命令：`taptap-maker preview validate --validate-test validate_friend_room.lua --network --validate-frames 3000 --validate-timeout 90 --validate-spike-threshold 500 --nosound --json`）。新 Spark `map_version 16` 隐私扫描 PASS（`state_analyzed`、`has_limitations=false`、`version_id 945037`、`report_key d9a450d55bebece2cdd36b0e125fb5238ad503f7bebc6411b9ff262f15514f68`）。
 >
 > **审核驳回与修复（2026-12-23 晚）**：`V-20261223-2` 两次被驳回，原因均为横版封面图 `banner_4`（首次底部仅 12px 边距；第二次即使改为 80px 边距，背景 `BackdropPixel.png` 本身右侧木屋被雪埋/裁切，审核仍判「4 个角色主体及左右两侧雪屋被画布下边缘截断」）。**最终处理**：放弃自拼横版封面，恢复使用此前已过审的旧横版构图（完整冰屋/雪屋 + 饭团/蘑菇/桃子/茄子站在雪地 + 标题），重新上传后 `banner_4` = `https://img-tc.tapimg.com/market/images/5c3f1d27beafb6aa1a08c6d9304cf749.jpg`（1920×1080，JPEG，514085，`image_ave.rgb 0x152a49`）。预检 `blockers=[]`、`preaudit_status=passed` 后重新 `submit-review` 成功（`audit_id 1561629`，`reviewing`，`advisories=[]`），定时仍为 `scheduled_exact=1798084800`（2026-12-24 12:00 UTC+8）、保持预约，包内含好友房。图标 `icon` 与 1:1 `square_promo_image`、竖版 `cover_vertical` 保持新拼素材不变。
+>
+> **搓雪球对打横版封面（2026-12-23 22:00 前后最终重提）**：用户指出恢复的旧横版左右冰屋仍被角色遮挡，要求改「搓雪球对打」、撤回审核、Logo 放大至少两倍。已 `withdraw-review`（回到 `draft`，revision `1561629`），经三轮本地预览确认后定稿：纯现有素材拼接（无 AI 生图），四个角色用游戏 `Set` 第 23 帧搓雪球动作（`Mogu_Blue`/`Lazi_Blue`/`Taozi_Red`/`Qiezi_Red`），手球按 `ThrowPoint` 与 `DrawChargeBall` 原公式绘制（冰蓝/金色能量环、星芒、雪雾、光晕，无头顶蓄力条——按用户要求删掉），中间两颗错落对飞雪球队带 `snow`/`spark` 拖尾；两侧贴干净完整 `BlueBase.png`/`RedBase.png`（完全不遮挡），右侧被雪埋木屋用邻近背景镜像覆盖，角色脚底留约 105px 雪地；Logo `1372×637`（约旧版 `627×291` 的 2.19 倍）。生成脚本 `.tmp/cat/store/assets/gen/compose_banner_snowball.py`，源文件 `.tmp/cat/store/assets/promo_banner_snowball_1920x1080.png`，上传后 `banner_4` = `https://img-tc.tapimg.com/market/images/c45482d44f2f8b8bee554a87280de755.png`（1920×1080，PNG，118940，`image_ave.rgb 0x152a49`）。预检 `blockers=[]`、`preaudit_status=passed`、`warnings=[]`；重新 `submit-review` 成功：`audit_id/version_id 1561629`、`status reviewing`（`V-20261223-2`），定时 `scheduled_exact=1798084800`（2026-12-24 12:00 UTC+8），Android/iOS 预约、Windows 敬请期待不变。
 >
 > 已知非本次引入的验证失败：`validate_touch` 的 `touch_throw_ball`（`vx=-9.31`，HEAD 旧实现同样失败）、`validate_audio` 的 `audio_validation_silent`（HEAD 的 `Sfx` 静默开关本就恒 false）。
 
