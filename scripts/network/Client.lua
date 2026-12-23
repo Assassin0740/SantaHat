@@ -16,6 +16,7 @@ local Hud = require("ui.Hud")
 local Menu = require("ui.Menu")
 local Sfx = require("core.Sfx")
 local Shared = require("network.Shared")
+local LaunchContext = require("core.LaunchContext")
 local Policy = require("config.Matchmaking")
 local PlayerSessions = require("urhox-libs/Network/PlayerSessions")
 
@@ -43,6 +44,10 @@ local CONNECT_POPUP_AFTER = 8.0
 -- 匹配队列 / 再来一局自动重排 / 结算发奖状态
 local lastChar_ = "lazi"
 local pendingRequeue_ = false
+local dedicatedFriend_ = false
+local friendAutoJoinTimer_ = 0
+local returningToLobby_ = false
+Client.friendRoomDedicated = false
 local clientQueued_ = false
 local gameOverPending_ = false
 local recordDone_ = false
@@ -149,6 +154,13 @@ function Client.Start()
     Client.friendRoom = nil
     Client.friendRoomList = nil
     Client.friendRoomError = nil
+    Client.friendRoomDedicated = false
+    dedicatedFriend_ = false
+    friendAutoJoinTimer_ = 0
+    returningToLobby_ = false
+    local launchKind = "none"
+    pcall(function() launchKind = LaunchContext.Consume() or "none" end)
+    dedicatedFriend_ = (launchKind == "friend_server")
     appearances_ = {}
 
     Hud.Init(nil, nil, nil, nil)
@@ -195,8 +207,13 @@ function Client.Start()
             config = function(mode, bots) Client.RoomConfig(mode, bots) end,
             start  = function(charId) Client.RoomStart(charId) end,
             list   = function() Client.RoomList() end,
+            returnLobby = function() Client.ReturnToLobby() end,
         },
     })
+    if dedicatedFriend_ then
+        Menu.OpenFriendRoomDedicated()
+        Client.TryAutoJoinFriend()
+    end
     Input.Init()
     Sfx.OnState(0)
 
@@ -431,6 +448,28 @@ function Client.RoomStart(charId)
     }))
 end
 
+--- 平台专属好友服：自动加入本服唯一准备房（服务端按 Auto=1 处理，无需 4 位房号）
+function Client.TryAutoJoinFriend()
+    if not dedicatedFriend_ or Client.friendRoom ~= nil or returningToLobby_ then return end
+    local conn = network:GetServerConnection()
+    if conn == nil then return end
+    friendAutoJoinTimer_ = 0
+    conn:SendRemoteEvent(Shared.EVENTS.ROOM_JOIN, true, RoomVM({ Auto = 1, Code = "" }))
+end
+
+--- 离开游戏服返回平台大厅（官方本地事件 ReturnToLobby，由引擎断开并卸载游戏脚本）
+function Client.ReturnToLobby()
+    if returningToLobby_ then return end
+    returningToLobby_ = true
+    pcall(function() LaunchContext.Set("none") end)
+    local conn = network:GetServerConnection()
+    if conn ~= nil then
+        pcall(function() conn:SendRemoteEvent(Shared.EVENTS.ROOM_LEAVE, true, VariantMap()) end)
+    end
+    pcall(function() Menu.HideFriendRoom() end)
+    SendEvent("ReturnToLobby", VariantMap())
+end
+
 --- 拉取可加入的好友房列表
 function Client.RoomList()
     local conn = network:GetServerConnection()
@@ -531,15 +570,22 @@ local function ParseRoomList(raw)
 end
 
 function Client.HandleMatchEvent(eventType, eventData)
-    if not active_ then return end
+    if not active_ or returningToLobby_ then return end
     local name = MapStr(eventData, "Event", "")
     if name == "RoomState" then
         local code = MapStr(eventData, "Code", "")
         Client.friendRoomError = nil
         if code == "" then
+            local wasDedicated = Client.friendRoomDedicated or dedicatedFriend_
             Client.friendRoom = nil
             Menu.HideFriendRoom()
+            if wasDedicated then Client.ReturnToLobby() end
         else
+            local isDed = MapNum(eventData, "Dedicated", 0) == 1
+            if isDed then
+                Client.friendRoomDedicated = true
+                dedicatedFriend_ = true
+            end
             Client.friendRoom = {
                 code = code,
                 mode = MapStr(eventData, "Mode", "team"),
@@ -549,6 +595,7 @@ function Client.HandleMatchEvent(eventType, eventData)
                 count = toInt(MapNum(eventData, "Count", 0)),
                 max = toInt(MapNum(eventData, "Max", 6)),
                 status = MapStr(eventData, "Status", "waiting"),
+                dedicated = isDed or Client.friendRoomDedicated,
                 members = MapStr(eventData, "Members", ""),
             }
             Menu.ShowFriendRoom(Client.friendRoom)
@@ -593,7 +640,12 @@ function Client.HandleMatchEvent(eventType, eventData)
         if Client.friendRoom ~= nil and Client.friendRoom.code ~= "" then
             -- 好友房再来一局：不进公共匹配队列，重新打开房间由房主按原配置开局
             pendingRequeue_ = false
-            if not Menu.IsFriendRoomVisible() then Menu.ToggleFriendRoom() end
+            Client.friendRoom.status = "waiting"
+            if Client.friendRoomDedicated then
+                Menu.OpenFriendRoomDedicated()
+            elseif not Menu.IsFriendRoomVisible() then
+                Menu.ToggleFriendRoom()
+            end
         elseif pendingRequeue_ then
             pendingRequeue_ = false
             Client.StartMatch(lastChar_ or Settings.CharacterOrder[1], false)
@@ -721,6 +773,12 @@ local adsOk_, AdsModule_ = pcall(function() return require("ads.Ads") end)
 function Client.Update(dt)
     if not active_ then return end
     dt = Util.ClampDt(dt)
+    if dedicatedFriend_ and Client.friendRoom == nil and not returningToLobby_ then
+        friendAutoJoinTimer_ = friendAutoJoinTimer_ + dt
+        if friendAutoJoinTimer_ >= 1.5 then
+            Client.TryAutoJoinFriend()
+        end
+    end
     if adsOk_ and type(AdsModule_) == "table" and type(AdsModule_.Update) == "function" then
         pcall(AdsModule_.Update, dt)
     end

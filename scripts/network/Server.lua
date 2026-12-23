@@ -248,6 +248,7 @@ local function RoomBroadcastState(room)
                 Count = #ids,
                 Max = RoomMaxMembers(room.mode),
                 Status = room.status,
+                Dedicated = room.auto and 1 or 0,
                 Members = table.concat(list, ","),
             })
         end
@@ -258,7 +259,7 @@ end
 local function RoomSendList(conn)
     local items = {}
     for _, room in pairs(rooms_) do
-        if room.status == "waiting" and RoomCount(room) < RoomMaxMembers(room.mode) then
+        if not room.auto and room.status == "waiting" and RoomCount(room) < RoomMaxMembers(room.mode) then
             items[#items + 1] = string.format("%s|%s|%d|%d/%d",
                 room.code, room.mode, room.bots, RoomCount(room), RoomMaxMembers(room.mode))
         end
@@ -781,6 +782,8 @@ function Server.HandleStartMatch(eventType, eventData)
     end
 
     if sim_.state ~= Sim.STATE.Selecting then return end
+    -- 已在好友房（含平台专属好友服准备房）里的玩家不进公共匹配队列
+    if userRoom_[tostring(entry.userId)] ~= nil then return end
 
     local immediateVar = eventData["Immediate"]
     local immediate = immediateVar ~= nil and immediateVar:GetInt() == 1
@@ -962,12 +965,67 @@ function Server.HandleRoomCreate(eventType, eventData)
     RoomBroadcastState(room)
 end
 
---- 凭房号加入好友房（平台无游戏内邀请 API，房号由房主分享给好友）
+--- 平台专属好友服自动进房：整台服由平台房间独占，所有连入的真人进同一个准备房（room.auto=true）
+local function HandleRoomAutoJoin(connection, entry)
+    local uid = tostring(entry.userId)
+    local pid = entry.state.playerId
+    local room = nil
+    for _, r in pairs(rooms_) do
+        if r.auto then room = r; break end
+    end
+
+    if room ~= nil and room.members[uid] ~= nil and userRoom_[uid] == room.code then
+        RoomBroadcastState(room)
+        return
+    end
+    if room ~= nil and room.status == "playing" then
+        RoomSend(connection, "RoomError", { Message = "该房间已开始对局" })
+        return
+    end
+    if userRoom_[uid] ~= nil then RoomLeaveUser(uid) end
+    if room == nil then
+        if sim_.state ~= Sim.STATE.Selecting and sim_.state ~= Sim.STATE.GameOver then
+            RoomSend(connection, "RoomError", { Message = "对局进行中，暂不能进入准备房" })
+            return
+        end
+        local code = NewRoomCode()
+        if code == nil then
+            RoomSend(connection, "RoomError", { Message = "准备房创建失败，请重试" })
+            return
+        end
+        room = {
+            code = code, hostId = uid, mode = "team",
+            bots = RoomMaxMembers("team") - 1,
+            members = {}, chars = {}, status = "waiting", auto = true,
+        }
+        rooms_[code] = room
+    end
+
+    room.members[uid] = pid
+    userRoom_[uid] = room.code
+    playerMode_[pid] = "friend"
+    if queue_ ~= nil and queue_:IsRequested(pid) then
+        queue_:Cancel(pid)
+        BroadcastQueueStatus()
+    end
+    -- AI 默认随人数自动收敛，避免满员房间还挂着多余 AI 数
+    room.bots = math.min(room.bots or 0, math.max(0, RoomMaxMembers(room.mode) - RoomCount(room)))
+    print(string.format("[Server] 专属服自动进准备房：房号 %s 玩家=%s pid=%d 当前 %d 人",
+        room.code, uid, pid, RoomCount(room)))
+    RoomBroadcastState(room)
+end
+
+--- 凭房号加入好友房（Auto=1 时进本服唯一的平台专属准备房）
 function Server.HandleRoomJoin(eventType, eventData)
     local connection = eventData["Connection"]:GetPtr("Connection")
     local entry = PlayerSessions.Server.FromConnection(connection)
     if entry == nil or entry.state == nil then return end
     if not RoomCheckProto(connection, eventData) then return end
+
+    if RoomVarInt(eventData, "Auto", 0) == 1 then
+        HandleRoomAutoJoin(connection, entry)
+        return
+    end
 
     local uid = tostring(entry.userId)
     local code = string.gsub(RoomVarStr(eventData, "Code", ""), "%s", "")
@@ -1044,7 +1102,7 @@ function Server.HandleRoomConfig(eventType, eventData)
         return
     end
     if RoomCount(room) > RoomMaxMembers(mode) then
-        RoomSend(connection, "RoomError", { Message = "当前人数超过该模式上限" })
+        RoomSend(connection, "RoomError", { Message = "当前人数超过该模式人数上限，请减少人数或选其他模式" })
         return
     end
     room.mode = mode

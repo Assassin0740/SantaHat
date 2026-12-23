@@ -202,7 +202,7 @@ Menu._ui = {
     framePreviewPortraits = nil, -- 设置页头像框预览里的头像底图
     frameLabels = nil,       -- 设置页头像框预览名称 Label（按装备状态变色）
     bpPickScroll = nil,      -- BP 角色选角卡纵向滚动容器（中间区域，内容超出时上下滑动）
-    fr = { visible = false, state = nil, roomList = {}, callbacks = nil, joinInput = "" },
+    fr = { visible = false, state = nil, roomList = {}, callbacks = nil, joinInput = "", dedicated = false, homeEntry = false },
 }
 local shopCards_ = {}           -- 每个皮肤一张大卡：{ skinId, charId, skin, card, nameLabel, roleLabel, tierLabel, box, inner, btn }
 local shopMsg_ = ""
@@ -302,6 +302,7 @@ function Menu.Init(onStart, onRestart, onDifficulty, initialDifficulty, opts)
     Menu._ui.fr = {
         visible = false, state = nil, roomList = {},
         callbacks = opts.onFriendRoom, joinInput = "",
+        dedicated = false, homeEntry = (opts.friendRoomHomeEntry == true),
     }
 
     local prof = Profile.Get()
@@ -2330,8 +2331,9 @@ function Menu.Build()
     for _, item in ipairs(Menu._ui.homeModeButtons) do
         homeModeBtnChildren[#homeModeBtnChildren + 1] = item.btn
     end
-    -- 好友房入口只出现在联网客户端：自建房间、自选模式与 AI 数、凭房号邀请好友
-    if Menu._ui.fr ~= nil and Menu._ui.fr.callbacks ~= nil then
+    -- 服内 4 位房入口默认收起：跨进程邀请统一走平台原生好友房（lobby_runtime）；
+    -- 面板本身保留给专属好友服的赛前准备界面使用。
+    if Menu._ui.fr ~= nil and Menu._ui.fr.callbacks ~= nil and Menu._ui.fr.homeEntry then
         Menu._ui.friendRoomEntryButton = UI.Button(SmoothButton("gold", {
             id = "homeFriendRoomButton",
             text = Text.homeModeBtnFriend,
@@ -3973,9 +3975,15 @@ function Menu.Build()
         onClick = function() Menu.FriendRoomStart() end,
     }))
     fr.leaveButton = UI.Button(SmoothButton("red", {
+        visible = false,
         text = Text.friendRoomLeave, fontSize = 15, height = 40,
         onClick = function()
-            if Menu._ui.fr.callbacks and Menu._ui.fr.callbacks.leave then Menu._ui.fr.callbacks.leave() end
+            local frl = Menu._ui.fr
+            if frl and frl.dedicated and frl.callbacks and frl.callbacks.returnLobby then
+                frl.callbacks.returnLobby()
+            elseif frl and frl.callbacks and frl.callbacks.leave then
+                frl.callbacks.leave()
+            end
         end,
     }))
     fr.hostRow = UI.Panel {
@@ -3985,11 +3993,15 @@ function Menu.Build()
     fr.guestRow = UI.Label {
         text = Text.friendRoomWaitHost, fontSize = 15, fontColor = BROWN_TEXT, textAlign = "center",
     }
+    fr.closeButton = UI.Button(SmoothButton("blue", {
+        text = Text.gotIt, fontSize = 15, height = 40, variant = "secondary",
+        onClick = function() Menu.HideFriendRoom() end,
+    }))
     fr.roomRow = UI.Panel {
         visible = false, flexDirection = "column", gap = 8, alignItems = "stretch",
         children = {
             fr.codeLabel, fr.tipLabel, fr.modeLabel, fr.botsLabel, fr.membersLabel,
-            fr.hostRow, fr.guestRow, fr.leaveButton,
+            fr.hostRow, fr.guestRow,
         },
     }
     fr.joinField = UI.TextField {
@@ -4051,11 +4063,9 @@ function Menu.Build()
                     },
                     fr.msgLabel,
                     fr.roomRow,
+                    fr.leaveButton,
                     fr.lobbyRow,
-                    UI.Button(SmoothButton("blue", {
-                        text = Text.gotIt, fontSize = 15, height = 40, variant = "secondary",
-                        onClick = function() Menu.HideFriendRoom() end,
-                    })),
+                    fr.closeButton,
                 },
             }),
         },
@@ -5362,23 +5372,42 @@ function Menu.ShowFriendRoom(state)
     local fr = Menu._ui.fr
     if fr == nil then return end
     local code = state.code or ""
+    local isDed = (state.dedicated == true) or fr.dedicated == true
     if code == "" then
         Menu._ui.fr.state = nil
+        fr.dedicated = false
         if fr.roomRow == nil then return end
+        Menu.HideFriendRoom()
         fr.roomRow:SetVisible(false)
         fr.lobbyRow:SetVisible(true)
-        Menu.FriendRoomRefreshList()
+        if fr.leaveButton then fr.leaveButton:SetVisible(false) end
         return
     end
-    if state_ ~= 0 or not Menu._ui.fr.visible or fr.roomRow == nil then
-        -- 对局中或面板已收起时只缓存状态，不把房间浮层盖到战斗画面上
+    if state_ ~= 0 or fr.roomRow == nil then
+        -- 对局中只缓存状态，不把房间浮层盖到战斗画面上
         return
     end
-    if Menu._ui.fr.panel then Menu._ui.fr.panel:SetVisible(true) end
-    fr.roomRow:SetVisible(true)
-    fr.lobbyRow:SetVisible(false)
-    fr.msgLabel:SetText("")
-    fr.codeLabel:SetText(string.format(Text.friendRoomCodeFormat, code))
+    if isDed or fr.visible then
+        fr.visible = true
+        if fr.panel then fr.panel:SetVisible(true) end
+        fr.roomRow:SetVisible(true)
+        fr.lobbyRow:SetVisible(false)
+        if fr.leaveButton then fr.leaveButton:SetVisible(true) end
+        fr.msgLabel:SetText("")
+        if isDed then
+            fr.codeLabel:SetText(Text.friendRoomDedicatedTitle)
+            fr.tipLabel:SetText(Text.friendRoomDedicatedTip)
+            fr.leaveButton:SetText(Text.friendRoomReturnLobby)
+        else
+            fr.codeLabel:SetText(string.format(Text.friendRoomCodeFormat, code))
+            fr.tipLabel:SetText(Text.friendRoomInviteTip)
+            fr.leaveButton:SetText(Text.friendRoomLeave)
+        end
+        fr.tipLabel:SetVisible(true)
+        if fr.closeButton then fr.closeButton:SetVisible(not isDed) end
+    else
+        return
+    end
     fr.modeLabel:SetText(string.format(Text.friendRoomModeFormat, Menu._ui.FriendModeText(state.mode)))
     local maxBots = math.max(0, (state.max or 6) - (state.count or 1))
     fr.botsLabel:SetText(string.format(Text.friendRoomBotsFormat,
@@ -5395,6 +5424,21 @@ function Menu.ShowFriendRoom(state)
     fr.hostRow:SetVisible(state.me == true)
     fr.guestRow:SetVisible(state.me ~= true)
     fr.modeButton:SetText(string.format(Text.friendRoomModeCycle, Menu._ui.FriendModeText(state.mode)))
+end
+
+--- 平台专属好友服：进入游戏后立即打开准备面板（首包 RoomState 到达前先显示等待提示）
+function Menu.OpenFriendRoomDedicated()
+    local fr = Menu._ui.fr
+    if fr == nil then return end
+    fr.dedicated = true
+    fr.visible = true
+    if fr.panel then fr.panel:SetVisible(true) end
+    if fr.closeButton then fr.closeButton:SetVisible(false) end
+    if fr.lobbyRow then fr.lobbyRow:SetVisible(false) end
+    if fr.leaveButton and fr.leaveButton.SetText then fr.leaveButton:SetText(Text.friendRoomReturnLobby) end
+    if fr.leaveButton and fr.leaveButton.SetVisible then fr.leaveButton:SetVisible(true) end
+    if fr.roomRow then fr.roomRow:SetVisible(false) end
+    if fr.msgLabel then fr.msgLabel:SetText(Text.friendRoomJoining) end
 end
 
 function Menu.HideFriendRoom()
@@ -5415,6 +5459,7 @@ end
 --- 打开/关闭好友房面板；打开时顺便刷新房间列表
 function Menu.ToggleFriendRoom()
     if Menu._ui.fr.callbacks == nil or Menu._ui.fr.roomRow == nil then return end
+    if Menu._ui.fr.dedicated == true then return end
     if Menu._ui.fr.visible then
         Menu.HideFriendRoom()
         return
