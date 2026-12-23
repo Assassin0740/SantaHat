@@ -202,6 +202,7 @@ Menu._ui = {
     framePreviewPortraits = nil, -- 设置页头像框预览里的头像底图
     frameLabels = nil,       -- 设置页头像框预览名称 Label（按装备状态变色）
     bpPickScroll = nil,      -- BP 角色选角卡纵向滚动容器（中间区域，内容超出时上下滑动）
+    fr = { visible = false, state = nil, roomList = {}, callbacks = nil, joinInput = "" },
 }
 local shopCards_ = {}           -- 每个皮肤一张大卡：{ skinId, charId, skin, card, nameLabel, roleLabel, tierLabel, box, inner, btn }
 local shopMsg_ = ""
@@ -5363,12 +5364,13 @@ function Menu.ShowFriendRoom(state)
     local code = state.code or ""
     if code == "" then
         Menu._ui.fr.state = nil
+        if fr.roomRow == nil then return end
         fr.roomRow:SetVisible(false)
         fr.lobbyRow:SetVisible(true)
         Menu.FriendRoomRefreshList()
         return
     end
-    if state_ ~= 0 or not Menu._ui.fr.visible then
+    if state_ ~= 0 or not Menu._ui.fr.visible or fr.roomRow == nil then
         -- 对局中或面板已收起时只缓存状态，不把房间浮层盖到战斗画面上
         return
     end
@@ -5412,7 +5414,7 @@ end
 
 --- 打开/关闭好友房面板；打开时顺便刷新房间列表
 function Menu.ToggleFriendRoom()
-    if Menu._ui.fr.callbacks == nil then return end
+    if Menu._ui.fr.callbacks == nil or Menu._ui.fr.roomRow == nil then return end
     if Menu._ui.fr.visible then
         Menu.HideFriendRoom()
         return
