@@ -563,7 +563,7 @@ local function TryRecordGameOver(dt)
     })
     Hud.SetRecord(rec)
     Menu.RefreshCoins()
-    -- 联机局不推 clientCloud：排位由服务端 serverCloud 权威结算，避免双写覆盖
+    -- 联机局不推本地云同步：排位由服务端权威结算，避免双写覆盖
     Telemetry.Log("reward", { mode = "client", coins = rec.coinsEarned, total = rec.coins })
     print(string.format("[Client] 结算奖励：金币 +%d（当前 %d）胜=%s 入库=%d 抢帽=%d 命中=%d",
         rec.coinsEarned, rec.coins, tostring(rec.won), rec.deposited,
@@ -719,6 +719,7 @@ function Client.Render()
     Hud.SetLocalNode(myNode)
 
     Hud.Draw(nvg_, w, h)
+    Input.Draw(nvg_, w, h)
     nvgEndFrame(nvg_)
 end
 

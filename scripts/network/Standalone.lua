@@ -749,7 +749,7 @@ function Standalone.Update(dt)
                 Hud.SetRecord(rec)
                 Menu.RefreshCoins()
                 -- 排位积分 / 生涯整包上云（失败静默，本地存档照常保留）
-                -- 回落单机的人机局不计排位分：不推 clientCloud，避免本地分数被写上天梯榜
+                -- 回落单机的人机局不计排位分：不推云存档，避免本地分数被写上天梯榜
                 if not (mode_ == "ranked" and recordMode_ == "solo") then
                     pcall(function()
                         require("core.CloudRank").Push()

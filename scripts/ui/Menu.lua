@@ -5206,7 +5206,7 @@ function Menu.IsSettingsVisible()
     return settingsVisible_
 end
 
---- 打开全服天梯榜（TapTap clientCloud 排行榜）
+--- 打开全服天梯榜（本构建云端未接入时显示离线文案）
 function Menu.ShowLeaderboard()
     local b = Menu.board
     if b == nil or b.panel == nil then return end

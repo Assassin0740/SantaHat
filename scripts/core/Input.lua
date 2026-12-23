@@ -1,6 +1,6 @@
 -- ============================================================================
 -- Input.lua — 输入采集：虚拟摇杆 + 跳跃 / 蓄力按钮 + 键鼠
--- 统一走 VirtualControls，避免「键盘 + 摇杆」双重输入。
+-- 统一走 VirtualPad（项目内实现），避免「键盘 + 摇杆」双重输入。
 -- ============================================================================
 
 local Settings = require("config.Settings")
@@ -8,7 +8,7 @@ local Util = require("core.Util")
 local Viewport = require("core.Viewport")
 local SafeArea = require("core.SafeArea")
 
-local VirtualControls = require("urhox-libs/UI/VirtualControls")
+local VirtualControls = require("core.VirtualPad")
 
 local Input = {}
 
@@ -211,6 +211,9 @@ function Input.Read(view, px, py)
         }
     end
 
+    -- 轮询虚拟控件的真实触摸（仅移动端模式；手动注入 handleTouchBegin/End 的验证脚本不受影响）
+    VirtualControls.Poll()
+
     local out = { moveX = 0, jumpHeld = false, chargeHeld = false, aimX = 0, aimY = 0 }
     local desktop = IsDesktopPlatform()
 
@@ -299,7 +302,7 @@ end
 ---@param w integer
 ---@param h integer
 function Input.Draw(ctx, w, h)
-    -- VirtualControls 自己订阅了 NanoVG 渲染，这里无需重复绘制
+    VirtualControls.Draw(ctx, w, h)
 end
 
 return Input

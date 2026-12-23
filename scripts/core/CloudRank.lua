@@ -1,25 +1,20 @@
 -- ============================================================================
--- CloudRank.lua — 排位积分 / 生涯存档的 TapTap 云端同步（客户端 clientCloudStub）
+-- CloudRank.lua — 排位积分 / 生涯存档的云端同步接口（本构建关闭）
 --
--- 解决三件事：
---   1. 排位积分上云，删游戏重装后同一 TapTap 账号能把积分和生涯读回来
---   2. 全服天梯榜（基于 iscores 整数排序，跨玩家共享）
---   3. 本地存档与云端存档按 cloudRev 单调版本号合并，云端更新才覆盖本地
+-- 说明：
+--   平台云端接口未映射到隐私目录，本构建不做云端读写：
+--   * Available() 恒为 false，所有同步 / 天梯接口直接以 "unavailable" 失败回调
+--   * 本地 Profile 存档照常工作，对局、排位、生涯不受影响
+--   * 保留 API 签名与 key 规则，供 UI 与验证脚本按「离线」路径处理
 --
--- 只在客户端跑（Standalone / Client）。服务端模式或未登录时 Available() 为 false，
--- 所有接口直接回调失败，本地 Profile 存档照常工作，不影响对局。
---
--- 云变量 key：
---   snowhat_profile_v1        Set  → values  完整生涯快照（重装恢复用）
---   snowhat_rp_<seasonId>     SetInt → iscores 本赛季排位积分（天梯榜排序键）
---   snowhat_rw_<seasonId>     SetInt → iscores 本赛季排位胜场（天梯榜附加字段）
+-- 云变量 key（预留，本构建不写入）：
+--   snowhat_profile_v1        完整生涯快照（重装恢复用）
+--   snowhat_rp_<seasonId>     本赛季排位积分（天梯榜排序键）
+--   snowhat_rw_<seasonId>     本赛季排位胜场
 -- ============================================================================
 
-local Profile = require("core.Profile")
 local Ranked = require("game.Ranked")
 
-local clientCloudStub = nil
-local getNickStub = nil
 local CloudRank = {}
 
 local KEY_PROFILE = "snowhat_profile_v1"
@@ -36,8 +31,8 @@ CloudRank.state = {
     lastError = nil,
 }
 
--- 离线开关：CloudRank._SetCloud(nil, true) 强制视为「无云」（不碰真实云端）
-local forceDisabled_ = false
+-- 离线开关：CloudRank._SetCloud(nil, true) 保持强制离线（保留接口兼容验证脚本）
+local forceDisabled_ = true
 
 --- 当前赛季号（与 Ranked.SeasonInfo 同口径，使用本地时钟）
 ---@return integer
@@ -58,23 +53,12 @@ function CloudRank.WinsKey()
     return KEY_RW .. tostring(season)
 end
 
---- 云服务是否可用（已登录且 clientCloudStub 存在）
+--- 云服务是否可用：本构建关闭云端同步，恒为 false
 ---@return boolean
 function CloudRank.Available()
-    if forceDisabled_ or clientCloudStub == nil then
-        CloudRank.state.available = false
-        CloudRank.state.userId = nil
-        return false
-    end
-    local uid = clientCloudStub.userId
-    if type(uid) ~= "number" or uid <= 0 then
-        CloudRank.state.available = false
-        CloudRank.state.userId = nil
-        return false
-    end
-    CloudRank.state.available = true
-    CloudRank.state.userId = uid
-    return true
+    CloudRank.state.available = false
+    CloudRank.state.userId = nil
+    return false
 end
 
 local function Fail(cb, why)
@@ -82,208 +66,38 @@ local function Fail(cb, why)
     if cb then cb(false, tostring(why)) end
 end
 
---- 把本地存档整包推上云（一次 BatchSet = 一个写请求）
---- rev 只在云端确认成功后才落到本地，避免失败后本地版本号虚高
+--- 把本地存档整包推上云（本构建关闭：直接失败回调）
 ---@param cb? fun(ok: boolean, info: any)
 function CloudRank.Push(cb)
-    if not CloudRank.Available() then return Fail(cb, "unavailable") end
-    local d = Profile.Load()
-    local nextRev = (tonumber(d.cloudRev) or 0) + 1
-
-    local snapshot = {}
-    for k, v in pairs(d) do snapshot[k] = v end
-    snapshot.cloudRev = nextRev
-
-    local rpKey = CloudRank.RankKey()
-    local rwKey = CloudRank.WinsKey()
-    local points = math.floor(tonumber(d.rankedPoints) or 0)
-    local wins = math.floor(tonumber(d.rankedWins) or 0)
-
-    local ok, err = pcall(function()
-        clientCloudStub:BatchSet()
-            :Set(KEY_PROFILE, snapshot)
-            :SetInt(rpKey, points)
-            :SetInt(rwKey, wins)
-            :Save("snowhat progress", {
-                ok = function()
-                    local cur = Profile.Load()
-                    cur.cloudRev = nextRev
-                    Profile.Save()
-                    CloudRank.state.pushed = true
-                    CloudRank.state.lastError = nil
-                    if cb then cb(true, { rev = nextRev, points = points }) end
-                end,
-                error = function(code, reason)
-                    Fail(cb, tostring(code) .. ":" .. tostring(reason))
-                end,
-                timeout = function()
-                    Fail(cb, "timeout")
-                end,
-            })
-    end)
-    if not ok then return Fail(cb, err) end
+    return Fail(cb, "unavailable")
 end
 
---- 从云端拉存档；只有 ok 且云端 cloudRev 更高时才覆盖本地
---- 读失败（error / timeout）绝不覆盖本地存档，也不当作新玩家
+--- 从云端拉存档（本构建关闭：直接失败回调，不覆盖本地存档）
 ---@param cb? fun(ok: boolean, info: any)
 function CloudRank.Pull(cb)
-    if not CloudRank.Available() then return Fail(cb, "unavailable") end
-    local rpKey = CloudRank.RankKey()
-    local rwKey = CloudRank.WinsKey()
-
-    local ok, err = pcall(function()
-        clientCloudStub:BatchGet()
-            :Key(KEY_PROFILE)
-            :Key(rpKey)
-            :Key(rwKey)
-            :Fetch({
-                ok = function(values, iscores)
-                    CloudRank.state.pulled = true
-                    CloudRank.state.lastError = nil
-                    local snap = values and values[KEY_PROFILE] or nil
-                    local restored = false
-                    if type(snap) == "table" then
-                        local cloudRev = tonumber(snap.cloudRev) or 0
-                        local localRev = tonumber(Profile.Load().cloudRev) or 0
-                        if cloudRev > localRev then
-                            restored = Profile.ImportCloud(snap) == true
-                        end
-                    end
-                    CloudRank.state.restored = restored
-                    if cb then
-                        cb(true, {
-                            restored = restored,
-                            hasCloud = type(snap) == "table",
-                            points = iscores and iscores[rpKey] or nil,
-                        })
-                    end
-                end,
-                error = function(code, reason)
-                    Fail(cb, tostring(code) .. ":" .. tostring(reason))
-                end,
-                timeout = function()
-                    Fail(cb, "timeout")
-                end,
-            })
-    end)
-    if not ok then return Fail(cb, err) end
+    return Fail(cb, "unavailable")
 end
 
---- 拉全服天梯榜（积分降序），昵称用 getNickStub 补
+--- 拉全服天梯榜（本构建关闭：直接失败回调）
 ---@param count? integer 默认 20
 ---@param cb? fun(ok: boolean, rows: table[], info: any)
 function CloudRank.FetchLeaderboard(count, cb)
-    if not CloudRank.Available() then return Fail(cb, "unavailable") end
-    local rpKey = CloudRank.RankKey()
-    local rwKey = CloudRank.WinsKey()
-    local n = math.max(1, math.floor(tonumber(count) or 20))
-    local myId = clientCloudStub.userId
-
-    local ok, err = pcall(function()
-        clientCloudStub:GetRankList(rpKey, 0, n, {
-            ok = function(rankList)
-                local rows, ids = {}, {}
-                for i, item in ipairs(rankList or {}) do
-                    local uid = item.userId
-                    local isc = item.iscore or {}
-                    rows[#rows + 1] = {
-                        rank = i,
-                        userId = uid,
-                        points = math.floor(tonumber(isc[rpKey]) or 0),
-                        wins = math.floor(tonumber(isc[rwKey]) or 0),
-                        nickname = "",
-                        isMe = (uid == myId),
-                    }
-                    ids[#ids + 1] = uid
-                end
-                if #ids == 0 then
-                    if cb then cb(true, rows, { total = 0 }) end
-                    return
-                end
-                if getNickStub == nil then
-                    if cb then cb(true, rows, { total = #rows }) end
-                    return
-                end
-                local done = false
-                local finish = function()
-                    if done then return end
-                    done = true
-                    if cb then cb(true, rows, { total = #rows }) end
-                end
-                pcall(function()
-                    getNickStub({
-                        userIds = ids,
-                        onSuccess = function(nicknames)
-                            local map = {}
-                            for _, info in ipairs(nicknames or {}) do
-                                map[info.userId] = info.nickname or ""
-                            end
-                            for _, row in ipairs(rows) do
-                                row.nickname = map[row.userId] or ""
-                            end
-                            finish()
-                        end,
-                        onError = function()
-                            finish()
-                        end,
-                    })
-                end)
-                if not done then finish() end
-            end,
-            error = function(code, reason)
-                Fail(cb, tostring(code) .. ":" .. tostring(reason))
-            end,
-            timeout = function()
-                Fail(cb, "timeout")
-            end,
-        }, rwKey)
-    end)
-    if not ok then return Fail(cb, err) end
+    return Fail(cb, "unavailable")
 end
 
---- 我的全服名次；未上榜 rank 为 nil
+--- 我的全服名次（本构建关闭：直接失败回调）
 ---@param cb? fun(ok: boolean, rank: integer|nil, score: number|nil)
 function CloudRank.FetchMyRank(cb)
-    if not CloudRank.Available() then return Fail(cb, "unavailable") end
-    local rpKey = CloudRank.RankKey()
-    local ok, err = pcall(function()
-        clientCloudStub:GetUserRank(clientCloudStub.userId, rpKey, {
-            ok = function(rank, scoreValue)
-                if cb then cb(true, rank, scoreValue) end
-            end,
-            error = function(code, reason)
-                Fail(cb, tostring(code) .. ":" .. tostring(reason))
-            end,
-            timeout = function()
-                Fail(cb, "timeout")
-            end,
-        })
-    end)
-    if not ok then return Fail(cb, err) end
+    return Fail(cb, "unavailable")
 end
 
---- 天梯榜总人数
+--- 天梯榜总人数（本构建关闭：直接失败回调）
 ---@param cb? fun(ok: boolean, total: integer|nil)
 function CloudRank.FetchRankTotal(cb)
-    if not CloudRank.Available() then return Fail(cb, "unavailable") end
-    local ok, err = pcall(function()
-        clientCloudStub:GetRankTotal(CloudRank.RankKey(), {
-            ok = function(total)
-                if cb then cb(true, total) end
-            end,
-            error = function(code, reason)
-                Fail(cb, tostring(code) .. ":" .. tostring(reason))
-            end,
-            timeout = function()
-                Fail(cb, "timeout")
-            end,
-        })
-    end)
-    if not ok then return Fail(cb, err) end
+    return Fail(cb, "unavailable")
 end
 
--- 仅供验证脚本使用：强制离线
+-- 仅供验证脚本使用：保留离线开关接口（本构建恒离线）
 function CloudRank._SetCloud(mock, disable)
     forceDisabled_ = (disable == true) or (mock == nil)
 end

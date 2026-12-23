@@ -11,13 +11,11 @@ local Telemetry = require("core.Telemetry")
 local World = require("core.World")
 local Entities = require("game.Entities")
 local Sim = require("game.Sim")
-local Ranked = require("game.Ranked")
 local Shared = require("network.Shared")
 local Matchmaking = require("network.Matchmaking")
 local Policy = require("config.Matchmaking")
 local PlayerSessions = require("urhox-libs/Network/PlayerSessions")
 
-local serverCloudStub = nil
 local Server = {}
 
 ---@type table
@@ -44,10 +42,7 @@ local playerDecision_ = {}
 local appearance_ = {}
 
 -- 排位云变量 key（与客户端 CloudRank 用同一套 key，排行榜互通）
-local RANK_KEY_RP = "snowhat_rp_"
-local RANK_KEY_RW = "snowhat_rw_"
-local RANK_KEY_RL = "snowhat_rl_"
-local RANK_KEY_RS = "snowhat_rs_"
+-- 排位权威结算（已关闭）：平台服务端云接口未映射到隐私目录，本构建不做服务端写云结算
 local rankedSettled_ = false
 
 --- 向所有客户端广播一条对局/房间提示事件（事件名放在 Event 字段，可附带数值/字符串字段）
@@ -361,84 +356,13 @@ local function StartMatchFromQueue(reason)
 end
 
 -- ============================================================================
--- 排位权威结算（防作弊）：只有服务端按引擎认证 userId 写 serverCloudStub
+-- 排位权威结算（已关闭）：平台服务端云接口未映射到隐私目录，本构建跳过权威结算
 -- ============================================================================
 
---- 排位局结束：读云端积分 → 算分 → 写回 → 把结果单独回发给本人
+--- 排位局结束：服务端权威结算已关闭（本地 Profile 契约照常记录）
 ---@param winnerCamp integer
 local function SettleRanked(winnerCamp)
-    if serverCloudStub == nil then
-        print("[Server] serverCloudStub 不可用，跳过排位权威结算")
-        return
-    end
-    local season = Ranked.SeasonInfo(os.time()).seasonId
-    local rpKey = RANK_KEY_RP .. tostring(season)
-    local rwKey = RANK_KEY_RW .. tostring(season)
-    local rlKey = RANK_KEY_RL .. tostring(season)
-    local rsKey = RANK_KEY_RS .. tostring(season)
-
-    PlayerSessions.Server.ForEachOnline(function(entry, conn)
-        if entry == nil or entry.state == nil or conn == nil then return end
-        local playerId = entry.state.playerId
-        if playerMode_[playerId] ~= "ranked" then return end
-        local p = Entities.Players[playerId]
-        if p == nil or p.isBot then return end
-        local uid = entry.userId   -- 引擎认证后的 userId；不可用 connection.identity
-        if uid == nil then return end
-        local won = (p.camp == winnerCamp)
-
-        pcall(function()
-            serverCloudStub:BatchGet(uid)
-                :Key(rpKey):Key(rwKey):Key(rlKey):Key(rsKey)
-                :Fetch({
-                    ok = function(_, iscores)
-                        iscores = iscores or {}
-                        local points = math.floor(tonumber(iscores[rpKey]) or Settings.Ranked.InitialPoints)
-                        local wins = math.floor(tonumber(iscores[rwKey]) or 0)
-                        local losses = math.floor(tonumber(iscores[rlKey]) or 0)
-                        local streak = math.floor(tonumber(iscores[rsKey]) or 0)
-                        local res = Ranked.ApplyResult(points, won, streak)
-                        local newWins = wins + (won and 1 or 0)
-                        local newLosses = losses + (won and 0 or 1)
-
-                        serverCloudStub:BatchSet(uid)
-                            :SetInt(rpKey, math.floor(res.points))
-                            :SetInt(rwKey, newWins)
-                            :SetInt(rlKey, newLosses)
-                            :SetInt(rsKey, math.floor(res.newStreak))
-                            :Save("ranked settle", {
-                                ok = function()
-                                    local vm = VariantMap()
-                                    vm["Event"] = Variant("RankedResult")
-                                    vm["Points"] = Variant(math.floor(res.points))
-                                    vm["Wins"] = Variant(newWins)
-                                    vm["Losses"] = Variant(newLosses)
-                                    vm["Streak"] = Variant(math.floor(res.newStreak))
-                                    vm["Season"] = Variant(season)
-                                    vm["Delta"] = Variant(math.floor(res.delta))
-                                    vm["TierUp"] = Variant(res.tierUp and 1 or 0)
-                                    vm["TierDown"] = Variant(res.tierDown and 1 or 0)
-                                    pcall(function()
-                                        conn:SendRemoteEvent(Shared.EVENTS.MATCH_EVENT, true, vm)
-                                    end)
-                                    print(string.format(
-                                        "[Server] 排位结算 uid=%s %s %d→%d (%+d)",
-                                        tostring(uid), won and "胜" or "负",
-                                        points, math.floor(res.points), math.floor(res.delta)))
-                                end,
-                                error = function(code, reason)
-                                    print(string.format("[Server] 排位写云失败 uid=%s %s %s",
-                                        tostring(uid), tostring(code), tostring(reason)))
-                                end,
-                            })
-                    end,
-                    error = function(code, reason)
-                        print(string.format("[Server] 排位读云失败 uid=%s %s %s",
-                            tostring(uid), tostring(code), tostring(reason)))
-                    end,
-                })
-        end)
-    end)
+    return
 end
 
 -- ============================================================================
@@ -572,7 +496,7 @@ function Server.HandleStartMatch(eventType, eventData)
     -- 排位路由策略（config/Matchmaking.lua）：
     -- 钻石及以上强制联机；人多低端联机；人少回落单机。
     -- 段位取客户端上报的 appearance.tierId（显示字段，仅作路由 hint；
-    -- 权威段位需服务端从 serverCloudStub 拉取该 uid 积分，见交付报告接线项）
+    -- 权威段位需服务端从云端拉取该 uid 积分，本构建未接入）
     local reportedTier = appearance_[playerId] and appearance_[playerId].tierId or nil
     local decision = Policy.Decide({
         tierId = reportedTier,

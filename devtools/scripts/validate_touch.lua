@@ -14,7 +14,7 @@ local Input = require("core.Input")
 local View = require("game.View")
 local Profile = require("core.Profile")
 local Menu = require("ui.Menu")
-local VirtualControls = require("urhox-libs.UI.VirtualControls")
+local VirtualControls = require("core.VirtualPad")
 
 Standalone.Start()
 

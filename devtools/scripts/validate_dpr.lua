@@ -62,7 +62,7 @@ local Menu = require("ui.Menu")
 local Hud = require("ui.Hud")
 local View = require("game.View")
 local UI = require("urhox-libs/UI")
-local VirtualControls = require("urhox-libs.UI.VirtualControls")
+local VirtualControls = require("core.VirtualPad")
 
 Standalone.Start()
 
