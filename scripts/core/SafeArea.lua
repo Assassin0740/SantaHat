@@ -74,7 +74,7 @@ end
 ---@return table { left, top, right, bottom }
 function SafeArea.UIInsets()
     local ok, ret = pcall(function()
-        local UI = {}
+        local UI = require("urhox-libs.UI")
         if UI and UI.GetSafeAreaInsets then return UI.GetSafeAreaInsets() end
     end)
     if not ok or ret == nil then return ZERO end
