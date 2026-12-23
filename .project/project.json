@@ -18,7 +18,7 @@
     "trial_note": "大家好，我是白坠工作室的开发者。因为喜欢玩游戏，也想把脑子里的点子真的做出来，就有了《圣诞帽大作战》。从角色、像素画到玩法都是一点点摸索出来的，希望你也能在雪地里抢到满满的圣诞帽，玩得开心！发现 bug 或者有好建议，欢迎在评论区告诉我。"
   },
   "metadata": {
-    "updated_at": "2026-12-23T07:26:16.465Z"
+    "updated_at": "2026-12-23T07:26:43.571Z"
   },
   "assets": {
     "icon_url": "https://img-tc.tapimg.com/market/images/5175b899d9b0b0400985bcacf88eef37.png",
@@ -56,7 +56,7 @@
   "dc_publish_sync": {
     "synced": true,
     "dcVersion": "V-20261223-2",
-    "dcStatus": "INIT",
+    "dcStatus": "WAITING",
     "baseFields": {
       "info.trailer.video_id": "6316458",
       "info.trailer.video_title": null,
